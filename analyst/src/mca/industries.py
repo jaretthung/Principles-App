@@ -13,7 +13,7 @@ import pandas as pd
 
 from .panel import Panel
 from .stats import robust
-from .stats.quality import SPLIT_RATIOS, SUSPECT_MOVE
+from .stats.quality import PAYOUT_PREFIXES, SPLIT_RATIOS, SUSPECT_MOVE
 from .universe import COMMODITIES, INDUSTRY_FUNDS, SECTOR_FUNDS, UNIVERSE
 
 VERSION = "industries/4"     # /2 adds score, se, typical_move, per_typical, closes_60, drivers_today, ratio levels and text;
@@ -230,12 +230,38 @@ def fit(y: pd.Series, x: pd.Series, min_n: int, size: float | None = None) -> di
             "beta_within_2se": bool(abs(beta) < 2 * se or beta == 0) if se is not None else None}
 
 
-def sensitivities(fund_ret: pd.Series, drv: pd.DataFrame, i: int, typicals: dict | None = None) -> dict:
+# The funds each driver's daily change is read from (drivers()). While one is held for a payout not applied
+# (refetch, unit U-B1b), its one-day return on the disputed date is false, and a fit drops only the held night, not
+# that date: the driver's slopes are blank, and the board's missing list says why, once for the driver (the
+# reviewer's change 4 and the planner's M4, 2026-12-23).
+DRIVER_FUNDS = {"oil": ("USO",), "dollar": ("UUP",), "credit": ("HYG", "IEF")}
+
+
+def held_drivers(held_back: dict[str, str] | None, basis_stale: dict[str, dict] | None = None) -> dict[str, str]:
+    """{driver: the reason its slopes are blank} for each driver one of whose funds is held for a payout: a pack
+    name by its held-back reason, a board-only fund by its re-fetch record's (store.stale_funds)."""
+    why_of = {t: r for t, r in (held_back or {}).items() if str(r).startswith(PAYOUT_PREFIXES)}
+    for t, x in (basis_stale or {}).items():
+        if str((x or {}).get("reason") or "").startswith(PAYOUT_PREFIXES):
+            why_of.setdefault(t, x["reason"])
     out = {}
+    for d, funds in DRIVER_FUNDS.items():
+        why = [f"{t}: {why_of[t]}" for t in funds if t in why_of]
+        if why:
+            out[d] = "driver held back, " + "; ".join(why)
+    return out
+
+
+def sensitivities(fund_ret: pd.Series, drv: pd.DataFrame, i: int, typicals: dict | None = None,
+                  held: dict[str, str] | None = None) -> dict:
+    out = {}
+    none = {"se": None, "typical_move": None, "per_typical": None, "beta_within_2se": None}
     for w, (size, min_n) in WINDOWS.items():
         lo = max(0, i - size + 1)
         y = fund_ret.iloc[lo:i + 1]
-        out[w] = {d: fit(y, drv[d].iloc[lo:i + 1], min_n, typicals[w][d][0] if typicals else None) for d in DRIVERS}
+        out[w] = {d: ({"beta": None, "r2": None, "n": 0, "too_few": False, "reason": held[d]} | none
+                      if held and d in held else
+                      fit(y, drv[d].iloc[lo:i + 1], min_n, typicals[w][d][0] if typicals else None)) for d in DRIVERS}
     return out
 
 
@@ -416,6 +442,7 @@ def board(panel: Panel, asof, pack_hash: str, held_back: dict[str, str] | None =
     spy_ret = returns(spy, day)
     drv = drivers(p)
     typicals = window_typicals(drv, i)
+    held = held_drivers(held_back, basis_stale)
     daily = p.returns() * 100
     rows, missing = [], []
     for f in funds():
@@ -443,7 +470,7 @@ def board(panel: Panel, asof, pack_hash: str, held_back: dict[str, str] | None =
             "rel_spy": {k: _r(v - spy_ret[k]) if v is not None and spy_ret[k] is not None else None
                         for k, v in ret.items()},
             "score": scores(c, day),
-            "sens": sensitivities(daily[t], drv, i, typicals),
+            "sens": sensitivities(daily[t], drv, i, typicals, held),
             "closes_60": _line(c, i, CLOSES_N),
             "closes_60_gaps": closes_gaps(c, i, CLOSES_N),
             # A split or dividend whose re-fetch failed: the stored closes are on the old basis since `since`, so
@@ -452,7 +479,9 @@ def board(panel: Panel, asof, pack_hash: str, held_back: dict[str, str] | None =
             "missing": [{"field": f"ret.{k}", "reason": _gap_reason(k)} for k, v in ret.items() if v is None],
         })
     today, gaps = drivers_today(p, day, glance)
-    missing += gaps
+    # One entry per driver: a held driver's is the payout's, replacing any other (the planner's M4).
+    missing += [g for g in gaps if g.get("driver") not in held]
+    missing += [{"driver": d, "reason": why} for d, why in sorted(held.items())]
     moves = driver_moves(today, typicals)
     ratios = []
     for a, b, label in RATIOS:

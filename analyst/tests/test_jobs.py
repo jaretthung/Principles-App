@@ -47,6 +47,9 @@ def fake_sources(monkeypatch, panel):
     monkeypatch.setattr(eodhd, "history", history)
     monkeypatch.setattr(eodhd, "bulk_last_day", bulk)
     monkeypatch.setattr(eodhd, "corporate_actions", lambda key, day, exchange="US": {"splits": pd.DataFrame(), "dividends": pd.DataFrame()})
+    # A name's own dividend and split lists (unit U-B1b): never read unless a test gives them (no provider call).
+    monkeypatch.setattr(eodhd, "dividends", lambda *a, **k: pytest.fail("eodhd.dividends read; the test gives none"))
+    monkeypatch.setattr(eodhd, "splits", lambda *a, **k: pytest.fail("eodhd.splits read; the test gives none"))
     monkeypatch.setattr(eodhd, "intraday", lambda *a, **k: pd.DataFrame(columns=["open", "high", "low", "close", "volume"]))
     monkeypatch.setattr(fred, "series", lambda sid, key, start=None: panel.macro[sid].loc[:cut] if sid in panel.macro else pd.Series(dtype=float))
     monkeypatch.setattr(fred, "release_dates", lambda key, start, end: pd.DataFrame([
@@ -1969,8 +1972,11 @@ def _held_back_day(tmp_path, panel, monkeypatch, late=1.0):
 
     def history(sym, key, start=None, end=None):
         h = real_hist(sym, key, start, end)
-        if sym.split(".")[0] == t and start is not None and start == end:
-            h = h.assign(**{c: h[c] * late for c in ("open", "high", "low", "close", "adj_close")})
+        if sym.split(".")[0] == t and start is not None and end is not None and pd.Timestamp(end) == pd.Timestamp(day):
+            # The late-close call (it also reads the session before, unit U-B1b): only D's own row is `late` x.
+            at = h.index == pd.Timestamp(day)
+            for c in ("open", "high", "low", "close", "adj_close"):
+                h.loc[at, c] = h.loc[at, c] * late
         return h
 
     logs: list[str] = []

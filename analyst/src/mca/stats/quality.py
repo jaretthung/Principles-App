@@ -27,6 +27,13 @@ SPLIT_RATIOS = (2, 3, 4, 5, 10, 20, 1 / 2, 1 / 3, 1 / 4, 1 / 5, 1 / 10, 1 / 20, 
 # page groups rows without reading their words. Read from the phrases, not by splitting on "; " (a held-back
 # reason holds "; " itself), so a re-analysis of a stored day keys its stored reasons too. The phrases are what the
 # page matched before the keys; they never change.
+# A payout the nightly guard did not apply (refetch, unit U-B1b): the fixed words every such reason starts with.
+# One constant for the writer (refetch.reason) and every reader (store.stale_from_refetches, industries.held_drivers
+# and the keys below): the planner's D5, 12-23, with a test that every reason the code can produce starts with one.
+PAYOUT_PREFIX = "payout not applied"
+CONFIRM_PREFIX = "payout not confirmed"
+PAYOUT_PREFIXES = (PAYOUT_PREFIX, CONFIRM_PREFIX)
+
 REASON_PHRASES = (
     (re.compile(r"move beyond \d+% for an? "), "suspect_move_size"),
     (re.compile(re.escape("price ratio matches a common split")), "suspect_split_ratio"),
@@ -34,6 +41,8 @@ REASON_PHRASES = (
     (re.compile(re.escape("no close today")), "no_close"),
     (re.compile(re.escape("history not re-fetched after a split or dividend")), "refetch_failed"),
     (re.compile(re.escape("held back by the run that saved the day")), "held_back_by_saving_run"),
+    (re.compile(re.escape(PAYOUT_PREFIX)), "payout_not_applied"),
+    (re.compile(re.escape(CONFIRM_PREFIX)), "payout_not_confirmed"),
 )
 
 

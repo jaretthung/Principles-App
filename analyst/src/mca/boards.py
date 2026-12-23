@@ -253,7 +253,9 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
                                                   "board": b})
 
     def ind():
-        b = industries.board(panel, asof, h, held_back=stored_held_back(pack), basis_stale=store.stale_funds(day),
+        stale = store.stale_funds(day)
+        log_fn(f"boards {day} {not_ok_line(stale, day)}")
+        b = industries.board(panel, asof, h, held_back=stored_held_back(pack), basis_stale=stale,
                              glance=(pack.get("display") or {}).get("glance"))
         return store.save_board("industry_board", {"date": day, "pack_hash": h, "version": industries.VERSION,
                                                    "board": b})
@@ -269,6 +271,23 @@ def run(s: Settings, store: Store, day, log_fn=print, issues: list[str] | None =
 class NoReleaseKeys(LookupError):
     """The pack explains releases that reacted today, but no release key was found for them: release_links is null
     with this as its error, since [] means looked and found none (the planner, 2026-12-03)."""
+
+
+def not_ok_line(stale: dict[str, dict], day) -> str:
+    """The boards step's nightly line (print only; the planner, 12-23): each industry fund whose re-fetch record is
+    not ok, with its first failed night and its reason, and whether it is past refetch.RETRY_SESSIONS, so no
+    longer retried and left for a repair by hand. Funds are parted by " | ", as a reason holds "; " itself."""
+    from . import refetch
+
+    if not stale:
+        return "industry funds not ok: none"
+    out = []
+    for t, x in sorted(stale.items()):
+        n = refetch.nights(x["since"], pd.Timestamp(day).date())
+        cap = (f", beyond the {refetch.RETRY_SESSIONS}-session retry cap: for a repair by hand"
+               if n > refetch.RETRY_SESSIONS else "")
+        out.append(f"{t} since {x['since']}, night {n}{cap}: {x['reason']}")
+    return f"industry funds not ok: {len(out)}: " + " | ".join(out)
 
 
 def release_keys(pack: dict) -> list[str]:

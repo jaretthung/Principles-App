@@ -208,6 +208,29 @@ def test_the_industry_board_flags_a_fund_whose_refetch_failed(tmp_path, world, m
 
 
 @pytest.mark.usefixtures("fake_sources")
+def test_the_boards_step_names_each_fund_not_ok_each_night(tmp_path, world, monkeypatch):
+    """The planner (12-23, (b)): one line each night, print only, naming each industry fund whose re-fetch record
+    is not ok, with its first failed night, its reason and whether it is past the retry cap; "none" with none."""
+    from mca import refetch
+
+    s, store, day = _saved(tmp_path, monkeypatch, world)
+    logged = []
+    boards.run(s, store, day, log_fn=logged.append)
+    assert f"boards {day} industry funds not ok: none" in logged
+    old = day - pd.Timedelta(days=refetch.RETRY_SESSIONS).to_pytimedelta()
+    store.save_fund_refetch("XRT", day, False, "history not re-fetched after a split or dividend (down)")
+    store.save_fund_refetch("KRE", old, False, refetch.DIFFERS_NO_LIST)
+    logged.clear()
+    boards.run(s, store, day, log_fn=logged.append)          # the boards are written once; the line is each night's
+    n = refetch.nights(old, day)
+    assert n == refetch.RETRY_SESSIONS + 1                    # every day a trading day here
+    assert (f"boards {day} industry funds not ok: 2: KRE since {old}, night {n}, beyond the "
+            f"{refetch.RETRY_SESSIONS}-session retry cap: for a repair by hand: {refetch.DIFFERS_NO_LIST} | "
+            f"XRT since {day}, night 1: history not re-fetched after a split or dividend (down)") in logged, [
+                x for x in logged if "not ok" in x]
+
+
+@pytest.mark.usefixtures("fake_sources")
 def test_one_board_failing_does_not_stop_the_other(tmp_path, world, monkeypatch):
     s, store, day = _saved(tmp_path, monkeypatch, world)
     monkeypatch.setattr(industries, "board", lambda *a, **k: 1 / 0)

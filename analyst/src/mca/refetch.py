@@ -1,0 +1,695 @@
+"""The listed re-fetch guard (unit U-B1b; the planner and the reviewer, 2026-12-23).
+
+Until U-B1 a name on the night's split or dividend list had its whole history re-fetched and written over its
+stored rows with no check. Near a recent ex-date the provider's adjusted history has held a step on the wrong
+session (UUP's at 12-17) or not at all on the one or two sessions before it (TIP, XLE, SOXX, IYT: a hole), so the
+next listed payout would have written that error over stored rows that were right.
+
+Now the provider's adjusted series is never written for a payout. Each action due tonight (tonight's list, and the
+actions carried from the latest saved pack) is settled on the stored rows, oldest ex-date first:
+
+- a payout by mca dividend's own gates and arithmetic (dividend.plan, night mode): applied, already applied,
+  within rounding (nothing written, nothing held), held (a refusal), or pending (its ex-date's row, or the close
+  on the session before, is not stored yet). The history the run fetched is read only for the factor at R and as
+  a cross-check;
+- a split: the full re-fetch when the history carries the split's own step and steps nowhere a list does not name;
+  otherwise the split's factor goes onto the kept rows. A split night never ends with the split unapplied.
+
+A hold has no issue, so the day saves complete; it is carried night after night, its nights counted, until the
+stored factor carries the step (mca dividend by hand). A pending action is tried again each night. Both are keyed
+by ticker and ex-date. The record is the pack's completeness.basis, written only when it has an entry. The 16
+board-only industry funds are never in the pack: their holds and pending actions live in the fund re-fetch
+record (store.save_fund_refetch), and their retries read the day lists again.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+
+import numpy as np
+import pandas as pd
+
+from . import basis, clock, dividend
+from .stats.quality import CONFIRM_PREFIX, PAYOUT_PREFIX, PAYOUT_PREFIXES
+from .store import PRICE_COLS
+
+RESTATED = 1e-9                          # jobs.RESTATED: raw closes this close are the same close
+NO_AMOUNT = "no amount listed"           # a held KIND of the night's own (the planner's Q6)
+LIST_ONLY_KIND = "list only"             # "payout not confirmed: list only"
+LIST_ONLY_CAP = 0.03                     # a list-only payout above this step is held, not applied (M3)
+CARRY_SESSIONS = 5                       # holds and pending actions come from the latest saved pack this far back
+RETRY_SESSIONS = 10                      # a stale industry fund is retried while its span is at most this many sessions
+DIFFERS_NO_LIST = "history differs, no listed action"    # a stale fund's reason when no list explains it (D4)
+# Why an action waits (pending): tried again each night.
+WAIT_EX = "no close on the ex-date"
+WAIT_BEFORE = "no close on the session before the ex-date"
+WAIT_FETCH = "history not re-fetched"
+# Outcomes.
+WRITTEN, ALREADY, WITHIN, HELD, PENDING, FULL, NOTHING = (
+    "written", "already applied", "within rounding", "held", "pending", "full", "nothing to scale")
+
+
+def reason(kind: str, since: date | str, nights: int) -> str:
+    """The held-back reason: fixed words, the KIND, and how long the hold has lasted (the reviewer's change 4)."""
+    prefix = CONFIRM_PREFIX if kind == LIST_ONLY_KIND else PAYOUT_PREFIX
+    return f"{prefix}: {kind}; held since {since}, night {nights}"
+
+
+def waiting_reason(why: str, since: date | str, nights: int) -> str:
+    """The held-back reason of a name whose payout, ex on or before tonight, waits (the planner's D2, 12-23: a
+    return that spans an unapplied payout is the UUP fault; a visible hold is the lesser harm)."""
+    return f"{PAYOUT_PREFIX}: waiting, {why}; since {since}, night {nights}"
+
+
+def is_payout_reason(why) -> bool:
+    return isinstance(why, str) and why.startswith(PAYOUT_PREFIXES)
+
+
+def nights(since: date | str, day: date) -> int:
+    """Trading sessions from `since` to `day`, both counted: night 1 is the night the hold began. Counted on the
+    calendar, so a day with no saved pack between them still counts."""
+    x, n = date.fromisoformat(str(since)), 0
+    while x <= day:
+        n += bool(clock.is_trading_day(x))
+        x += timedelta(days=1)
+    return max(n, 1)
+
+
+def _num(x) -> float | None:
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) and v > 0 else None
+
+
+def _frame(rows: pd.DataFrame, upto: date) -> pd.DataFrame:
+    """adj_close and close by date (a date), rows dated up to `upto`, one per date."""
+    d = rows.copy()
+    d["date"] = pd.to_datetime(d["date"]).dt.date
+    d = d[d["date"] <= upto].drop_duplicates("date", keep="last").set_index("date").sort_index()
+    return d[["adj_close", "close"]].apply(pd.to_numeric, errors="coerce")
+
+
+def factor_steps(stored: pd.DataFrame, history: pd.DataFrame, upto: date, splits: set[date] | frozenset = frozenset()
+                 ) -> tuple[list[date], list[tuple]]:
+    """The steps of q = history factor / stored factor (factor = adj_close / close) across the dates both have, up
+    to `upto`: [(i, date, ratio, tolerance)] where q moves from the previous common date to this one by more than
+    both rows' rounding allows. q is flat where the two agree on every payout and split, and steps where one
+    carries an action the other lacks, at that action's date (a hole steps twice, once each way).
+
+    A date whose raw close is out of line is a price correction (U-B2's, under its bound), not a basis step, and is
+    left out (the reviewer's C, 2026-12-23): the history's raw close over the stored one is flat between listed
+    `splits` (1, or a split's ratio where the provider's raw closes carry it), and a date off its stretch's median
+    by more than the two closes' rounding is out of line."""
+    s, h = _frame(stored, upto), _frame(history, upto)
+    both = [d for d in s.index.intersection(h.index)
+            if all(_num(x) is not None for x in (s.at[d, "adj_close"], s.at[d, "close"], h.at[d, "adj_close"],
+                                                  h.at[d, "close"]))]
+    raw = pd.Series([h.at[d, "close"] / s.at[d, "close"] for d in both], index=both, dtype=float)
+    stretch = pd.Series([sum(1 for x in splits if x <= d) for d in both], index=both)
+    med = raw.groupby(stretch).transform("median")
+    tol = pd.Series([max(RESTATED, basis.step_tolerance(h.at[d, "close"], s.at[d, "close"])) for d in both],
+                    index=both, dtype=float)
+    both = [d for d in both if abs(raw[d] / med[d] - 1.0) <= tol[d]]
+    out = []
+    for i in range(1, len(both)):
+        a, b = both[i - 1], both[i]
+        q0 = (h.at[a, "adj_close"] / h.at[a, "close"]) / (s.at[a, "adj_close"] / s.at[a, "close"])
+        q1 = (h.at[b, "adj_close"] / h.at[b, "close"]) / (s.at[b, "adj_close"] / s.at[b, "close"])
+        tol = (dividend.step_tolerance(s.at[a, "adj_close"], s.at[a, "close"], s.at[b, "adj_close"], s.at[b, "close"])
+               + dividend.step_tolerance(h.at[a, "adj_close"], h.at[a, "close"], h.at[b, "adj_close"],
+                                         h.at[b, "close"]))
+        if abs(q1 / q0 - 1.0) > tol:
+            out.append((i, b, q1 / q0, tol))
+    return both, out
+
+
+def unexplained(stored: pd.DataFrame, history: pd.DataFrame, upto: date, listed: set[date],
+                splits: set[date] | frozenset = frozenset()) -> list[dict]:
+    """The steps of q at dates no list names, each as a record entry: a pair of opposite steps NEAR sessions or
+    fewer apart is a "hole" (the provider unadjusted on the sessions between); a single step within NEAR sessions
+    of a listed date is a "moved step"; any other is "factor differs" (an older payout one side lacks, as for ADI
+    and JNJ)."""
+    both, steps = factor_steps(stored, history, upto, splits)
+    steps = [x for x in steps if x[1] not in listed]
+    near_listed = {both.index(d) for d in listed if d in both}
+    out, k = [], 0
+    while k < len(steps):
+        i, d, r, tol = steps[k]
+        nxt = steps[k + 1] if k + 1 < len(steps) else None
+        if nxt is not None and nxt[0] - i <= dividend.NEAR and abs(r * nxt[2] - 1.0) <= tol + nxt[3]:
+            out.append({"kind": "hole", "from": str(d), "to": str(both[nxt[0] - 1]), "rows": nxt[0] - i,
+                        "ratio": round(r, 6)})
+            k += 2
+            continue
+        moved = any(abs(i - j) <= dividend.NEAR for j in near_listed)
+        out.append({"kind": "moved step" if moved else "factor differs", "date": str(d), "rows": i,
+                    "ratio": round(r, 6)})
+        k += 1
+    return out
+
+
+def split_found(stored: pd.DataFrame, history: pd.DataFrame, ex: date, ratio: float) -> bool:
+    """Whether the history carries the split's own step at `ex`: the history's adjusted close over the stored one
+    moves by the split's ratio from the last date both have before `ex` to the first on or after it (adjusted
+    closes, so it holds whether or not the provider's raw closes are split-adjusted)."""
+    s, h = _frame(stored, date.max), _frame(history, date.max)
+    both = [d for d in s.index.intersection(h.index) if _num(s.at[d, "adj_close"]) and _num(h.at[d, "adj_close"])]
+    before = [d for d in both if d < ex]
+    after = [d for d in both if d >= ex]
+    if not before or not after:
+        return False
+    a, b = before[-1], after[0]
+    q = (h.at[b, "adj_close"] / s.at[b, "adj_close"]) / (h.at[a, "adj_close"] / s.at[a, "adj_close"])
+    tol = 2 * (basis.step_tolerance(h.at[a, "adj_close"], s.at[a, "adj_close"])
+               + basis.step_tolerance(h.at[b, "adj_close"], s.at[b, "adj_close"]))
+    return abs(q / ratio - 1.0) <= tol
+
+
+def missing_rows(stored: pd.DataFrame, history: pd.DataFrame, before: date) -> int:
+    """History rows dated before `before` the store does not have (not inserted: the planner's Q2)."""
+    s = set(pd.to_datetime(stored["date"]).dt.date)
+    h = {d for d in pd.to_datetime(history["date"]).dt.date if d < before}
+    return len(h - s)
+
+
+def _history_at(history: pd.DataFrame):
+    h = history.copy()
+    h["date"] = pd.to_datetime(h["date"]).dt.date
+    h = h.drop_duplicates("date", keep="last").set_index("date")
+    adj = pd.to_numeric(h["adj_close"], errors="coerce")
+    return lambda d: _num(adj.get(d))
+
+
+# ------------------------------------------------------------------------------------------------- the book
+
+
+def _act(a: dict) -> dict:
+    """An action as the record keeps it."""
+    return {"kind": a["kind"], "amount": a.get("amount")}
+
+
+@dataclass
+class Book:
+    """The night's basis bookkeeping. Keyed by ticker, then ex-date (an ISO string), for pack names only:
+    `held` {kind, since, nights, action}; `pending` {why, since, nights, action}. Tonight's own: `within`
+    {step, floor}, `applied` {kind, factor, ...}, `differs` [entries], `missing` n. `tonight` is the same night's
+    completeness.basis stored by an earlier entry (the reviewer's A4); `since` the first night of each carried
+    (ticker, ex-date); `due` the carried actions to settle tonight."""
+    day: date
+    held: dict = field(default_factory=dict)
+    pending: dict = field(default_factory=dict)
+    within: dict = field(default_factory=dict)
+    applied: dict = field(default_factory=dict)
+    differs: dict = field(default_factory=dict)
+    missing: dict = field(default_factory=dict)
+    no_carry: str | None = None
+    tonight: dict = field(default_factory=dict)
+    since: dict = field(default_factory=dict)
+    due: dict = field(default_factory=dict)
+    late_ex: dict = field(default_factory=dict)      # {ticker: ex-dates whose action waits for the ex-date's row}
+    late_rows: dict = field(default_factory=dict)    # {ticker: [dates]}: such rows inserted tonight (D1)
+
+    def first_night(self, t: str, ex: date) -> str:
+        return self.since.get((t, str(ex)), str(self.day))
+
+    def hold(self, t: str, a: dict, kind: str, why: str | None = None) -> None:
+        since = self.first_night(t, a["ex"])
+        e = {"kind": kind, "since": since, "nights": nights(since, self.day), "action": _act(a)}
+        if why:
+            e["why"] = why
+        self.held.setdefault(t, {})[str(a["ex"])] = e
+        self.pending.get(t, {}).pop(str(a["ex"]), None)
+
+    def wait(self, t: str, a: dict, why: str) -> None:
+        since = self.first_night(t, a["ex"])
+        self.pending.setdefault(t, {})[str(a["ex"])] = {"why": why, "since": since, "nights": nights(since, self.day),
+                                                         "action": _act(a)}
+
+    def stored_tonight(self, key: str, t: str, ex: date | None = None):
+        got = (self.tonight.get(key) or {}).get(t)
+        return got if ex is None or not isinstance(got, dict) else got.get(str(ex))
+
+    def factor_tonight(self, t: str, ex: date) -> float:
+        """The factor an earlier entry tonight applied for the actions ex `ex`, or 1 (A1's late row)."""
+        e = self.stored_tonight("applied", t, ex)
+        return float(e.get("factor") or 1.0) if isinstance(e, dict) else 1.0
+
+    def reasons(self, held_back: dict[str, str]) -> None:
+        """Each held name's reason: its oldest hold; with none, its oldest action pending ex on or before tonight
+        (the planner's D2). A name held back for another reason keeps that reason."""
+        for t in sorted(set(self.held) | set(self.pending)):
+            if t in held_back and not is_payout_reason(held_back[t]):
+                continue
+            exs = self.held.get(t) or {}
+            if exs:
+                _ex, e = min(exs.items(), key=lambda kv: (kv[1]["since"], kv[0]))
+                held_back[t] = reason(e["kind"], e["since"], e["nights"])
+                continue
+            due = {ex: e for ex, e in (self.pending.get(t) or {}).items() if date.fromisoformat(ex) <= self.day}
+            if due:
+                _ex, e = min(due.items(), key=lambda kv: (kv[1]["since"], kv[0]))
+                held_back[t] = waiting_reason(e["why"], e["since"], e["nights"])
+
+    def record(self) -> dict:
+        """completeness.basis: only the keys with an entry, so a night with nothing to record keeps its pack as it
+        was (the planner's M1: nothing is carried but the holds and the pending actions)."""
+        out = {"within_rounding": self.within, "applied": self.applied, "history_differs": self.differs,
+               "held": self.held, "pending": self.pending, "missing_rows": self.missing}
+        rec = {k: {t: (dict(sorted(v.items())) if isinstance(v, dict) else v) for t, v in sorted(x.items()) if v}
+               for k, x in out.items()}
+        rec = {k: v for k, v in rec.items() if v}
+        late = {t: sorted(set(self.late_rows.get(t, [])) | set((self.tonight.get("late_rows") or {}).get(t, [])))
+                for t in sorted(set(self.late_rows) | set(self.tonight.get("late_rows") or {}))}
+        if late:     # a second entry finds the rows stored and keeps the first entry's list (as for `applied`)
+            rec["late_rows"] = late
+        if self.no_carry:
+            rec["no_carry"] = self.no_carry
+        return rec
+
+
+def carry(book: Book, prev: dict, store, log_fn) -> None:
+    """The holds and pending actions of the latest saved pack (prev: its completeness.basis). A hold ends when the
+    stored factor carries its payout (mca dividend by hand); a hold for no amount is tried again (the planner's Q6)
+    and so is every pending action."""
+    gone, still = [], []
+    for t, exs in sorted(((prev or {}).get("held") or {}).items()):
+        for ex, e in sorted(exs.items()):
+            a = {"ex": date.fromisoformat(ex), **(e.get("action") or {})}
+            book.since[(t, ex)] = e["since"]
+            if e.get("kind") == NO_AMOUNT:
+                book.due.setdefault(t, []).append(a)
+                continue
+            if _in_factor(store, t, a):
+                gone.append(f"{t} ex {ex}")
+                continue
+            book.held.setdefault(t, {})[ex] = dict(e, nights=nights(e["since"], book.day))
+            still.append(f"{t} ex {ex} (night {book.held[t][ex]['nights']})")
+    for t, exs in sorted(((prev or {}).get("pending") or {}).items()):
+        for ex, e in sorted(exs.items()):
+            book.since[(t, ex)] = e["since"]
+            if e.get("why") == WAIT_EX:          # late_closes asks for that row (the planner's D1, 12-23)
+                book.late_ex.setdefault(t, set()).add(date.fromisoformat(ex))
+            book.due.setdefault(t, []).append({"ex": date.fromisoformat(ex), **(e.get("action") or {})})
+    for x in gone:
+        log_fn(f"  {x}: the held payout is now in the stored factor; no longer held")
+    if still:
+        log_fn(f"  still held, payout not applied: {', '.join(still)}")
+    if book.due:
+        log_fn("  carried to settle tonight: " + ", ".join(f"{t} ex {a['ex']}" for t, acts in sorted(book.due.items())
+                                                           for a in acts))
+
+
+def _in_factor(store, ticker: str, act: dict) -> bool:
+    """Whether the stored rows carry the held payout: dividend.carried, the one test (mca dividend's "already
+    applied" and the guard's; the planner's D3, 12-23). An action with no amount, or a split, is never resolved
+    here."""
+    v = _num(act.get("amount"))
+    if v is None or act.get("kind") != "dividend":
+        return False
+    ex = act["ex"] if isinstance(act["ex"], date) else date.fromisoformat(str(act["ex"]))
+    rows = dividend.stored_rows(store, ticker)
+    dates = list(rows["date"])
+    if ex not in dates or dates.index(ex) == 0 or _num(rows.at[dates.index(ex) - 1, "close"]) is None:
+        return False
+    return dividend.carried(rows, ex, v, {ex: [v]}).verdict == dividend.ALREADY
+
+
+# ------------------------------------------------------------------------------------------------- settling
+
+
+@dataclass
+class Outcome:
+    status: str
+    kind: str | None = None                          # a hold's KIND, or a pending action's why
+    entry: dict = field(default_factory=dict)        # the record's applied or within entry
+    issue: str | None = None                         # only for a write whose check failed: a person must look
+
+
+def _why_r(s, ticker: str, day: date, stored: pd.DataFrame, log_fn) -> str | None:
+    """The factor at R is unexplained: read the name's two lists (the only extra calls, the planner's Q1) and say
+    why, when they do: a listed split the stored factor lacks, or a listed payout after R the store lacks."""
+    from .data import eodhd
+    from .data.http import SourceError
+    from .jobs import symbol
+
+    start = day - timedelta(days=dividend.LIST_DAYS)
+    try:
+        divs = dividend.listed_dividends(eodhd.dividends(symbol(ticker), s.eodhd_key, start))
+        splits = eodhd.splits(symbol(ticker), s.eodhd_key, start)
+    except SourceError as e:
+        log_fn(f"  {ticker}: the lists were not read to explain the factor at R ({e})")
+        return None
+    rows = stored.copy()
+    rows["date"] = pd.to_datetime(rows["date"]).dt.date
+    f = (pd.to_numeric(rows["adj_close"], errors="coerce") / pd.to_numeric(rows["close"], errors="coerce")).to_numpy()
+    dates = list(rows["date"])
+    why = []
+    for d, x in zip(splits.index, splits["split"] if "split" in splits.columns else [], strict=False):
+        d = pd.Timestamp(d).date()
+        k = basis._split_factor(x)
+        if d in dates and k and dates.index(d) > 0:
+            j = dates.index(d)
+            if not abs(f[j - 1] / f[j] - k) <= 0.02 * k:
+                why.append(f"the listed split {x} ex {d} is not in the stored factor")
+    for d, xs in sorted(divs.items()):
+        if d != day and d in dates and d >= day - timedelta(days=dividend.LIST_DAYS):
+            j = dates.index(d)
+            if j > 0 and all(x is not None for x in xs):
+                c = _num(rows.at[j - 1, "close"])
+                st = 1 - (f[j - 1] / f[j]) if f[j] else float("nan")
+                if c and not abs(st - sum(xs) / c) <= dividend.SAME_SIZE * sum(xs) / c:
+                    why.append(f"the listed payout {sum(xs):g} ex {d} is not in the stored factor")
+    line = "; ".join(why) or "the lists name nothing that explains it"
+    log_fn(f"  {ticker}: factor at R: {line}")
+    return line
+
+
+def _list_amount(s, ticker: str, ex: date, log_fn) -> list[float] | None:
+    """A payout the night's list gives no amount for: the name's own dividend list (one call, the planner's Q6)."""
+    from .data import eodhd
+    from .data.http import SourceError
+    from .jobs import symbol
+
+    try:
+        got = dividend.listed_dividends(eodhd.dividends(symbol(ticker), s.eodhd_key, ex - timedelta(days=7)))
+    except SourceError as e:
+        log_fn(f"  {ticker}: its dividend list was not read for the amount ex {ex} ({e})")
+        return None
+    xs = got.get(ex) or []
+    return xs if xs and all(x is not None for x in xs) else None
+
+
+@dataclass
+class _Ready:
+    """A payout whose arithmetic can be tried tonight: its amounts known, its ex-date row stored, a close before."""
+    ex: date
+    group: list[dict]
+    amounts: list[float]
+    gap: bool                    # the session before has no stored close: applied over the last stored one
+
+
+def _ready(s, t: str, day: date, ex: date, group: list[dict], rows: pd.DataFrame, book: Book, log_fn
+           ) -> _Ready | Outcome:
+    amounts = [a.get("amount") for a in group]
+    if any(v is None for v in amounts):
+        amounts = _list_amount(s, t, ex, log_fn)
+        if amounts is None:
+            log_fn(f"  {t}: payout ex {ex} not applied: no amount listed; nothing written")
+            return Outcome(HELD, NO_AMOUNT)
+        group[0]["amount"] = float(sum(amounts))
+        del group[1:]
+    dates = list(rows["date"])
+    if ex not in dates:
+        log_fn(f"  {t}: payout ex {ex} waits: no stored close on the ex-date yet")
+        return Outcome(PENDING, WAIT_EX)
+    i = dates.index(ex)
+    if i == 0:
+        log_fn(f"  {t}: payout ex {ex}: no stored row before the ex-date, so nothing to scale")
+        return Outcome(NOTHING)
+    before = clock.previous_trading_day(ex)
+    gap = dates[i - 1] != before or _num(rows.at[i - 1, "close"]) is None
+    if gap and book.first_night(t, ex) == str(day):
+        # The ordering rule: the close on the session before is part of the arithmetic, so the payout waits a
+        # night for it; still missing then, it is applied over the last stored close if the factor at R agrees.
+        log_fn(f"  {t}: payout ex {ex} waits: no stored close on {before}, the session before")
+        return Outcome(PENDING, WAIT_BEFORE)
+    if _num(rows.at[i - 1, "close"]) is None:
+        log_fn(f"  {t}: payout ex {ex} waits: no stored close before the ex-date")
+        return Outcome(PENDING, WAIT_BEFORE)
+    return _Ready(ex, group, [float(x) for x in amounts], gap)
+
+
+def _own_dividends(s, ticker: str, start: date, log_fn) -> dict | None:
+    """The name's own dividend list from `start` (one call: the planner's Q1, the rare extra call)."""
+    from .data import eodhd
+    from .data.http import SourceError
+    from .jobs import symbol
+
+    try:
+        return dividend.listed_dividends(eodhd.dividends(symbol(ticker), s.eodhd_key, start))
+    except SourceError as e:
+        log_fn(f"  {ticker}: its dividend list was not read ({e})")
+        return None
+
+
+def _payouts(s, store, t: str, day: date, groups: list[tuple[date, list[dict]]], h: pd.DataFrame, book: Book,
+             log_fn) -> dict[date, Outcome]:
+    """Every payout due for `t` tonight, oldest ex-date first, on the stored rows. Several not yet in the store are
+    planned in turn on the rows as the earlier ones leave them, the factor at R of each the product of its own and
+    every later one's 1 / f, and written once; a refusal of any of them holds them all and writes nothing (the
+    planner and the reviewer, 12-23: they must not block each other, as mca dividend's "apply those first" would)."""
+    orig = dividend.stored_rows(store, t)
+    rows = orig.copy()
+    out: dict[date, Outcome] = {}
+    ready: list[_Ready] = []
+    for ex, group in groups:
+        r = _ready(s, t, day, ex, group, rows, book, log_fn)
+        if isinstance(r, Outcome):
+            out[ex] = r
+        else:
+            ready.append(r)
+    divs = {r.ex: r.amounts for r in ready}
+    at = _history_at(h)
+    done: list[tuple[_Ready, dividend.Plan]] = []
+    for k, r in enumerate(ready):
+        also = [(q.ex, sum(q.amounts)) for q in ready[k + 1:]
+                if dividend.carried(rows, q.ex, sum(q.amounts), divs).verdict != dividend.ALREADY]
+        dates = list(rows["date"])
+        i = dates.index(r.ex)
+        log_fn(f"  {t}: the listed payout ex {r.ex}, on the stored rows"
+               + (f" (over the close on {dates[i - 1]}, the last stored)" if r.gap else "")
+               + (f" (with {len(also)} later payout{'s' if len(also) > 1 else ''} due tonight)" if also else "") + ":")
+        p = dividend.plan(t, rows, r.ex, r.amounts, divs, at, splits=None, night=True, require_r=r.gap, also=also,
+                          out=log_fn)
+        if p.outcome == dividend.REFUSED and p.kind in (dividend.NOT_FLAT, dividend.DATE_DISPUTE):
+            # A step near the ex-date: the name's own list may name a payout there, one tonight's list does not
+            # (listed on its own night, applied since): read before refusing (the planner, 12-23).
+            own = _own_dividends(s, t, r.ex - timedelta(days=dividend.LIST_DAYS), log_fn)
+            if own:
+                p = dividend.plan(t, rows, r.ex, r.amounts, {**own, **divs}, at, splits=None, night=True,
+                                  require_r=r.gap, also=also, out=log_fn)
+        o = _one(t, r, p, book, s, rows, log_fn)
+        if o is not None and o.status == HELD and (done or also):
+            names = ", ".join(str(q.ex) for q, _ in done) + (", " if done else "") + str(r.ex)
+            names += "".join(f", {q.ex}" for q in ready[k + 1:])
+            log_fn(f"  {t}: payouts ex {names} not applied: the one ex {r.ex} was refused ({o.kind}), so none of "
+                   "them is written")
+            for q, _ in done:
+                out[q.ex] = Outcome(HELD, o.kind, dict(o.entry))
+            for q in ready[k:]:
+                out[q.ex] = Outcome(HELD, o.kind, dict(o.entry))
+            return out
+        if o is not None:
+            out[r.ex] = o
+            continue
+        rows["adj_close"] = p.new_adj                     # in memory; written once below
+        done.append((r, p))
+    if done:
+        out.update(_write(store, t, orig, rows, done, log_fn))
+    return out
+
+
+def _one(t: str, r: _Ready, p: dividend.Plan, book: Book, s, rows: pd.DataFrame, log_fn) -> Outcome | None:
+    """A payout's plan as tonight's outcome; None when it is to be applied."""
+    if p.outcome == dividend.ALREADY:
+        return Outcome(ALREADY, entry=book.stored_tonight("applied", t, r.ex) or {})
+    if p.outcome == dividend.WITHIN:
+        return Outcome(WITHIN, entry={"step": round(p.step, 8), "floor": round(p.floor, 8)})
+    if p.outcome == dividend.REFUSED:
+        if p.kind == dividend.NO_CLOSE:
+            dates = list(rows["date"])
+            i = dates.index(r.ex)
+            on_ex = [_num(rows.at[i, c]) for c in ("adj_close", "close")]
+            why = WAIT_EX if None in on_ex else WAIT_BEFORE
+            log_fn(f"  {t}: payout ex {r.ex} waits: {why}")
+            return Outcome(PENDING, why)
+        o = Outcome(HELD, p.kind)
+        if p.kind == dividend.R_UNEXPLAINED:
+            why = _why_r(s, t, r.ex, rows, log_fn)
+            if why:
+                o.entry = {"why": why}
+        return o
+    if dividend.LIST_ONLY in p.notes and p.step > LIST_ONLY_CAP:
+        log_fn(f"  {t}: payout ex {r.ex} not applied: from the list alone, a step of {p.step:.2%}, above "
+               f"{LIST_ONLY_CAP:.0%}; held until confirmed")
+        return Outcome(HELD, LIST_ONLY_KIND)
+    return None
+
+
+def _write(store, t: str, orig: pd.DataFrame, rows: pd.DataFrame, done: list[tuple[_Ready, dividend.Plan]],
+           log_fn) -> dict[date, Outcome]:
+    """The planned rows in one write, then the check of the rows read back: every one-day return as planned."""
+    old = pd.to_numeric(orig["adj_close"], errors="coerce").to_numpy(dtype=float)
+    new = pd.to_numeric(rows["adj_close"], errors="coerce").to_numpy(dtype=float)
+    changed = np.isfinite(new) & np.isfinite(old) & (new != old)
+    dividend.write_rows(store, orig, new, changed)
+    after = dividend.stored_rows(store, t)
+    dates = list(orig["date"])
+    if list(after["date"]) == dates:
+        got = pd.to_numeric(after["adj_close"], errors="coerce").to_numpy(dtype=float)
+        planned = pd.Series(new).pct_change(fill_method=None).to_numpy()
+        moved, _ = dividend.moved_days(dates, 0, planned, float("nan"), got)
+    else:
+        moved = ["the stored dates changed"]
+    exs = ", ".join(str(r.ex) for r, _ in done)
+    if moved:
+        log_fn(f"::error::{t}: the check after the payout's write failed (one-day returns not as planned: "
+               f"{', '.join(map(str, moved))}); a person must look")
+        issue = f"{t}: the check after a payout's write failed; a person must look"
+        return {r.ex: Outcome(HELD, dividend.ROWS_CHECK, issue=issue) for r, _ in done}
+    log_fn(f"  {t}: payout{'s' if len(done) > 1 else ''} ex {exs} applied to {int(changed.sum())} stored adjusted "
+           "closes" + (" in one write" if len(done) > 1 else ""))
+    res = {}
+    for r, p in done:
+        entry = {}
+        if p.notes or r.gap:
+            entry = {"kind": "dividend", "amount": p.v, "factor": round(p.f, 10), "notes": list(p.notes)}
+            if r.gap:
+                entry["over"] = str(dates[list(orig["date"]).index(r.ex) - 1])
+        res[r.ex] = Outcome(WRITTEN, entry=entry)
+    return res
+
+
+def _split(s, store, t: str, day: date, ex: date, group: list[dict], h: pd.DataFrame, listed: set[date],
+           splits: set[date], book: Book, log_fn) -> Outcome:
+    done = book.stored_tonight("applied", t, ex)
+    if isinstance(done, dict) and done.get("kind") == "split":
+        log_fn(f"  {t}: the split ex {ex} was applied by an earlier entry tonight")
+        return Outcome(ALREADY, entry=done)
+    for a in group:
+        if a["kind"] == "dividend" and a.get("amount") is None:
+            got = _list_amount(s, t, ex, log_fn)
+            if got is None:
+                log_fn(f"  {t}: the split and payout ex {ex} not applied: no amount listed for the payout")
+                return Outcome(HELD, NO_AMOUNT)
+            a["amount"] = float(sum(got))
+    rows = dividend.stored_rows(store, t)
+    dates = list(rows["date"])
+    if ex not in dates:
+        log_fn(f"  {t}: the split ex {ex} waits: no stored close on the ex-date yet")
+        return Outcome(PENDING, WAIT_EX)
+    i = dates.index(ex)
+    if i == 0:
+        log_fn(f"  {t}: split ex {ex}: no stored row before the ex-date, so nothing to scale")
+        return Outcome(NOTHING)
+    ratio = basis.implied_ratio([dict(a, ex=ex) for a in group], {ex: _num(rows.at[i - 1, "close"])})
+    if ratio is None:
+        log_fn(f"  {t}: the split ex {ex} waits: its factor cannot be computed (no stored close before it)")
+        return Outcome(PENDING, WAIT_BEFORE)
+    entry = {"kind": "split", "ratio": round(ratio, 10), "factor": round(1.0 / ratio, 10)}
+    found = split_found(rows, h, ex, ratio)
+    if found and not unexplained(rows, h, day, listed, splits):
+        store.upsert_prices(h)
+        log_fn(f"  {t}: the split ex {ex} is in the history (factor 1 / {ratio:.6g}); the history is written in full")
+        return Outcome(FULL, entry=dict(entry, how="history"))
+    keep = rows[rows["date"] < ex].copy()
+    keep["adj_close"] = pd.to_numeric(keep["adj_close"], errors="coerce") / ratio
+    if found:
+        hh = h.copy()
+        hh["date"] = pd.to_datetime(hh["date"]).dt.date
+        hh = hh.drop_duplicates("date", keep="last").set_index("date")
+        for col in ("open", "high", "low", "close", "volume"):
+            if col in hh.columns:
+                got = keep["date"].map(hh[col])
+                keep[col] = got.where(got.notna(), keep[col])
+        how, said = "kept rows, prices from the history", "open, high, low, close and volume from the history"
+    else:
+        how, said = "kept rows; the history has no step at the split", "the history has no step at the split"
+    keep["date"] = pd.to_datetime(keep["date"])
+    store.upsert_prices(keep[PRICE_COLS])
+    log_fn(f"  {t}: the split ex {ex} applied to {len(keep)} stored adjusted closes (factor 1 / {ratio:.6g}); {said}")
+    return Outcome(WRITTEN, entry=dict(entry, how=how))
+
+
+def settle(s, store, t: str, day: date, due: list[dict], h: pd.DataFrame, book: Book, log_fn
+           ) -> list[tuple[dict, Outcome]]:
+    """Every action due for `t` tonight, on the stored rows, oldest ex-date first (the planner's order: late rows
+    are stored before this runs). Returns (the ex-date's action, its outcome) per ex-date; the caller records
+    them. A split and a payout on one ex-date are one action: the split path with both factors."""
+    by_ex: dict[date, list[dict]] = {}
+    for a in sorted(due, key=lambda a: (a["ex"], a["kind"] != "split")):
+        by_ex.setdefault(a["ex"], []).append(dict(a))
+    listed = set(by_ex)
+    splits = {ex for ex, g in by_ex.items() if any(a["kind"] == "split" for a in g)}
+    out, run = [], []
+
+    def flush():
+        if run:
+            got = _payouts(s, store, t, day, list(run), h, book, log_fn)
+            out.extend((g[0], got[ex]) for ex, g in run)
+            run.clear()
+
+    for ex, group in sorted(by_ex.items()):
+        if ex in splits:
+            flush()
+            out.append((group[0], _split(s, store, t, day, ex, group, h, listed, splits, book, log_fn)))
+        else:
+            run.append((ex, group))
+    flush()
+    return out
+
+
+def differs_after(store, t: str, day: date, due: list[dict], h: pd.DataFrame) -> tuple[list[dict], int]:
+    """The cross-check once the actions are settled: the history's factor against the stored rows, at dates no
+    list names, and the history rows the store lacks."""
+    rows = dividend.stored_rows(store, t)
+    listed = {a["ex"] for a in due}
+    return (unexplained(rows, h, day, listed, {a["ex"] for a in due if a["kind"] == "split"}),
+            missing_rows(rows, h, day))
+
+
+def late_check(history: pd.DataFrame, prev: date, prev2: date, pending_ex: set[date]) -> dict | None:
+    """The history's own factor from the session before a late row's to the late row's: a step there that no
+    pending action ex `prev` explains is recorded, never used (the planner's Q7: the history only detects)."""
+    if prev in pending_ex:
+        return None
+    hh = history.copy()
+    hh.index = pd.to_datetime(hh.index).date
+    if prev not in hh.index or prev2 not in hh.index:
+        return None
+    vals = [_num(hh.at[prev2, "adj_close"]), _num(hh.at[prev2, "close"]), _num(hh.at[prev, "adj_close"]),
+            _num(hh.at[prev, "close"])]
+    if any(x is None for x in vals):
+        return None
+    q = (vals[0] / vals[1]) / (vals[2] / vals[3])
+    if abs(q - 1.0) <= dividend.step_tolerance(*vals):
+        return None
+    return {"kind": "late row step", "date": str(prev), "ratio": round(q, 6)}
+
+
+def lists_since(s, since: date, day: date, log_fn) -> dict[date, dict] | None:
+    """A stale fund's retry (the planner's Q8): the split and dividend lists for every trading day from its first
+    failed night to the night before tonight (two calls a day). None when one cannot be read."""
+    from .data import eodhd
+    from .data.http import SourceError
+
+    out, x = {}, since
+    while x < day:
+        if clock.is_trading_day(x):
+            try:
+                out[x] = eodhd.corporate_actions(s.eodhd_key, x)
+            except SourceError as e:
+                log_fn(f"  the split and dividend list for {x} was not read ({e})")
+                return None
+        x += timedelta(days=1)
+    return out
+
+
+def quiet_differs(stored: pd.DataFrame, history: pd.DataFrame, since: date, day: date) -> list[dict]:
+    """A stale industry fund no list names an action for from its first failed night `since` to tonight (the
+    planner's D4, 12-23): the steps of the history's factor over the stored one dated on or after `since`, holes
+    excepted, as in the cross-check. Empty: the two agree over the span, and the fund is ok again."""
+    out = []
+    for x in unexplained(stored, history, day, set()):
+        if x["kind"] != "hole" and date.fromisoformat(x["date"]) >= since:
+            out.append(x)
+    return out
+
+
+def board_ok(o: Outcome) -> bool:
+    """An industry fund's re-fetch counts as done (its record ok) on these outcomes."""
+    return o.status in (WRITTEN, ALREADY, WITHIN, FULL, NOTHING)

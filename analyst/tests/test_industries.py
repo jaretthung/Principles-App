@@ -13,7 +13,7 @@ from test_jobs import (  # noqa: F401 - fake_sources is a fixture
     fake_sources,
 )
 
-from mca import industries, jobs, synthetic
+from mca import industries, jobs, refetch, synthetic
 from mca.brief import pack_hash
 from mca.brief.writer import build_requests
 from mca.data import eodhd, fred
@@ -134,8 +134,10 @@ def test_a_failed_refetch_of_a_fund_is_not_an_issue(tmp_path, world, monkeypatch
     day = world.dates[-4].date()
     # Same-night runs (a run for a past day: test_rebase_past_day.py).
     monkeypatch.setattr(jobs, "today_et", lambda: day)
-    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": {
-        "splits": pd.DataFrame(), "dividends": pd.DataFrame({"code": ["XRT"]})})
+    # The list gives the amount (the planner's Q6); one too small to change a stored close (within rounding), as
+    # the test is about the retry, not the payout.
+    listed = {"splits": pd.DataFrame(), "dividends": pd.DataFrame({"code": ["XRT"], "value": [1e-6]})}
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": listed)
     real = eodhd.history
 
     def history(sym, key, start=None, end=None):
@@ -155,16 +157,140 @@ def test_a_failed_refetch_of_a_fund_is_not_an_issue(tmp_path, world, monkeypatch
     row = next(r for r in b["funds"] if r["ticker"] == "XRT")
     assert row["basis_stale"] == stale["XRT"]
     assert all(r["basis_stale"] is None for r in b["funds"] if r["ticker"] != "XRT")
-    # The next night retries it (no new corporate action) and, once it works, the flag is gone.
+    # The next night retries it (no new corporate action; the planner's Q8: the retry reads the failed night's list
+    # again, which still names the payout) and, once it works, the flag is gone.
     nxt = world.dates[-3].date()
     monkeypatch.setattr(jobs, "today_et", lambda: nxt)
-    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": {})
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": listed if str(d) == str(day) else {})
     calls = []
     monkeypatch.setattr(eodhd, "history", lambda sym, key, start=None, end=None: (
         calls.append((sym, str(start))), real(sym, key, start, end))[1])
     assert jobs.run_daily(s, store, nxt, None, log_fn=lambda *_: None) == 0
     assert ("XRT.US", "1990-01-01") in calls
     assert store.stale_funds(nxt) == {} and set(store.stale_funds(day)) == {"XRT"}
+
+
+def _stale_xrt(tmp_path, world, monkeypatch, since_back, reason=jobs.FUND_REFETCH_FAILED, listed=None, step=None):
+    """XRT stale from `since_back` calendar days before a same-night run (every day a trading day here), its record
+    written as given (the code before U-B1b wrote FUND_REFETCH_FAILED). `listed`: {day: the dividends list}.
+    `step`: (from, to, factor): the served history's adjusted closes dated from..to times factor."""
+    s, store = _booted(tmp_path, monkeypatch)
+    day = world.dates[-4].date()
+    since = day - pd.Timedelta(days=since_back).to_pytimedelta()
+    store.save_fund_refetch("XRT", since, False, reason)
+    monkeypatch.setattr(jobs, "today_et", lambda: day)
+    listed = listed or {}
+    asked = []
+
+    def actions(key, d, exchange="US"):
+        asked.append(d)
+        return {"splits": pd.DataFrame(), "dividends": listed.get(d, pd.DataFrame())}
+
+    monkeypatch.setattr(eodhd, "corporate_actions", actions)
+    real, calls = eodhd.history, []
+
+    def history(sym, key, start=None, end=None):
+        calls.append(sym)
+        h = real(sym, key, start, end)
+        if step and sym.startswith("XRT.") and end is None:
+            h = h.copy()
+            on = (h.index >= pd.Timestamp(step[0])) & (h.index <= pd.Timestamp(step[1]))
+            h.loc[on, "adj_close"] *= step[2]
+        return h
+
+    monkeypatch.setattr(eodhd, "history", history)
+    before = store.price_rows(["XRT"], "1900-01-01", str(day - pd.Timedelta(days=1).to_pytimedelta()))
+    return s, store, day, since, asked, calls, before
+
+
+def _xrt_rows_kept(store, day, before):
+    after = store.price_rows(["XRT"], "1900-01-01", str(day - pd.Timedelta(days=1).to_pytimedelta()))
+    pd.testing.assert_frame_equal(after.sort_values("date").reset_index(drop=True),
+                                  before.sort_values("date").reset_index(drop=True))
+
+
+@pytest.mark.usefixtures("fake_sources")
+@pytest.mark.parametrize("reason", [jobs.FUND_REFETCH_FAILED, "history not re-fetched (down)"])
+def test_a_fund_stale_since_before_the_guard_landed_is_retried_on_the_guarded_path(tmp_path, world, monkeypatch,
+                                                                                  reason):
+    """The planner (12-23, (a)): a not-ok record the code before U-B1b wrote, in its words, is retried on the guarded
+    path with the action its failed night listed, and ends once that action is settled."""
+    day, since = world.dates[-4].date(), world.dates[-7].date()
+    since_back = (day - since).days
+    payout = {since: pd.DataFrame({"code": ["XRT"], "value": [1e-6]})}      # within rounding: about the retry
+    s, store, day, since, asked, calls, before = _stale_xrt(tmp_path, world, monkeypatch, since_back, reason,
+                                                            listed=payout)
+    settled = []
+    real_settle = refetch.settle
+    monkeypatch.setattr(refetch, "settle", lambda s_, st, t, *a, **k: (settled.append(t), real_settle(s_, st, t, *a,
+                                                                                                      **k))[1])
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
+    assert "XRT" in settled and "XRT.US" in calls, logged
+    assert {since, since + pd.Timedelta(days=1).to_pytimedelta()} <= set(asked)
+    assert store.stale_funds(day) == {} and store.stale_funds(since)["XRT"]["reason"] == reason
+    _xrt_rows_kept(store, day, before)
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_a_stale_fund_no_list_explains_is_ok_again_when_its_history_agrees_over_the_span(tmp_path, world,
+                                                                                       monkeypatch):
+    """The planner's D4: re-read within the cap, no list naming an action, the factors agree: ok again, a log line,
+    nothing written."""
+    since_back = (world.dates[-4].date() - world.dates[-7].date()).days
+    s, store, day, since, asked, calls, before = _stale_xrt(tmp_path, world, monkeypatch, since_back)
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
+    assert (f"  XRT (industry fund, board only): stale since {since}; no list names an action for it since, and the "
+            "history agrees with the stored rows over the span; nothing written, ok again") in logged
+    assert store.stale_funds(day) == {}
+    _xrt_rows_kept(store, day, before)
+
+
+@pytest.mark.usefixtures("fake_sources")
+@pytest.mark.parametrize("where,ok", [("in the span", False), ("a hole in the span", True),
+                                      ("before the span", True)])
+def test_a_stale_fund_whose_history_differs_with_no_listed_action_stays_not_ok(tmp_path, world, monkeypatch, where,
+                                                                               ok):
+    """The planner's D4: a step of the history's factor over the stored one in the span, at a date no list names,
+    keeps the fund not ok with the reason refetch.DIFFERS_NO_LIST; a hole is excepted, as in the cross-check, and a
+    step before the fund's first failed night is outside the span."""
+    day = world.dates[-4].date()
+    d = {"in the span": (world.dates[-30], world.dates[-6], 0.99),
+         "a hole in the span": (world.dates[-6], world.dates[-6], 0.99),
+         "before the span": (world.dates[-300], world.dates[-30], 0.99)}[where]
+    since_back = (day - world.dates[-7].date()).days
+    s, store, day, since, asked, calls, before = _stale_xrt(tmp_path, world, monkeypatch, since_back, step=d)
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
+    _xrt_rows_kept(store, day, before)
+    if ok:
+        assert store.stale_funds(day) == {}, logged
+        return
+    assert store.stale_funds(day) == {"XRT": {"since": str(since), "reason": refetch.DIFFERS_NO_LIST}}
+    assert any(x.startswith(f"  XRT (industry fund, board only): stale since {since}; no list names an action for "
+                            "it since, but the history differs from the stored rows: ") for x in logged), logged
+
+
+@pytest.mark.usefixtures("fake_sources")
+@pytest.mark.parametrize("back,retried", [(refetch.RETRY_SESSIONS - 1, True), (refetch.RETRY_SESSIONS, False)])
+def test_a_fund_stale_beyond_the_retry_cap_is_not_retried_and_nothing_is_written(tmp_path, world, monkeypatch, back,
+                                                                                 retried):
+    """The planner's D4: RETRY_SESSIONS sessions or fewer since the first failed night (tonight counted) is
+    retried; beyond, no list read for its nights, no history call, nothing written, a log line, and the record
+    stays as it was, for a repair by hand."""
+    s, store, day, since, asked, calls, before = _stale_xrt(tmp_path, world, monkeypatch, back)
+    assert refetch.nights(since, day) == back + 1
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
+    _xrt_rows_kept(store, day, before)
+    if retried:
+        assert store.stale_funds(day) == {} and since in asked
+        return
+    assert ("XRT.US" not in calls) and since not in asked
+    assert (f"  XRT (industry fund, board only): stale since {since}, night {back + 1}, beyond the "
+            f"{refetch.RETRY_SESSIONS}-session retry cap; not retried, nothing written: for a repair by hand") in logged
+    assert store.stale_funds(day) == {"XRT": {"since": str(since), "reason": jobs.FUND_REFETCH_FAILED}}
 
 
 @pytest.mark.usefixtures("fake_sources")

@@ -515,6 +515,27 @@ def test_two_listed_payouts_within_five_sessions_both_applied_read_already_appli
     assert w.files() == before
 
 
+def test_a_listed_payout_explains_only_a_step_in_a_payouts_direction(w):
+    # The reviewer's case (12-23, adopted by the planner): the payout missing from the store, an odd row on D-1 (its
+    # factor f) steps by it into D, and D-1 has a small listed payout of its own (a tenth of the size). The odd
+    # row's other step, into D-1, is negative: no cash payout steps that way, so the listing on D-1 does not explain
+    # it and the read is not "already applied". A positive step on a listed session still is the payout's own
+    # (test_two_listed_payouts_within_five_sessions_both_applied_read_already_applied).
+    _real(w, "UUP")
+    f = _factor("UUP")
+    _odd_row(w, "UUP", DAYS[I_EX - 1], f)
+    w.lists["UUP"] = {DAYS[I_EX - 1]: [0.071324], EX: [0.71324]}
+    before = w.files()
+    code, lines = _run(w, "UUP", store=ReadOnly(w.store))
+    assert code == 1, lines
+    assert "but it is not flat near it" in lines[-1], lines
+    assert f"at {DAYS[I_EX - 1]}, with a payout listed there but against a payout's direction" in lines[-1]
+    assert w.files() == before
+    rows = dividend.stored_rows(w.store, "UUP")
+    g = dividend.carried(rows, EX, 0.71324, {DAYS[I_EX - 1]: [0.071324], EX: [0.71324]})
+    assert g.verdict == dividend.NOT_FLAT and g.odd[0] == DAYS[I_EX - 1] and g.odd[1] < 0
+
+
 def test_a_step_under_a_quarter_of_the_payout_near_the_ex_date_does_not_block_already_applied(w):
     # Above the row's rounding tolerance but under SAME_SIZE of the payout's own step: rounding-size noise, not an
     # odd row.

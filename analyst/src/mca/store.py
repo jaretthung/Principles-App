@@ -646,7 +646,11 @@ def _analog_rows(result) -> list[dict]:
 # ------------------------------------------------------------- Parquet store
 def stale_from_refetches(rows: list[dict], day) -> dict[str, dict]:
     """{ticker: {since, reason}} for each fund whose last re-fetch on or before `day` failed: `since` is its
-    first failure after its last success (a success on the same day as a failure wins)."""
+    first failure after its last success (a success on the same day as a failure wins). The reason is the latest
+    failure's, except that a payout the guard refused (refetch.is_payout_reason) is never replaced by a later failure
+    of another kind, such as a retry whose fetch failed: the refusal still stands (unit U-B1b)."""
+    from .refetch import is_payout_reason
+
     d = pd.Timestamp(day).date().isoformat()
     out: dict[str, dict] = {}
     for t in sorted({r["ticker"] for r in rows}):
@@ -654,7 +658,8 @@ def stale_from_refetches(rows: list[dict], day) -> dict[str, dict]:
         ok_days = [r["day"] for r in mine if r["ok"]]
         fails = [r for r in mine if not r["ok"] and (not ok_days or r["day"] > ok_days[-1])]
         if fails:
-            out[t] = {"since": fails[0]["day"], "reason": fails[-1]["reason"]}
+            refused = [r for r in fails if is_payout_reason(r["reason"])]
+            out[t] = {"since": fails[0]["day"], "reason": (refused or fails)[-1]["reason"]}
     return out
 
 

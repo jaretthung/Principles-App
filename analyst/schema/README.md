@@ -245,10 +245,12 @@ from `../fixtures/` after reading it.
    `suspect_move_size` ("move beyond N% for a …"), `suspect_split_ratio`
    ("price ratio matches a common split"), `suspect_stale_volume` ("stale
    price with zero volume"), `no_close` ("no close today …"),
-   `refetch_failed` and `held_back_by_saving_run` ("held back by the run that
-   saved the day"); `other` only for words not listed (unused today). Group
-   by the keys, never by splitting `reason` on "; ": the no-close and
-   re-fetch reasons contain "; " themselves. Additive and optional: absent on
+   `refetch_failed`, `held_back_by_saving_run` ("held back by the run that
+   saved the day"), and since U-B1b `payout_not_applied` ("payout not
+   applied: …") and `payout_not_confirmed` ("payout not confirmed: …", entry
+   13); `other` only for words not listed (unused today). Group
+   by the keys, never by splitting `reason` on "; ": the no-close, re-fetch
+   and payout reasons contain "; " themselves. Additive and optional: absent on
    packs saved before; the reason words the page matched before are kept
    byte-for-byte. The model never sees `reason_keys` (writer.model_view).
 3. **324ae6d: screen = ranked set.** `data_quality` can list S&P 500 members
@@ -548,6 +550,95 @@ from `../fixtures/` after reading it.
    on a same-night run never carry either key. A re-analysis or recompute of
    a saved day (`mca analyse`, the evaluation packs) keeps the names the pack
    records under either key, and infers no others.
+13. **Listed actions settled on the stored rows (U-B1b).** On a same-night
+   run a name the night's split and dividend lists name keeps its stored
+   rows. Its re-fetched history is read only to check the provider's factor
+   and as a cross-check. A payout is applied to the stored rows by `mca
+   dividend`'s own gates and arithmetic. Its amount comes from the night's
+   list, or else from the name's own dividend list; with none, the name is
+   held ("no amount listed") and tried again each night. A payout reads as
+   already applied only when the stored factor steps by its size at the
+   ex-date and, on the 5 sessions each side, either way by no more than
+   rounding or by less than a quarter of that size, save a step in a
+   payout's direction on a session with a payout listed (U-B1g, refused as
+   "factor not flat near ex"); before
+   refusing that, or a date dispute, the night reads the name's own dividend
+   list. Two or more payouts due for one name on one night are
+   planned oldest first, each later one counted in the factor at R, and
+   written in one write; if one is refused, all are held and nothing is
+   written. A split is applied from its listed ratio: the history is written
+   in full when its factor steps only at the split, the kept rows take the
+   split's factor and their prices from the history when it steps elsewhere
+   too, and the kept rows take the factor alone when the history shows no
+   step at the split. The provider's raw closes are not split-adjusted (XLE,
+   XLK and XLY's 2-for-1 splits ex 2025-12-05: raw closes 92.22 to 45.92,
+   291.07 to 146.60, 238.14 to 119.73, adjusted closes straight through; a
+   prices run read after the split). That run read the histories after the
+   split night; it cannot show what the bulk file sends on the split night
+   itself. An action that cannot be settled tonight waits (`pending`): no
+   stored close on the ex-date yet, no close on the session before it (a
+   payout waits one night, then is applied over the last stored close if the
+   factor at R agrees), or a history that was not re-fetched. A late close
+   stored for the session before (late_closes) goes in first, at its close
+   times the factor of any action ex tonight already applied. Each night
+   late_closes also asks for the ex-date row of each payout waiting for it,
+   under the same cap; such a row, older than the session before, goes in at
+   its raw close times the stored factor on the session before it, so it
+   carries every action ex after its own date already stored. It is listed
+   in `basis.late_rows`, not in `late_closes`, whose names are the previous
+   session's held-back closes only. Actions are then settled oldest ex-date
+   first.
+   A refused payout holds the name with the reason "payout not applied:
+   KIND; held since D, night N" (`reason_keys` `payout_not_applied`; KIND is
+   one of date dispute, amount dispute, extreme ex-date return, factor at R
+   not explained, planned rows check, factor not flat near ex, no amount
+   listed). A payout from the list alone above 3% is held as "payout not
+   confirmed: list only; held since D, night N" (`payout_not_confirmed`). A
+   payout still waiting with its ex-date on or before the day holds the name
+   too, as "payout not applied: waiting, WHY; since D, night N"
+   (`payout_not_applied`), WHY being the wait above. Every such reason
+   starts with one of those two prefixes. A hold adds no issue, so the day
+   stays complete. Holds and pending actions are carried from the latest
+   saved pack at most 5 sessions back, with N counted on the calendar; a
+   hold ends when the stored factor carries its payout (`mca dividend` by
+   hand). While one of a driver's funds (USO, UUP, HYG, IEF) is held, each
+   industry board slope on that driver has `beta` null and a `reason` naming
+   the hold, and the board's `missing` has one `{driver, reason}` entry for
+   it.
+   An industry fund that is on the board only is never held in the pack: its
+   refusal, or its wait, is its re-fetch record's reason (`stale_funds`, in
+   the words above), which a later failure of another kind does not replace.
+   A stale fund is retried each night, whatever wrote its record (the code
+   before U-B1b included), while its span from its first failed night to
+   tonight is 10 sessions or fewer: the retry reads again the lists of the
+   nights since it failed and settles what they name. A stale fund no list
+   names an action for is ok again when the re-fetched history's factor
+   agrees with the stored rows over that span (holes excepted); otherwise it
+   stays stale with the reason "history differs, no listed action". Beyond
+   10 sessions it is not retried and nothing is written, for a repair by
+   hand. The boards step prints one line each night naming each stale fund
+   with its first failed night, its reason, and whether it is past the 10
+   sessions.
+   The pack's `completeness` can gain `basis`, written only when it has an
+   entry. Its keys, each present only when non-empty:
+   - `within_rounding`: payouts too small to tell from rounding, tonight
+     only (`step`, `floor`); skipped, not held, never carried.
+   - `applied`: payouts applied with a note (`provider_not_adjusted`,
+     `no_scale`, `list_only`, `no_value_at_r`) or over an earlier close
+     (`over`), and splits (`ratio`, `factor`, `how`).
+   - `history_differs`: where the history's factor departs from the stored
+     one at a date no list names (`hole`, `moved step`, `factor differs`,
+     `late row step`).
+   - `held`: per name and ex-date `kind`, `since`, `nights`, `action`, and
+     for a factor at R not explained, `why`.
+   - `pending`: per name and ex-date `why`, `since`, `nights`, `action`.
+   - `missing_rows`: history rows the store lacks; they are not inserted.
+   - `late_rows`: per name, the dates of rows inserted tonight that a payout
+     waited for (above).
+   - `no_carry`: no saved pack in the 5 sessions before the day while an
+     older one exists, so nothing was carried.
+   A second entry on the same night (it runs only when the first saved the
+   day incomplete) keeps the first entry's record.
 
 ## Running a day by hand
 
@@ -607,8 +698,8 @@ they are why a later `mca analyse --date D` can refuse:
 
 | Writer | What it replaces | How far back | Touches pack or hash | Tests |
 |---|---|---|---|---|
-| the split and dividend re-fetch in `update_day` (a same-night run): `upsert_prices` of each listed name's whole history, and of an industry fund whose earlier re-fetch failed | every stored row the history has: `adj_close` always (moved to the provider's present basis); `close`, `open`, `high`, `low`, `volume` where the source now reports another value | from 1 January of (the day's year - 30) for a universe name, (- 11) for any other name; an industry fund from its inception (`INDUSTRY_START`) | no | test_jobs.py::test_a_split_or_dividend_re_fetches_that_history_on_the_new_basis |
-| `_rebase_past_day`'s write (a run for a past day): the history of each name a split or dividend list names from the day to the run date, or whose written row has an adjusted close unlike its close | as above, for the dates the re-fetched history has; a row it lacks is written from the run's own rows | the same depths; it also stores rows dated after the day, ahead of those days' own runs | no | test_rebase_past_day.py::test_a_dividend_after_the_day_is_re_based_and_the_days_return_is_true, ::test_a_same_night_day_re_analysed_after_a_later_dividend_keeps_its_30_minute_reactions |
+| the split and dividend settling in `update_day` (a same-night run; refetch.settle): for a listed payout, its stored `adj_close` before the ex-date multiplied by 1 - amount / close (`mca dividend`'s gates and write; nothing from the history); for a listed split, `upsert_prices` of the whole history when its factor steps only on the listed dates, otherwise the kept `adj_close` before the ex-date divided by the split's ratio, with `open`, `high`, `low`, `close` and `volume` from the history when the history shows the split | the payout: `adj_close` of every stored row before the ex-date; the split's full history: every stored row the history has, `adj_close` always (moved to the provider's present basis), `close`, `open`, `high`, `low`, `volume` where the source now reports another value; the split on the kept rows: those rows before the ex-date | the payout and the kept rows: every stored row before the ex-date; the full history: from 1 January of (the day's year - 30) for a universe name, (- 11) for any other name; an industry fund from its inception (`INDUSTRY_START`) | no | test_refetch.py |
+| `_rebase_past_day`'s write (a run for a past day): the history of each name a split or dividend list names from the day to the run date, or whose written row has an adjusted close unlike its close, unless the history's factor steps over the stored rows on a date no list names (then none of its rows is written and it is held, U-B1) | as above, for the dates the re-fetched history has; a row it lacks is written from the run's own rows | the same depths; it also stores rows dated after the day, ahead of those days' own runs | no | test_rebase_past_day.py::test_a_dividend_after_the_day_is_re_based_and_the_days_return_is_true, ::test_a_same_night_day_re_analysed_after_a_later_dividend_keeps_its_30_minute_reactions |
 
 A row's `close` and `adj_close` are always written from one read: an old
 close beside a new adjusted close would make their ratio a number no source

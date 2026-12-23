@@ -60,6 +60,8 @@ def _world(monkeypatch, panel, t, ex, factor, *, kind="dividends", listed=True, 
         if failing_list_day is not None and str(d) == str(failing_list_day):
             raise SourceError("EODHD: 503")
         if listed and pd.Timestamp(d) == ex:
+            if kind == "dividends":   # the amount `factor` implies on the close before ex (the planner's Q6)
+                return {**EMPTY, kind: pd.DataFrame({"code": [t], "value": [_amount(panel, t, ex, factor)]})}
             return {**EMPTY, kind: pd.DataFrame({"code": [t]})}
         return EMPTY
 
@@ -69,6 +71,12 @@ def _world(monkeypatch, panel, t, ex, factor, *, kind="dividends", listed=True, 
     monkeypatch.setattr(eodhd, "intraday", lambda sym, key, d, interval="5m": _session_bars(
         panel, d, sym.rsplit(".", 1)[0]) if sym.rsplit(".", 1)[0] in panel.close.columns else pd.DataFrame())
     return calls
+
+
+def _amount(panel, t, ex, factor):
+    """The payout that scales the closes before `ex` by `factor`: the close on the session before x (1 - factor)."""
+    c = panel.close[t].loc[:pd.Timestamp(ex) - pd.Timedelta(days=1)].dropna()
+    return float(c.iloc[-1]) * (1.0 - factor)
 
 
 def _true_return(panel, t, day):
@@ -206,9 +214,12 @@ def test_a_same_night_run_is_unchanged(tmp_path, panel, monkeypatch):
     monkeypatch.setattr(jobs, "today_et", lambda: day)
     # SPY ex-dividend on the day itself: the existing path. The provider has nothing after the day yet.
     calls = _world(monkeypatch, panel, t, day, 0.98, refetch_upto=pd.Timestamp(day))
+    own = []     # the name's own lists: read only before a refusal a listed payout could explain (U-B1b), never here
+    monkeypatch.setattr(eodhd, "dividends", lambda *a, **k: own.append(a) or pytest.fail("own dividends read"))
+    monkeypatch.setattr(eodhd, "splits", lambda *a, **k: own.append(a) or pytest.fail("own splits read"))
     logged = []
     assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
-    assert calls["actions"] == [str(day)]
+    assert calls["actions"] == [str(day)] and own == []
     assert not any("re-based" in m for m in logged)
     got = _pack_bytes(tmp_path, day)
     assert b'"reason_key"' not in got and b"r_30m_reason" not in got    # H0's keys (not size_reason_key, P2b')
@@ -486,10 +497,12 @@ def test_a_stored_close_of_zero_leaves_the_30_minute_base_as_before_the_root_fix
     assert np.isfinite(new[t]) and new[t] == old[t]
 
 
-def _same_night(tmp_path, panel, monkeypatch, *, factor, recovered, listed, old):
+def _same_night(tmp_path, panel, monkeypatch, *, factor, recovered, listed, old, no_row=False, drop=False):
     """Plan 4(e): a same-night run whose bulk file carries only the day before for one stock (its last close, its
     adjusted close at `factor` x its close). `old` writes that lagging row over the stored one first, as the code
-    before plan 4(e) did inside update_day. Returns the night's pack bytes and stored hash, the stock's stored rows after the run."""
+    before plan 4(e) did inside update_day. `no_row`: the bulk file has no row for the stock at all. `drop`: the
+    stock's raw close tonight shows the listed payout's drop, and the provider's history before tonight is adjusted
+    for it. Returns the night's pack bytes and stored hash, the stock's stored rows after the run."""
     day, prev = panel.dates[-4].date(), panel.dates[-5]
     t = sorted(panel.meta[panel.meta["asset_class"] == "stock"].index)[2]
     monkeypatch.setattr(jobs, "today_et", lambda: day)
@@ -498,18 +511,29 @@ def _same_night(tmp_path, panel, monkeypatch, *, factor, recovered, listed, old)
 
     def bulk(key, day=None, exchange="US", symbols=None):
         df = plain_bulk(key, day, exchange, symbols)
+        if no_row:
+            return df.drop(index=t)
         df.loc[t] = plain_bulk(key, prev.date(), exchange, symbols).loc[t]   # the file carries t's last close
         df.at[t, "date"] = prev
         df.at[t, "adj_close"] = df.at[t, "close"] * factor
         return df
 
+    amount = _amount(panel, t, day, factor)
+
     def history(sym, *a, **k):
         if not recovered and sym.startswith(t + ".") and a[1:2] == (day,):
             raise SourceError("down")
-        return plain_history(sym, *a, **k)
+        h = plain_history(sym, *a, **k)
+        if drop and sym.startswith(t + ".") and len(h):
+            h = h.copy()
+            tonight = h.index == pd.Timestamp(day)
+            h.loc[tonight, ["open", "high", "low", "close", "adj_close"]] -= amount
+            h.loc[h.index < pd.Timestamp(day), "adj_close"] *= factor
+        return h
 
     actions = {"splits": pd.DataFrame(),
-               "dividends": pd.DataFrame({"code": [t]}) if listed else pd.DataFrame()}
+               "dividends": pd.DataFrame({"code": [t], "value": [amount]}) if listed
+               else pd.DataFrame()}
     with monkeypatch.context() as m:
         m.setattr(eodhd, "bulk_last_day", bulk)
         m.setattr(eodhd, "history", history)
@@ -529,7 +553,6 @@ def _same_night(tmp_path, panel, monkeypatch, *, factor, recovered, listed, old)
     (1.0, True, False),    # the lagging row is the stored row: nothing to change
     (1.0, False, False),
     (0.9, False, False),   # still held back: the day before's row feeds nothing tonight
-    (0.9, True, True),     # ex-dividend and listed: the full re-fetch rewrites the history either way
 ])
 def test_a_lagging_bulk_row_never_changes_the_nights_pack(tmp_path, panel, monkeypatch, factor, recovered, listed):
     """Plan 4(e): skipping the lagging bulk row on a same-night run leaves the night's pack byte-equal to the pack
@@ -551,6 +574,36 @@ def test_a_lagging_bulk_row_never_changes_the_nights_pack(tmp_path, panel, monke
     old, *_ = _same_night(tmp_path / "old", panel, monkeypatch, factor=factor, recovered=recovered, listed=listed,
                           old=True)
     assert new[0] == old[0] and new[1] == old[1] is not None
+
+
+@pytest.mark.usefixtures("fake_sources")
+@pytest.mark.parametrize("drop", [False, True])
+def test_a_listed_payout_with_a_lagging_bulk_row_comes_out_as_a_night_with_no_bulk_row(tmp_path, panel, monkeypatch,
+                                                                                      drop):
+    """Plan 4(e) with a payout listed (the planner, 12-23). The test above had a fourth case, (0.9, recovered,
+    listed), asserting this night's pack equal to the one the code before plan 4(e) made by writing the lagging row
+    over the stored one: equal because the full re-fetch rewrote the history either way. Since U-B1b no history is
+    written for a payout, so that written row's step stays in the stored factor, next to the ex-date, and the guard
+    refuses it ("factor not flat near ex"): that arm is no longer the reference. The reference now is the night
+    whose bulk file has no row for the name at all. Without the drop in the raw closes both nights hold the name
+    (the raw closes do not show the payout); with it both apply it, the same."""
+    kw = dict(factor=0.9, recovered=True, listed=True, old=False, drop=drop)
+    lag, _b, rows_lag, log, t, prev = _same_night(tmp_path / "lag", panel, monkeypatch, **kw)
+    none, _b, rows_none, log_none, *_ = _same_night(tmp_path / "none", panel, monkeypatch, no_row=True, **kw)
+    assert any("the source sent a different price" in m for m in log)
+    assert not any("the source sent a different price" in m for m in log_none)
+    assert lag[0] == none[0] and lag[1] == none[1] is not None
+    pd.testing.assert_frame_equal(rows_lag, rows_none)
+    pack = json.loads(lag[0])
+    day = panel.dates[-4].date()
+    if not drop:
+        assert pack["held_back"][t].startswith("payout not applied: extreme"), log
+        return
+    assert t not in pack["held_back"], log
+    for lines in (log, log_none):
+        assert any(m.startswith(f"  {t}: payout ex {day} applied to ") for m in lines), lines
+    before = rows_lag[rows_lag["date"] < pd.Timestamp(day)]
+    assert np.allclose(pd.to_numeric(before["adj_close"]), pd.to_numeric(before["close"]) * 0.9, rtol=2e-6)
 
 
 @pytest.mark.usefixtures("fake_sources")
