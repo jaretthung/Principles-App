@@ -19,7 +19,9 @@ provider's dividend list and does the arithmetic itself, as designed with the pl
 - dividends only: a split listed from SPLIT_WINDOW sessions before the ex-date on refuses the name (splits are
   out of scope here);
 - nothing is kept but the job's log: a payout already applied shows as a step of its size in the stored factor
-  (adj_close / close), which this tool finds and refuses to apply again.
+  (adj_close / close), which this tool finds and refuses to apply again; that step is believed only when the
+  factor is flat on the NEAR sessions either side of it, save for a step a listed payout explains (unit U-B1g):
+  a lone odd row before or on the ex-date also steps by the payout's size there.
 
 A dry run unless `write`. Exit 0 when the payout was written, would be (dry run), or is already in the stored
 closes; 1 when refused.
@@ -89,6 +91,7 @@ DATE_DISPUTE, AMOUNT_DISPUTE, WITHIN = "date dispute", "amount dispute", "within
 EXTREME, R_UNEXPLAINED, ROWS_CHECK = "extreme ex-date return", "factor at R not explained", "planned rows check"
 NO_SCALE = "no scale"     # fewer than SCALE_DAYS returns, or no usable scale
 NOT_READ = "not read"     # a list or a bulk file not read, a split near the ex-date, or a --ref not stored
+NOT_FLAT = "factor not flat near ex"   # the payout's step at the ex-date, with another step near it (unit U-B1g)
 
 
 @dataclass
@@ -103,6 +106,60 @@ class Plan:
     used: date | None = None         # the R whose factor the payout explains
     new_adj: np.ndarray | None = None
     changed: np.ndarray | None = None
+
+
+def _stored_step(adj: np.ndarray, close: np.ndarray, i: int) -> tuple[float, float] | None:
+    """(1 - q, its rounding tolerance) for the factor's step into session i, q = factor(i - 1) / factor(i): a payout v
+    ex session i, applied over the close c before it, gives 1 - q = v / c. None without four values."""
+    vals = [adj[i - 1], close[i - 1], adj[i], close[i]] if i > 0 else []
+    if len(vals) < 4 or not all(math.isfinite(x) and x > 0 for x in vals):
+        return None
+    q = (adj[i - 1] / close[i - 1]) / (adj[i] / close[i])
+    return 1.0 - q, step_tolerance(*vals)
+
+
+@dataclass
+class Carried:
+    """What the stored factor says of a payout ex `ex` (G5). verdict: ALREADY (a step of the payout's size at the
+    ex-date, the factor flat near it), NOT_FLAT (that step, with another near it: `odd`), AMOUNT_DISPUTE (a step of
+    another size, at least SAME_SIZE of the payout's), or None (no step above rounding there, or one under
+    SAME_SIZE: not the payout)."""
+    verdict: str | None
+    at_ex: tuple[float, float] | None
+    odd: tuple[date, float] | None = None
+
+
+def carried(rows: pd.DataFrame, ex: date, v: float, divs: dict[date, list[float | None]]) -> Carried:
+    """G5, the one test of whether the stored rows carry a payout of `v` ex `ex`: mca dividend's "already applied"
+    and the nightly guard's, and the test that ends a carried hold (unit U-B1g; the planner, 12-23: one function, no
+    second copy). `rows`: the name's stored rows, sorted, `date` as a date, with a stored row and a close before
+    `ex`. `divs`: the listed payouts read; a step on a session with a payout listed on it is that payout's own.
+
+    A step counts only above its row's rounding tolerance: stored factors move by a few 1e-5 to 2e-4 from day to day
+    through rounding alone (KRE, XLRE, FXI; the reviewer, 12-23), and at the ex-date such noise, well under the
+    payout's own size, is neither the payout nor another amount. The payout's step at the ex-date is believed only
+    when the factor is flat on the NEAR sessions either side: no step there, of either sign, above its tolerance and
+    of at least SAME_SIZE of the payout's step, that a listed payout does not explain. A lone odd row reads as the
+    payout too: one at D-1 steps by it into D, one at D by it into D (and back out into D+1)."""
+    dates = list(rows["date"])
+    i_ex = dates.index(ex)
+    step = v / float(rows.at[i_ex - 1, "close"])
+    adj = pd.to_numeric(rows["adj_close"], errors="coerce").to_numpy(dtype=float)
+    close = pd.to_numeric(rows["close"], errors="coerce").to_numpy(dtype=float)
+    at_ex = _stored_step(adj, close, i_ex)
+    if at_ex is None or abs(at_ex[0]) <= at_ex[1]:
+        return Carried(None, at_ex)
+    if abs(at_ex[0] - step) <= at_ex[1]:
+        for i in range(max(i_ex - NEAR, 1), min(i_ex + NEAR, len(dates) - 1) + 1):
+            got = _stored_step(adj, close, i)
+            if i == i_ex or got is None or abs(got[0]) <= got[1] or abs(got[0]) < SAME_SIZE * step:
+                continue
+            if dates[i] not in divs:       # a listed payout of its own on that session explains that step
+                return Carried(NOT_FLAT, at_ex, (dates[i], got[0]))
+        return Carried(ALREADY, at_ex)
+    if abs(at_ex[0]) >= SAME_SIZE * step:
+        return Carried(AMOUNT_DISPUTE, at_ex)
+    return Carried(None, at_ex)
 
 
 def plan(ticker: str, rows: pd.DataFrame, ex: date, on_ex: list[float], divs: dict[date, list[float | None]],
@@ -152,32 +209,29 @@ def plan(ticker: str, rows: pd.DataFrame, ex: date, on_ex: list[float], divs: di
         return p
 
     def stored_step(i: int) -> tuple[float, float] | None:
-        """(1 - q, its rounding tolerance) for the factor's step into session i, q = factor(i - 1) / factor(i): a
-        payout v ex session i, applied over the close c before it, gives 1 - q = v / c. None without four values."""
-        vals = [adj[i - 1], close[i - 1], adj[i], close[i]] if i > 0 else []
-        if len(vals) < 4 or not all(math.isfinite(x) and x > 0 for x in vals):
-            return None
-        q = (adj[i - 1] / close[i - 1]) / (adj[i] / close[i])
-        return 1.0 - q, step_tolerance(*vals)
+        return _stored_step(adj, close, i)
 
     def same_size(x: float) -> bool:
         return abs(x - step) <= SAME_SIZE * step
 
-    # G5: already applied, a date dispute or an amount dispute (nothing is kept but the stored factor).
-    # A step counts only above its row's rounding tolerance: stored factors move by a few 1e-5 to 2e-4 from day
-    # to day through rounding alone (KRE, XLRE, FXI; the reviewer, 12-23), and at the ex-date such noise, well
-    # under the payout's own size, is neither the payout nor another amount.
-    at_ex = stored_step(i_ex)
-    if at_ex is not None and abs(at_ex[0]) > at_ex[1]:
-        if abs(at_ex[0] - step) <= at_ex[1]:
-            out(f"{ticker}: already applied: the stored factor steps by {at_ex[0]:.6f} at {ex} (the listed {v:g} "
-                f"over {c:g} is {step:.6f}); nothing to do, nothing was written")
-            p.outcome = ALREADY
-            return p
-        if abs(at_ex[0]) >= SAME_SIZE * step:
-            out(f"{ticker}: refused: an amount dispute: the stored factor steps by {at_ex[0]:.6f} at {ex}, an amount "
-                f"of about {at_ex[0] * c:.5g}, against the listed {v:g} ({step:.6f}); nothing was written")
-            return refused(AMOUNT_DISPUTE)
+    # G5: already applied (carried(), the one test), a date dispute or an amount dispute (nothing is kept but the
+    # stored factor).
+    g = carried(rows, ex, v, divs)
+    at_ex = g.at_ex
+    if g.verdict == NOT_FLAT:
+        out(f"{ticker}: refused: the stored factor steps by {at_ex[0]:.6f} at {ex}, the size of the listed {v:g} "
+            f"({step:.6f}), but it is not flat near it: it steps by {g.odd[1]:.6f} at {g.odd[0]}, with no payout "
+            "listed there, so the step at the ex-date may be an odd row; nothing was written")
+        return refused(NOT_FLAT)
+    if g.verdict == ALREADY:
+        out(f"{ticker}: already applied: the stored factor steps by {at_ex[0]:.6f} at {ex} (the listed {v:g} "
+            f"over {c:g} is {step:.6f}); nothing to do, nothing was written")
+        p.outcome = ALREADY
+        return p
+    if g.verdict == AMOUNT_DISPUTE:
+        out(f"{ticker}: refused: an amount dispute: the stored factor steps by {at_ex[0]:.6f} at {ex}, an amount "
+            f"of about {at_ex[0] * c:.5g}, against the listed {v:g} ({step:.6f}); nothing was written")
+        return refused(AMOUNT_DISPUTE)
     for i in range(max(i_ex - NEAR, 1), min(i_ex + NEAR, len(dates) - 1) + 1):
         got = stored_step(i)
         if i == i_ex or got is None or abs(got[0]) <= got[1] or not same_size(got[0]):

@@ -148,3 +148,7 @@ FLAT: refused: the 252 stored one-day returns before 2026-12-21 give no usable s
 UUP, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: none given
   listed ex 2026-12-21: 0.71324
 UUP: refused: the split list names 2026-12-07 (2.000000/1.000000) from 2026-11-09 (30 sessions before 2026-12-21) on; splits are out of scope here; nothing was written
+== odd row before the ex-date (U-B1g): exit 1
+UUP, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: none given
+  listed ex 2026-12-21: 0.71324
+UUP: refused: the stored factor steps by 0.023393 at 2026-12-21, the size of the listed 0.71324 (0.023393), but it is not flat near it: it steps by -0.023953 at 2026-12-18, with no payout listed there, so the step at the ex-date may be an odd row; nothing was written

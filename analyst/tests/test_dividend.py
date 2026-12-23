@@ -458,6 +458,87 @@ def test_a_real_payout_on_a_crash_day_passes(w):
     assert code == 0, lines
 
 
+def _odd_row(w, t, day, k):
+    """One stored row whose adjusted close is `k` times its own: an odd row, the rows either side as they were."""
+    rows = w.store.price_rows([t], "1900-01-01", "2100-12-31").copy()
+    at = pd.to_datetime(rows["date"]) == pd.Timestamp(day)
+    rows.loc[at, "adj_close"] = rows.loc[at, "adj_close"] * k
+    w.store.upsert_prices(rows)
+
+
+@pytest.mark.parametrize("at, k", [(-1, "f"), (0, "1/f")])
+def test_a_lone_odd_row_on_the_session_before_or_on_the_ex_date_is_not_already_applied(w, at, k):
+    # U-B1g (the planner and the reviewer, 12-23). With the payout missing from the store, one odd row at D-1 (its
+    # factor f) steps by the payout into D; one at D (1 / f), with later rows stored, steps by it into D and back
+    # into D+1. Both read "already applied" before; the step back the other way is what refuses them.
+    _real(w, "UUP")
+    f = _factor("UUP")
+    _odd_row(w, "UUP", DAYS[I_EX + at], f if k == "f" else 1 / f)
+    before = w.files()
+    code, lines = _run(w, "UUP", store=ReadOnly(w.store))
+    assert code == 1, lines
+    odd = DAYS[I_EX - 1] if at == -1 else DAYS[I_EX + 1]
+    assert "but it is not flat near it" in lines[-1] and f"at {odd}, with no payout listed there" in lines[-1]
+    assert w.files() == before
+    assert not [c for c in w.calls if c[0] == "bulk"]
+
+
+def test_already_applied_is_read_through_the_one_function(w, monkeypatch):
+    # The planner's D3 (12-23): carried() is the only test of "the stored rows carry it"; plan() asks it and
+    # nothing else, so the nightly guard and the end of a carried hold, which call it too, cannot disagree with it.
+    _real(w, "UUP")
+    assert dividend.carried(dividend.stored_rows(w.store, "UUP"), EX, 0.71324, {EX: [0.71324]}).verdict is None
+    monkeypatch.setattr(dividend, "carried", lambda rows, ex, v, divs: dividend.Carried(dividend.ALREADY, (0.0, 0.0)))
+    code, lines = _run(w, "UUP")
+    assert code == 0 and lines[-1].startswith("UUP: already applied:")
+
+
+def test_the_odd_row_kind_is_its_own():
+    assert dividend.NOT_FLAT not in {dividend.NOT_READ, dividend.DATE_DISPUTE, dividend.AMOUNT_DISPUTE,
+                                     dividend.EXTREME, dividend.R_UNEXPLAINED, dividend.WITHIN}
+
+
+@pytest.mark.parametrize("ex_at", [0, -3])
+def test_two_listed_payouts_within_five_sessions_both_applied_read_already_applied(w, ex_at):
+    # Each payout's step is explained by its own listing, so neither blocks the other (the reviewer's XLE case of
+    # 2019-12-30: two real payouts four sessions apart).
+    _real(w, "UUP", applied=True)
+    e2 = DAYS[I_EX - 3]
+    a2 = 0.5
+    f2 = 1 - a2 / w.closes["UUP"][I_EX - 4]
+    _scale_before(w, "UUP", e2, f2)
+    w.lists["UUP"] = {e2: [a2], EX: [0.71324]}
+    before = w.files()
+    code, lines = _run(w, "UUP", ex=DAYS[I_EX + ex_at], store=ReadOnly(w.store))
+    assert code == 0, lines
+    assert lines[-1].startswith("UUP: already applied:")
+    assert w.files() == before
+
+
+def test_a_step_under_a_quarter_of_the_payout_near_the_ex_date_does_not_block_already_applied(w):
+    # Above the row's rounding tolerance but under SAME_SIZE of the payout's own step: rounding-size noise, not an
+    # odd row.
+    _real(w, "UUP", applied=True)
+    _odd_row(w, "UUP", DAYS[I_EX - 2], 1 + 0.2 * (1 - _factor("UUP")))
+    code, lines = _run(w, "UUP", store=ReadOnly(w.store))
+    assert code == 0, lines
+    assert lines[-1].startswith("UUP: already applied:")
+
+
+def test_a_step_of_a_quarter_of_the_payout_near_the_ex_date_blocks_already_applied(w):
+    _real(w, "UUP", applied=True)
+    _odd_row(w, "UUP", DAYS[I_EX + 2], 1 + 0.3 * (1 - _factor("UUP")))
+    code, lines = _run(w, "UUP", store=ReadOnly(w.store))
+    assert code == 1 and "but it is not flat near it" in lines[-1], lines
+
+
+def test_a_step_more_than_five_sessions_away_does_not_block_already_applied(w):
+    _real(w, "UUP", applied=True)
+    _odd_row(w, "UUP", DAYS[I_EX - 7], _factor("UUP"))
+    code, lines = _run(w, "UUP", store=ReadOnly(w.store))
+    assert code == 0 and lines[-1].startswith("UUP: already applied:"), lines
+
+
 # ---------------------------------------------------------------- the factor at R
 
 
@@ -544,7 +625,8 @@ def test_the_cli_is_a_dry_run_unless_write(w, monkeypatch, capsys):
 def _pinned_scenarios():
     """(label, setup(w), ticker, ex, run keyword arguments, runs): the cleared tool's output on the three late
     listings, the two already-applied names and each refusal, pinned before the plan was split from the print
-    (unit U-B1, the planner, 2026-12-23)."""
+    (unit U-B1, the planner, 2026-12-23); the odd-row case was added last by unit U-B1g, every case before it
+    unchanged."""
     def wrong_date(w):
         _real(w, "UUP")
         e = date(2026, 12, 17)
@@ -590,6 +672,10 @@ def _pinned_scenarios():
         _real(w, "UUP")
         w.lists["UUP"] = {EX: [0.001]}
 
+    def odd_before(w):
+        _real(w, "UUP")
+        _odd_row(w, "UUP", DAYS[I_EX - 1], _factor("UUP"))
+
     write = {"source": "basischeck-51234854091", "write": True}
     out = []
     for t in ("UUP", "DBA", "RSP"):
@@ -610,7 +696,8 @@ def _pinned_scenarios():
              {"amount": 0.009, "source": "s", "write": True}, 1),
             ("fewer than a year", new_listing, "NEW", EX, {}, 1),
             ("no usable scale", flat, "FLAT", EX, {"amount": 0.71324, "source": "s", "write": True}, 1),
-            ("split near", split, "UUP", EX, {}, 1)]
+            ("split near", split, "UUP", EX, {}, 1),
+            ("odd row before the ex-date (U-B1g)", odd_before, "UUP", EX, {}, 1)]
     return out
 
 
