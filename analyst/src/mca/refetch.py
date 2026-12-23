@@ -185,6 +185,15 @@ def split_found(stored: pd.DataFrame, history: pd.DataFrame, ex: date, ratio: fl
     return abs(q / ratio - 1.0) <= tol
 
 
+def covers(stored: pd.DataFrame, history: pd.DataFrame, ex: date) -> bool:
+    """Whether the history has a usable adjusted close for every stored date before `ex`: written in full, it would
+    leave a stored row it lacks on the old basis (the reviewer's 1, 13:21Z: unexplained and split_found compare
+    common dates only)."""
+    s, h = _frame(stored, ex - timedelta(days=1)), _frame(history, ex - timedelta(days=1))
+    got = h["adj_close"].reindex(s.index)
+    return bool(len(s)) and bool((got.notna() & (got > 0)).all())
+
+
 def missing_rows(stored: pd.DataFrame, history: pd.DataFrame, before: date) -> int:
     """History rows dated before `before` the store does not have (not inserted: the planner's Q2)."""
     s = set(pd.to_datetime(stored["date"]).dt.date)
@@ -469,7 +478,7 @@ def _why_r(s, ticker: str, day: date, stored: pd.DataFrame, log_fn) -> str | Non
         k = basis._split_factor(x)
         if d in dates and k and dates.index(d) > 0:
             j = dates.index(d)
-            if not abs(f[j - 1] / f[j] - k) <= 0.02 * k:
+            if not abs(f[j - 1] / f[j] * k - 1.0) <= 0.02:      # a k-for-1 steps by 1 / k (the reviewer's 3)
                 why.append(f"the listed split {x} ex {d} is not in the stored factor")
     for d, xs in sorted(divs.items()):
         if d != day and d in dates and d >= day - timedelta(days=dividend.LIST_DAYS):
@@ -736,7 +745,7 @@ def _split(s, store, t: str, day: date, ex: date, group: list[dict], h: pd.DataF
                "(mca rebase)")
         return Outcome(HELD, SPLIT_DIFFERS, entry={"why": why})
     found = split_found(rows, h, ex, ratio)
-    full = found and not unexplained(rows, h, day, listed, splits)
+    full = found and covers(rows, h, ex) and not unexplained(rows, h, day, listed, splits)
     xr = split_returns(rows, i, ratio)
     shown = dividend.split_shown(xr)
     if shown == dividend.CONTRADICTED or (shown == dividend.UNSURE and not found):
@@ -769,7 +778,6 @@ def _split(s, store, t: str, day: date, ex: date, group: list[dict], h: pd.DataF
 
 
 BY_HAND = "; for a decision by hand"     # a split hold's nightly line from night RETRY_SESSIONS on (the planner)
-MOVED_DAYS = 7     # a listing moved to a date this many calendar days from the ex-date, up to tonight, is judged
 
 
 def split_returns(rows: pd.DataFrame, i: int, ratio: float) -> dividend.ExReturns:
@@ -801,8 +809,10 @@ def _relist(s, store, t: str, day: date, due: list[dict], book: Book, log_fn) ->
     recorded as withdrawn, only if the stored factor is flat at the ex-date with no split-sized step near it, or
     steps as listed on the session the list now names (the split was stored there); otherwise it stays held for a
     repair by hand. A payout of the same date goes back as due and takes the payout path tonight. A split the
-    list now names on another session near the ex-date, up to tonight, is judged there tonight. Returns tonight's
-    due actions and the outcomes already settled, by ex-date."""
+    list now names on another date up to tonight, at any distance, that the stored factor does not carry and that
+    is not carried itself, is judged there tonight, and the hold does not end on the night it is first judged, so
+    it has its own outcome (applied, held or waiting) first. Returns tonight's due actions and the outcomes
+    already settled, by ex-date."""
     mine = {ex: g for ex, g in by_ex(due).items() if (t, str(ex)) in book.relist}
     if not mine:
         return due, {}
@@ -827,15 +837,21 @@ def _relist(s, store, t: str, day: date, due: list[dict], book: Book, log_fn) ->
             keep.extend(dict(a, amount=own[ex]) if a["kind"] == "split" else a for a in g)
             continue
         i = dates.index(ex) if ex in dates else None
-        moved = sorted(d for d in own if d != ex and d <= day and abs((d - ex).days) <= MOVED_DAYS)
-        for d in moved:
-            if not any(a["ex"] == d for a in keep) and (t, str(d)) not in book.since:
-                log_fn(f"  {t} ex {ex}: its split list now names the split ex {d} ({own[d]:g}); judged there tonight")
-                keep.append({"ex": d, "kind": "split", "amount": own[d], "text": f"split {own[d]:g} (moved from {ex})"})
+        new = []
+        for d in sorted(own):          # any distance, up to tonight (the planner's 12:56Z, the reviewer's 2, 13:21Z)
+            if d == ex or d > day or not dates or d <= dates[0] or any(a["ex"] == d for a in keep) \
+                    or (t, str(d)) in book.since:
+                continue
+            if d in dates and split_state(rows, d, [{"ex": d, "kind": "split", "amount": own[d]}]).verdict == ALREADY:
+                continue               # a split already in the stored factor makes no new entry
+            log_fn(f"  {t} ex {ex}: its split list now names the split ex {d} ({own[d]:g}); judged there tonight")
+            keep.append({"ex": d, "kind": "split", "amount": own[d], "text": f"split {own[d]:g} (moved from {ex})"})
+            new.append(d)
         absent = int(e.get("absent") or 0) + 1
-        if absent < ABSENT_NIGHTS:
+        if absent < ABSENT_NIGHTS or new:
             log_fn(f"  {t} ex {ex}: its split list no longer names it (night {absent} of {ABSENT_NIGHTS}); still "
-                   f"held{tail}")
+                   f"held{tail}" + (f"; the split it now names ex {', '.join(map(str, new))} is settled first"
+                                    if new and absent >= ABSENT_NIGHTS else ""))
             keep.extend(g)
             fixed[ex] = Outcome(HELD, e.get("kind"), entry={"why": e.get("why"), "absent": absent})
             continue

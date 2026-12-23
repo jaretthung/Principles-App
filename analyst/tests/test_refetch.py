@@ -1003,6 +1003,37 @@ def _unshown(book, k=400):
     return e["why"]
 
 
+@pytest.mark.parametrize("gone", ["D-1", "D-7", "the oldest 20"])
+def test_a_split_whose_history_lacks_stored_rows_scales_every_stored_row_settled_twice(w, gone):
+    """The reviewer's 1 (13:21Z): the history written in full would leave a stored row it lacks on the old basis,
+    so it is written in full only when it has every stored date before the ex-date; otherwise the kept rows take
+    the factor (and the history's prices where it has them). Every stored row before the ex-date at 0.5, and the
+    second settling writes nothing."""
+    closes, stored, h = _split(w)
+    drop = {"D-1": [399], "D-7": [393], "the oldest 20": list(range(20))}[gone]
+    h = h[~pd.to_datetime(h["date"]).isin([pd.Timestamp(DAYS[j]) for j in drop])].reset_index(drop=True)
+    book, lines, _ = _night(w, "SPL", 400, [SPLIT], h)
+    assert book.applied["SPL"][str(DAYS[400])]["how"] == "kept rows, prices from the history", lines
+    f = _factor(w, "SPL")
+    assert f[:400] == pytest.approx(0.5, rel=1e-6) and f[400] == pytest.approx(1.0), lines
+    once = w.files()
+    book, lines, _ = _night(w, "SPL", 400, [SPLIT], h)
+    assert w.files() == once and book.applied["SPL"][str(DAYS[400])]["how"] == "already in the stored factor", lines
+
+
+@pytest.mark.parametrize("applied", [True, False])
+def test_the_factor_at_r_reading_finds_a_stored_split_where_it_is(w, applied):
+    """The reviewer's 3 (13:21Z): a k-for-1 split steps the stored factor by 1 / k; the reading at R said a stored
+    split was missing when it was there."""
+    closes, stored, h = _split(w)
+    if applied:
+        w.put("SPL", closes, [c * (0.5 if j < 400 else 1.0) for j, c in enumerate(closes)])
+    w.listed = {"splits": [(DAYS[400], "2.000000/1.000000")]}
+    lines = []
+    line = refetch._why_r(S, "SPL", DAYS[401], w.rows("SPL"), lines.append)
+    gone = f"the listed split 2.000000/1.000000 ex {DAYS[400]} is not in the stored factor"
+    assert (line == "the lists name nothing that explains it") == applied and (gone in line) == (not applied), lines
+
 @pytest.mark.parametrize("history", [False, True])
 def test_a_split_listed_with_no_drop_is_held_as_the_closes_contradict_it_whatever_the_history(w, history):
     """Row 2 (the reviewer's A, 12-23): a two-for-one listed and the raw close not halved (the reviewer's 67.63 to
@@ -1297,6 +1328,75 @@ def test_a_run_for_a_past_day_carries_a_held_split_as_it_stood_with_its_why_and_
     nb.keep_due(lines.append)
     assert nb.held["LSP"][str(DAYS[400])] == dict(was, nights=3) and was["absent"] == 1, lines
     assert len(w.calls) == asked
+
+@pytest.mark.parametrize("back", [10, 15])
+@pytest.mark.parametrize("real", [True, False], ids=["the closes show it there", "the closes contradict it there"])
+def test_a_split_the_list_moves_far_back_is_judged_at_its_new_date_and_never_lost(w, back, real):
+    """The planner's 12:56Z and the reviewer's 2 (13:21Z): a held split's listing moved 10 or 15 sessions back, at
+    any distance, is judged at its new date. Shown there: applied once, and the old hold ends as withdrawn the
+    night after. Contradicted there: held at the new date, so the split is not lost when the old hold ends."""
+    k0 = 400 - back
+    closes = _walk(401, 80.0, 4e-3, 11)
+    if real:
+        closes[k0:] = [round(c / 2, 4) for c in closes[k0:]]
+    w.put("LSP", closes, closes)
+    w.listed = {"splits": [(DAYS[400], TEXT[2.0])]}
+    h = _history("LSP", closes, [1.0] * 401)
+    acts = [{"ex": DAYS[400], "kind": "split", "amount": 2.0, "text": "split 2.000000/1.000000"}]
+    book, lines, _ = _night(w, "LSP", 400, acts, h)
+    assert "the closes contradict it" in _unshown(book), lines
+    old = w.adj("LSP")
+    book, nights_ = _nights(w, book, h, 400, 403, listed={401: [(DAYS[k0], TEXT[2.0])]})
+    (n1, l1), (n2, l2), (n3, l3) = nights_
+    assert f"  LSP ex {DAYS[400]}: its split list now names the split ex {DAYS[k0]} (2); judged there tonight" in l1
+    assert str(DAYS[400]) in n1.held["LSP"], l1
+    if real:
+        assert n1.applied["LSP"][str(DAYS[k0])]["kind"] == "split", l1
+        assert w.adj("LSP")[:k0] == pytest.approx(old[:k0] / 2, rel=1e-12) and np.array_equal(
+            w.adj("LSP")[k0:], old[k0:])
+        assert "LSP" not in n2.held and str(DAYS[400]) in n2.withdrawn["LSP"], l2
+        assert "moved_to" not in n2.withdrawn["LSP"][str(DAYS[400])]
+        assert not n3.held and "LSP" not in n3.applied, l3                    # applied once
+    else:
+        assert n1.held["LSP"][str(DAYS[k0])]["kind"] == refetch.SPLIT_UNSHOWN, l1
+        assert np.array_equal(w.adj("LSP"), old)
+        assert set(n2.held["LSP"]) == {str(DAYS[k0])} and str(DAYS[400]) in n2.withdrawn["LSP"], l2
+        assert set(n3.held["LSP"]) == {str(DAYS[k0])}, l3                    # still held at the new date
+
+
+def test_a_moved_split_first_named_on_the_second_absent_night_is_judged_before_the_old_hold_ends(w):
+    """The reviewer's condition on 2 (13:21Z): the list drops the held date one night and names the new date (10
+    sessions back, closes contradicting it) only on the second: the old hold stays that night while the new date
+    is judged, and ends the night after with the new date held."""
+    closes = _walk(401, 80.0, 4e-3, 11)
+    w.put("LSP", closes, closes)
+    w.listed = {"splits": [(DAYS[400], TEXT[2.0])]}
+    h = _history("LSP", closes, [1.0] * 401)
+    acts = [{"ex": DAYS[400], "kind": "split", "amount": 2.0, "text": "split 2.000000/1.000000"}]
+    book, lines, _ = _night(w, "LSP", 400, acts, h)
+    book, nights_ = _nights(w, book, h, 400, 403, listed={401: [], 402: [(DAYS[390], TEXT[2.0])]})
+    (n1, l1), (n2, l2), (n3, l3) = nights_
+    assert set(n1.held["LSP"]) == {str(DAYS[400])} and "LSP" not in n1.withdrawn, l1
+    assert set(n2.held["LSP"]) == {str(DAYS[400]), str(DAYS[390])} and "LSP" not in n2.withdrawn, l2
+    assert (f"  LSP ex {DAYS[400]}: its split list no longer names it (night 2 of 2); still held; the split it now "
+            f"names ex {DAYS[390]} is settled first") in l2
+    assert set(n3.held["LSP"]) == {str(DAYS[390])} and str(DAYS[400]) in n3.withdrawn["LSP"], l3
+
+def test_an_old_split_already_in_the_stored_factor_makes_no_new_entry_when_a_hold_is_judged(w):
+    """The reviewer's condition on 2 (13:21Z): a split the own list names that the stored factor already carries
+    (an old one) is not judged again."""
+    closes = _walk(401, 80.0, 4e-3, 11)
+    closes[300:] = [round(c / 2, 4) for c in closes[300:]]
+    w.put("LSP", closes, [c * (0.5 if j < 300 else 1.0) for j, c in enumerate(closes)])
+    w.listed = {"splits": [(DAYS[300], TEXT[2.0]), (DAYS[400], TEXT[2.0])]}
+    h = _history("LSP", closes, [0.5 if j < 300 else 1.0 for j in range(401)])
+    acts = [{"ex": DAYS[400], "kind": "split", "amount": 2.0, "text": "split 2.000000/1.000000"}]
+    book, lines, _ = _night(w, "LSP", 400, acts, h)
+    w.listed = {"splits": [(DAYS[300], TEXT[2.0])]}
+    book, nights_ = _nights(w, book, h, 400, 402)
+    for nb, l in nights_:
+        assert not any("judged there tonight" in x for x in l) and set(nb.due) <= {"LSP"}, l
+    assert "LSP" not in nights_[1][0].held and str(DAYS[400]) in nights_[1][0].withdrawn["LSP"]
 
 def test_a_held_split_from_night_ten_says_it_is_for_a_decision_by_hand(w):
     closes, h, acts = _lsplit(w)

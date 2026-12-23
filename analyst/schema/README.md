@@ -593,9 +593,13 @@ from `../fixtures/` after reading it.
    reason naming the listed split, both returns and which of the two it was.
    Two limits are accepted: a false listing on a day the raw close itself
    moves more than 4 scales and lands within 4 of the listed size, and a
-   false listing the history also carries when the closes cannot tell.
+   false listing the history also carries when the closes cannot tell. A
+   third: a provider whose history split-adjusts the raw closes before the
+   ex-date too would leave a second settling with no record of the first
+   held as contradicted (it errs to a hold); the observed shape is not that.
    Written: the history in
-   full when its factor steps only at the split, the kept rows take the
+   full when its factor steps only at the split and it has every stored
+   date before the ex-date, the kept rows take the
    split's factor and their prices from the history when it steps elsewhere
    too, and the kept rows take the factor alone when the history shows no
    step at the split. The provider's raw closes are not split-adjusted (XLE,
@@ -645,8 +649,12 @@ from `../fixtures/` after reading it.
    ex-date with no split-sized step within 5 sessions, or steps as listed on
    the session the list now names; otherwise it stays held for a repair by
    hand. A payout of the same date then goes back as due and takes the
-   payout path. A split the list now names on another date within 7 days, up
-   to tonight, is judged at that date the same night. From night 10 the
+   payout path. A split the list now names on another date up to tonight, at
+   any distance, that the stored factor does not carry, is judged at that
+   date the same night, and the old hold does not end on that night, so the
+   split has its own outcome (applied, held or waiting) first. The list is
+   read from 70 calendar days before the name's oldest held ex-date; a split
+   dated before that is not seen. From night 10 the
    nightly line adds "for a decision by hand". When the stored factor is not flat near the
    payout, the name's own dividend list is read first, so a real payout
    stored near it is that payout's own. A run for a past day holds a name
