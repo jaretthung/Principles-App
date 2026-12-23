@@ -665,7 +665,7 @@ def test_a_split_night_with_a_hole_elsewhere_still_applies_the_split_to_the_kept
     closes, stored, h = _split(w, hole_at=390)
     book, lines, _ = _night(w, "SPL", 400, [SPLIT], h)
     rec = book.record()
-    assert rec["applied"]["SPL"][str(DAYS[400])]["how"] == "kept rows, prices from the history", lines
+    assert rec["applied"]["SPL"][str(DAYS[400])]["how"] == "kept rows, volume from the history", lines
     assert [x["kind"] for x in rec["history_differs"]["SPL"]] == ["hole"]
     got = w.rows("SPL")
     assert pd.to_numeric(got["adj_close"]).to_numpy()[:400] == pytest.approx(
@@ -1057,7 +1057,7 @@ def test_a_split_whose_history_lacks_stored_rows_scales_every_stored_row_settled
     drop = {"D-1": [399], "D-7": [393], "the oldest 20": list(range(20))}[gone]
     h = h[~pd.to_datetime(h["date"]).isin([pd.Timestamp(DAYS[j]) for j in drop])].reset_index(drop=True)
     book, lines, _ = _night(w, "SPL", 400, [SPLIT], h)
-    assert book.applied["SPL"][str(DAYS[400])]["how"] == "kept rows, prices from the history", lines
+    assert book.applied["SPL"][str(DAYS[400])]["how"] == "kept rows, volume from the history", lines
     f = _factor(w, "SPL")
     assert f[:400] == pytest.approx(0.5, rel=1e-6) and f[400] == pytest.approx(1.0), lines
     once = w.files()
@@ -2243,7 +2243,7 @@ def test_a_cent_beyond_the_half_cent_is_a_correction():
 
 
 @pytest.mark.parametrize("by, within", [(0.02, True), (1.0, False)])
-def test_a_corrected_raw_close_is_recorded_with_the_bound_and_nothing_is_written_for_it(w, by, within):
+def test_a_corrected_raw_close_is_recorded_with_the_bound_and_written_only_within_it(w, by, within):
     closes, f, h = _name(w)
     h = _corrected(h, 399, by)
     bound = refetch.price_bound(refetch.dividend.stored_rows(w.store, "FUND"), DAYS[400])
@@ -2251,12 +2251,15 @@ def test_a_corrected_raw_close_is_recorded_with_the_bound_and_nothing_is_written
     book, lines, _ = _night(w, "FUND", 400, [_div(400, 0.30)], h)
     rec = book.record()
     (c,) = rec["price_corrections"]["FUND"]
-    assert c == {"date": str(DAYS[399]), "stored": closes[399], "provider": pytest.approx(closes[399] + by),
-                 "change": pytest.approx(by / closes[399], abs=1e-8), "within": within}, lines
+    want = {"date": str(DAYS[399]), "stored": closes[399], "provider": pytest.approx(closes[399] + by),
+            "change": pytest.approx(by / closes[399], abs=1e-8), "within": within}
+    if not within:          # U-B2b: the payout ex D settled on the stored D-1 (the planner's F, 17:44Z)
+        want["payout_settled"] = {"ex": str(DAYS[400]), "amount": 0.30}
+    assert c == want, lines
     assert rec["price_counts"] == {"names_compared": 1, "names_within": int(within), "rows_within": int(within),
                                    "names_over": int(not within), "rows_over": int(not within)}
-    assert pd.to_numeric(w.rows("FUND")["close"]).tolist() == closes          # no raw close written
-    assert np.allclose(w.adj("FUND")[:400], np.array(closes[:400]) * f, rtol=2e-6, atol=0)   # the payout applied
+    c399 = round(closes[399] + by, 2) if within else closes[399]                # U-B2b: written within it only
+    assert pd.to_numeric(w.rows("FUND")["close"]).tolist() == closes[:399] + [pytest.approx(c399)] + closes[400:]
     # The line whole (the planner's 6, 17:37Z): the ticker, the date, both closes as given, the change and the bound.
     want = (f"  FUND {DAYS[399]}: the history's raw close {round(closes[399] + by, 2)} against the stored "
             f"{closes[399]} ({c['change']:+.4%}), {'within' if within else 'over'} the bound ({bound:.2e}, one cent "
@@ -2296,14 +2299,17 @@ def test_a_board_only_fund_is_counted_and_never_in_the_pack(w):
                              "rows_over": 0}
 
 
-def test_a_split_written_in_full_keeps_its_corrections_for_a_second_entry(w):
+@pytest.mark.parametrize("by, how", [(0.02, "history"), (0.10, "kept rows, volume from the history")])
+def test_a_split_written_in_full_keeps_its_corrections_for_a_second_entry(w, by, how):
+    """U-B2b: within the bound the history is written in full, the revised close with it; over it (an older date,
+    so no hold) the kept rows take the split's factor and the history's volume, and the stored close stays."""
     closes, stored, h = _split(w)
-    h = _corrected(h, 395, 0.10)
+    h = _corrected(h, 395, by)
     first, lines, _ = _night(w, "SPL", 400, [SPLIT], h)
     rec = first.record()
-    assert rec["applied"]["SPL"][str(DAYS[400])]["how"] == "history", lines           # the full write, as before
-    assert [c["date"] for c in rec["price_corrections"]["SPL"]] == [str(DAYS[395])]
-    assert w.rows("SPL")["close"].iloc[395] == pytest.approx(closes[395] + 0.10)       # written unbounded (U-B2b)
+    assert rec["applied"]["SPL"][str(DAYS[400])]["how"] == how, lines
+    assert [(c["date"], c["within"]) for c in rec["price_corrections"]["SPL"]] == [(str(DAYS[395]), by < 0.05)]
+    assert w.rows("SPL")["close"].iloc[395] == pytest.approx(closes[395] + (by if by < 0.05 else 0.0))
     again, lines, _ = _night(w, "SPL", 400, [SPLIT], h, book=refetch.Book(DAYS[400], tonight=rec))
     assert again.record()["price_corrections"] == rec["price_corrections"], lines
 
@@ -2428,3 +2434,330 @@ def test_the_correction_line_gives_both_closes_as_they_are_for_a_close_of_five_f
     (c,) = got["corrections"]
     assert lines == [f"  BIG {DAYS[400]}: the history's raw close {prov[400]} against the stored {closes[400]} "
                      f"({c['change']:+.4%}), within the bound ({got['bound']:.2e}, one cent allowed); recorded"]
+
+
+# ---------------------------------------------------------------- U-B2b: the bounded writes
+
+
+def _compared(book, names_over, names_within=0, names_same=0):
+    """A night's compares without stored rows: `names_over` names with a close over the bound, and so on."""
+    for k in range(names_over):
+        book.compared[f"O{k:02d}"] = [{"date": str(DAYS[399]), "within": False}]
+    for k in range(names_within):
+        book.compared[f"W{k:02d}"] = [{"date": str(DAYS[399]), "within": True}] * 5
+    for k in range(names_same):
+        book.compared[f"S{k:02d}"] = []
+    return book
+
+
+@pytest.mark.parametrize("over, within, same, fault", [
+    (11, 0, 41, True), (10, 0, 42, False), (3, 0, 2, True), (3, 0, 3, False), (2, 0, 0, False),
+    (0, 52, 0, False), (10, 40, 0, False)])
+def test_a_file_fault_is_more_than_10_names_over_or_3_and_more_than_half(over, within, same, fault):
+    """The planner (16:40Z): more than PRICE_FAULT_NAMES names over the bound, or at least PRICE_FAULT_FEW that
+    are more than half of the names compared; corrections within the bound never count, however many."""
+    assert (refetch.PRICE_FAULT_NAMES, refetch.PRICE_FAULT_FEW) == (10, 3)
+    book = _compared(refetch.Book(DAYS[400]), over, within, same)
+    assert refetch.is_fault(book.compared) is fault
+    lines = []
+    assert book.judge_fault(lines.append) is fault
+    assert bool(lines) is fault and all(x.startswith("::warning::price corrections: ") for x in lines)
+
+
+def test_a_fault_nights_warning_names_at_most_20_and_gives_the_count():
+    book = _compared(refetch.Book(DAYS[400]), 25, 0, 27)
+    lines = []
+    book.judge_fault(lines.append)
+    shown = ", ".join(f"O{k:02d}" for k in range(20))
+    assert lines == [(f"::warning::price corrections: 25 of 52 names compared are over the bound ({shown}, ...), a "
+                      "fault in the provider's file: no close corrected and no history written in full tonight; "
+                      "payouts and splits settle on the stored rows")]
+    lines = []
+    book.judge_fault(lines.append, past=True)
+    assert lines[0].endswith("a fault in the provider's file: a run for a past day: every re-based name is held for "
+                             "the fault and none of its rows written")
+    assert book.counts()["fault"] is True and "fault" not in refetch.Book(DAYS[400]).counts()
+
+
+def test_a_real_split_is_no_correction_and_never_counts_toward_a_fault():
+    """The planner (17:44Z): a 2-for-1 whose raw closes halve at the ex-date in the stored rows and in the history
+    compares as the same on every date, so a night of splits is no fault."""
+    book = refetch.Book(DAYS[400])
+    for n in range(4):
+        closes = _walk(401, 80.0 + n, 4e-3, 7 + n)
+        closes[400:] = [round(c / 2, 2) for c in closes[400:]]
+        stored = _frame_of(closes)
+        prov = _frame_of(closes, [0.5 if j < 400 else 1.0 for j in range(401)])
+        got = refetch.compare(stored, prov, DAYS[400], {DAYS[400]}, {DAYS[400]})
+        assert got["corrections"] == []
+        book.compared_tonight(f"P{n}", got, False, lambda *_: None)
+    assert not refetch.is_fault(book.compared) and book.counts()["names_over"] == 0
+
+
+@pytest.mark.parametrize("by, within", [(0.02, True), (1.0, False)])
+def test_a_revised_close_before_a_payout_is_corrected_within_the_bound_and_never_over_it(w, by, within):
+    """U-B2b (the planner's Q2 (i) and point 5, 16:40Z): within the bound the stored close and adj_close are
+    rewritten before the payout settles (adj_close at the stored factor), so 1 - v/c reads the corrected close.
+    Over it, nothing is written for the close, the name is held tonight (D-1), and the payout settles on the stored
+    close and says so in the correction (the planner's F, 17:44Z). Settled twice: the second entry applies nothing."""
+    closes, f, h = _name(w)
+    h = _corrected(h, 399, by)
+    bound = refetch.price_bound(refetch.dividend.stored_rows(w.store, "FUND"), DAYS[400])
+    book, lines, _ = _night(w, "FUND", 400, [_div(400, 0.30)], h)
+    rec = book.record()
+    (c,) = rec["price_corrections"]["FUND"]
+    rows = w.rows("FUND")
+    c399 = round(closes[399] + by, 2) if within else closes[399]
+    assert pd.to_numeric(rows["close"]).tolist() == closes[:399] + [pytest.approx(c399)] + closes[400:], lines
+    assert rows["open"].tolist() == closes and rows["volume"].tolist() == [1000.0] * 401   # as stored
+    f2 = 1 - 0.30 / c399
+    want = np.array(closes[:399] + [c399]) * f2
+    assert np.allclose(w.adj("FUND")[:400], want, rtol=2e-6, atol=0), lines
+    held = {}
+    book.reasons(held)
+    if within:
+        assert "payout_settled" not in c and "price_held" not in rec and held == {}
+        assert f"  FUND: 1 stored close corrected within the bound ({DAYS[399]}): the close and the adjusted close " \
+               "at the stored factor" in lines
+    else:
+        assert c["payout_settled"] == {"ex": str(DAYS[400]), "amount": 0.30}
+        assert [x["date"] for x in rec["price_held"]["FUND"]] == [str(DAYS[399])]
+        assert rec["price_held"]["FUND"][0]["bound"] == bound      # the bound on the rows as stored before tonight
+        assert held == {"FUND": "close not confirmed: price correction over the bound"}
+    _, lines2, _ = _night(w, "FUND", 400, [_div(400, 0.30)], h, book=refetch.Book(DAYS[400], tonight=rec))
+    assert np.allclose(w.adj("FUND")[:400], want, rtol=2e-6, atol=0), lines2       # not applied twice
+    assert any("already" in x for x in lines2), lines2
+
+
+def test_a_fault_night_corrects_no_close(w):
+    closes, f, h = _name(w)
+    book = _compared(refetch.Book(DAYS[400]), 11, 0, 30)
+    book.judge_fault(lambda *_: None)
+    book, lines, _ = _night(w, "FUND", 400, [_div(400, 0.30)], _corrected(h, 398, 0.02), book=book)
+    assert pd.to_numeric(w.rows("FUND")["close"]).tolist() == closes, lines
+    assert "  FUND: 1 close within the bound not corrected: a file fault tonight" in lines
+    assert np.allclose(w.adj("FUND")[:400], np.array(closes[:400]) * f, rtol=2e-6, atol=0)   # the payout settles
+
+
+def test_an_older_close_over_the_bound_is_kept_and_printed_for_a_person_and_the_name_is_not_held(w):
+    closes, f, h = _name(w)
+    book, lines, _ = _night(w, "FUND", 400, [_div(400, 0.30)], _corrected(h, 390, 1.0))
+    assert pd.to_numeric(w.rows("FUND")["close"]).tolist() == closes
+    assert f"  FUND {DAYS[390]}: over the bound: the stored close {closes[390]} kept against the history's " \
+           f"{round(closes[390] + 1.0, 2)}, for a person to settle (no command settles it yet)" in lines
+    held = {}
+    book.reasons(held)
+    assert held == {} and "price_held" not in book.record()
+
+
+def test_a_price_hold_is_fixed_words_keyed_on_the_page_blanks_its_driver_and_is_never_a_payout_reason():
+    """The planner's A (17:42Z): PRICE_PREFIX, its own key, a driver blanked, and not a payout reason."""
+    import re
+
+    from mca.stats import quality
+    r = refetch.PRICE_REASON
+    assert r == "close not confirmed: price correction over the bound" and not re.search(r"\d", r)
+    assert r.startswith(quality.PRICE_PREFIX) and quality.reason_keys(r) == ["close_not_confirmed"]
+    assert not refetch.is_payout_reason(r) and r.startswith(quality.HELD_PREFIXES)
+    assert industries.held_drivers({"USO": r}) == {"oil": f"driver held back, USO: {r}"}
+    assert industries.held_drivers({}, {"HYG": {"reason": r}}) == {"credit": f"driver held back, HYG: {r}"}
+
+
+def test_a_payout_holds_words_win_over_a_price_hold_and_the_record_keeps_both(w):
+    """The planner's B (17:42Z): a payout hold on its third night and a close over the bound at D-1: the payout
+    hold's words and night count, and completeness.basis holds both."""
+    closes, f, h = _name(w)
+    book = refetch.Book(DAYS[400])
+    book.since[("FUND", str(DAYS[390]))] = str(DAYS[398])
+    book.hold("FUND", [_div(390, 0.10)], dividend.DATE_DISPUTE)
+    book, lines, _ = _night(w, "FUND", 400, [_div(400, 0.30)], _corrected(h, 399, 1.0), book=book)
+    held = {}
+    book.reasons(held)
+    assert held == {"FUND": refetch.reason(dividend.DATE_DISPUTE, DAYS[398], 3)}, lines
+    rec = book.record()
+    assert set(rec) >= {"held", "price_held", "price_corrections"}
+
+
+def test_a_price_hold_is_not_carried_and_leaves_nothing_for_the_fund_record(w):
+    """Not carried (the planner's 2, 17:39Z): the next night's book has no hold from it, only the one re-fetch."""
+    closes, f, h = _name(w)
+    book, _, _ = _night(w, "FUND", 400, [_div(400, 0.30)], _corrected(h, 400, 1.0))
+    rec = book.record()
+    assert "price_held" in rec
+    nb, lines = refetch.Book(DAYS[401]), []
+    refetch.carry(nb, rec, w.store, lines.append, S)
+    assert nb.held == {} and nb.pending == {} and nb.due == {} and nb.price_recheck == {"FUND"}, lines
+    nb2 = refetch.Book(DAYS[402])
+    refetch.carry(nb2, rec, w.store, lambda *_: None, S)
+    assert nb2.price_recheck == set()                     # a night later: not fetched for this reason
+    from mca.store import stale_from_refetches
+    assert stale_from_refetches([{"ticker": "FUND", "day": str(DAYS[400]), "ok": False,
+                                  "reason": refetch.PRICE_REASON},
+                                 {"ticker": "FUND", "day": str(DAYS[401]), "ok": True, "reason": None}],
+                                DAYS[401]) == {}
+
+
+@pytest.mark.parametrize("next_close", ["still over", "back to ours", "within"])
+def test_a_name_held_for_its_d_is_re_fetched_the_next_night_once(w, next_close):
+    """The reviewer and the planner (18:05Z): two whole nights, nothing listed on the second. Still over the bound:
+    held again (its D is now D-1); the provider back to our close: clear; within the bound: corrected."""
+    closes, f, h = _name(w, k=401, amount=0.0)
+    h400 = _corrected(h, 400, 1.0)
+    first, _, _ = _night(w, "FUND", 400, [], h400)
+    assert "price_held" in first.record()
+    nb, lines = _next(first, w, 401)
+    assert nb.price_recheck == {"FUND"}
+    h401 = {"still over": h400, "back to ours": h, "within": _corrected(h, 400, 0.01)}[next_close]
+    second, lines2, _ = _night(w, "FUND", 401, [], h401, book=nb)
+    held = {}
+    second.reasons(held)
+    rec = second.record()
+    if next_close == "still over":
+        assert held == {"FUND": refetch.PRICE_REASON} and rec["price_held"]["FUND"][0]["date"] == str(DAYS[400])
+    else:
+        assert held == {} and "price_held" not in rec, lines2
+    if next_close == "within":
+        assert float(w.rows("FUND")["close"].iloc[400]) == pytest.approx(closes[400] + 0.01)
+    third, _ = _next(second, w, 402)
+    assert third.price_recheck == set()
+
+
+def _raw(h):
+    """A prices_long history as eodhd.history gives it."""
+    x = h.copy()
+    x["date"] = pd.to_datetime(x["date"])
+    return x.set_index("date")[["open", "high", "low", "close", "adj_close", "volume"]]
+
+
+def test_a_board_only_fund_over_the_bound_at_d_is_not_ok_tonight_only(w, monkeypatch):
+    """The planner's C (17:42Z): its record says so with the same words; a not-ok record makes it stale, so it is
+    fetched again the next night (nothing new for a fund, 18:05Z), and that retry clears it as for any fund."""
+    closes, f, h = _name(w)
+    _night(w, "FUND", 400, [_div(400, 0.30)], _corrected(h, 400, 1.0), fund=True)
+    assert w.store.stale_funds(DAYS[400])["FUND"]["reason"] == refetch.PRICE_REASON
+    monkeypatch.setattr(eodhd, "history", lambda *a, **k: _raw(h))
+    lines = []
+    jobs._quiet_fund(S, w.store, "FUND", str(DAYS[400]), DAYS[401], lines.append)
+    assert "FUND" not in w.store.stale_funds(DAYS[401]), lines
+
+
+def _split_vol(w, in_history=True):
+    """A 2-for-1 ex DAYS[400] whose volumes are in the provider's shape (inferred from our stored rows for XLK, XLY
+    and XLE at 2025-12-05, not read from the provider's volume itself): the store's volume before the ex-date is
+    in old shares, the history's in new shares, twice as many."""
+    rng = np.random.default_rng(11)
+    vol = [float(round(1e6 * x)) for x in np.exp(rng.normal(0, 0.1, 401))]
+    closes = _walk(401, 80.0, 4e-3, 7)
+    closes[400:] = [round(c / 2, 2) for c in closes[400:]]
+    new_shares = [v * 2 for v in vol]                                           # every session in new shares
+    old_shares = [v if j < 400 else v * 2 for j, v in enumerate(vol)]           # before the ex-date in old shares
+    w.store.upsert_instruments(pd.DataFrame({"name": ["SPL"], "asset_class": "etf", "in_universe": True},
+                                            index=["SPL"]))
+    w.store.upsert_prices(pd.DataFrame([
+        {"ticker": "SPL", "date": pd.Timestamp(d), "open": c, "high": c, "low": c, "close": c, "adj_close": c,
+         "volume": v, "source": "eodhd"} for d, c, v in zip(DAYS[:401], closes, old_shares, strict=True)]))
+    fac = [0.5 if (j < 400 and in_history) else 1.0 for j in range(401)]
+    h = _history("SPL", closes, fac)
+    h["volume"] = new_shares if in_history else old_shares
+    return closes, h
+
+
+@pytest.mark.parametrize("path", ["full", "kept rows", "kept rows, fault"])
+def test_a_split_alone_raises_no_volume_flag_on_either_write(w, path):
+    """The planner's 17:40Z (d): after the split the stored volume before it is the history's, in new shares, so
+    the volume check reads the ex-date's volume against an average in the same shares. The fixture's 400 sessions
+    are under the check's 500 for a percentile, so the z-score it would flag on is pinned, and the ratio."""
+    from mca.config import Thresholds, Windows
+    from mca.stats import checks
+    closes, h = _split_vol(w)
+    book = refetch.Book(DAYS[400])
+    if path != "full":
+        h = _corrected(h, 390, 2.0)             # an older close over the bound: no full write
+    if path == "kept rows, fault":
+        _compared(book, 11, 0, 30)
+        book.judge_fault(lambda *_: None)
+    book, lines, _ = _night(w, "SPL", 400, [SPLIT], h, book=book)
+    how = book.record()["applied"]["SPL"][str(DAYS[400])]["how"]
+    assert how == ("history" if path == "full" else "kept rows, volume from the history"), lines
+    spec = checks.default_specs(Thresholds(), Windows())["volume"]
+    (res,) = checks.check_volume(w.store.load_panel(), pd.Timestamp(DAYS[400]), spec, set())
+    assert 0.7 < res.detail["ratio_to_20d"] < 1.4 and res.z < spec.z and not res.flagged, (res, lines)
+    if path != "full":
+        assert float(w.rows("SPL")["close"].iloc[390]) == closes[390]            # no close from the history
+
+
+def test_a_fault_night_split_takes_no_close_from_the_history_but_its_volume(w):
+    closes, stored, h = _split(w)
+    book = _compared(refetch.Book(DAYS[400]), 11, 0, 30)
+    book.judge_fault(lambda *_: None)
+    h = _corrected(h, 395, 0.02)
+    h["volume"] = 2000.0
+    book, lines, _ = _night(w, "SPL", 400, [SPLIT], h, book=book)
+    rows = w.rows("SPL")
+    assert book.record()["applied"]["SPL"][str(DAYS[400])]["how"] == "kept rows, volume from the history", lines
+    assert float(rows["close"].iloc[395]) == closes[395] and rows["volume"].iloc[:400].tolist() == [2000.0] * 400
+    assert any(x.endswith("volume from the history, prices as stored (a file fault tonight)") for x in lines)
+
+
+@pytest.mark.parametrize("second", ["still over", "back to ours"])
+def test_two_whole_nights_a_close_over_the_bound_on_d_is_re_fetched_once_the_next_night(tmp_path, fake_sources,
+                                                                                      panel, monkeypatch, second):
+    """The reviewer and the planner (18:05Z), through run_daily: night 1 lists a payout and the history revises
+    D's close by more than the bound, so the name is held. Night 2 lists nothing, and the name is re-fetched for
+    that reason alone: still over, held again (D is now D-1); back to our close, clear. Night 3: not fetched for
+    this reason."""
+    n = Nights(tmp_path, panel, monkeypatch, adjusts=True)
+    d0, d1, d2 = n.days[1], n.days[2], n.days[3]
+    n.payout(d0, 0.01)
+    inner, fetched, revise, night = eodhd.history, [], {"on": True}, {"d": d0}
+
+    def history(sym, key, start=None, end=None):
+        if sym.split(".")[0] != n.t or end is not None:
+            return inner(sym, key, start, end)
+        h = inner(sym, key, start, night["d"])     # the re-fetch: every close to tonight's (the fixture stops early)
+        fetched.append(sym)
+        at = pd.Timestamp(d0)
+        if revise["on"] and at in h.index:
+            h = h.copy()
+            f = h.at[at, "adj_close"] / h.at[at, "close"]
+            h.at[at, "close"] = h.at[at, "close"] * 1.05
+            h.at[at, "adj_close"] = h.at[at, "close"] * f
+        return h
+
+    monkeypatch.setattr(eodhd, "history", history)
+    pack, logs = n.run(d0)
+    assert pack["held_back"][n.t] == refetch.PRICE_REASON and len(fetched) == 1, logs[-12:]
+    assert _basis(pack)["price_held"][n.t][0]["date"] == str(d0)
+    fetched.clear()
+    revise["on"] = second == "still over"
+    night["d"] = d1
+    pack, logs = n.run(d1)
+    assert len(fetched) == 1, logs                                      # re-fetched for this reason alone
+    assert f"  re-fetched again tonight, a close over the bound last night: {n.t}" in logs
+    if second == "still over":
+        assert pack["held_back"][n.t] == refetch.PRICE_REASON
+    else:
+        assert n.t not in pack.get("held_back", {}) and "price_held" not in _basis(pack)
+    assert n.store.day_status(d1) == "complete"
+    fetched.clear()
+    night["d"] = d2
+    pack, logs = n.run(d2)
+    assert fetched == [] and n.t not in pack.get("held_back", {}), logs
+
+
+def test_a_correction_keeps_the_stored_factor_and_the_stretchs_ratio():
+    """refetch.corrected_rows: the close moves by provider / stored (the compare's stored side is the stored close
+    times its stretch's ratio, here 2 before a listed 2-for-1), and adj_close is that close times the STORED factor
+    (here 0.98 after an earlier payout), never the provider's; open, high, low and volume as stored; a date not
+    named, or named over the bound, is not in it."""
+    stored = pd.DataFrame({"ticker": "N", "date": pd.to_datetime([DAYS[10], DAYS[11], DAYS[12]]),
+                           "open": [49.0, 50.0, 51.0], "high": [52.0, 52.0, 52.0], "low": [48.0, 48.0, 48.0],
+                           "close": [50.0, 50.0, 51.0], "adj_close": [49.0, 49.0, 49.98],
+                           "volume": [7.0, 8.0, 9.0], "source": "eodhd"})
+    cs = [{"date": str(DAYS[10]), "stored": 100.0, "provider": 100.04, "within": True},
+          {"date": str(DAYS[12]), "stored": 102.0, "provider": 110.0, "within": False}]
+    rows = refetch.corrected_rows(stored, cs)
+    assert list(rows.columns) == refetch.PRICE_COLS and rows["date"].tolist() == [pd.Timestamp(DAYS[10])]
+    r = rows.iloc[0]
+    assert r["close"] == pytest.approx(50.02, abs=1e-9) and r["adj_close"] == pytest.approx(50.02 * 0.98, abs=1e-9)
+    assert (r["open"], r["high"], r["low"], r["volume"]) == (49.0, 52.0, 48.0, 7.0)

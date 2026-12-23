@@ -13,7 +13,7 @@ import pandas as pd
 
 from .panel import Panel
 from .stats import robust
-from .stats.quality import PAYOUT_PREFIXES, SPLIT_RATIOS, SUSPECT_MOVE
+from .stats.quality import HELD_PREFIXES, SPLIT_RATIOS, SUSPECT_MOVE
 from .universe import COMMODITIES, INDUSTRY_FUNDS, SECTOR_FUNDS, UNIVERSE
 
 VERSION = "industries/4"     # /2 adds score, se, typical_move, per_typical, closes_60, drivers_today, ratio levels and text;
@@ -238,11 +238,12 @@ DRIVER_FUNDS = {"oil": ("USO",), "dollar": ("UUP",), "credit": ("HYG", "IEF")}
 
 
 def held_drivers(held_back: dict[str, str] | None, basis_stale: dict[str, dict] | None = None) -> dict[str, str]:
-    """{driver: the reason its slopes are blank} for each driver one of whose funds is held for a payout: a pack
-    name by its held-back reason, a board-only fund by its re-fetch record's (store.stale_funds)."""
-    why_of = {t: r for t, r in (held_back or {}).items() if str(r).startswith(PAYOUT_PREFIXES)}
+    """{driver: the reason its slopes are blank} for each driver one of whose funds is held for a payout, or for a
+    close the re-fetched history revises by more than the bound (U-B2b): a pack name by its held-back reason, a
+    board-only fund by its re-fetch record's (store.stale_funds)."""
+    why_of = {t: r for t, r in (held_back or {}).items() if str(r).startswith(HELD_PREFIXES)}
     for t, x in (basis_stale or {}).items():
-        if str((x or {}).get("reason") or "").startswith(PAYOUT_PREFIXES):
+        if str((x or {}).get("reason") or "").startswith(HELD_PREFIXES):
             why_of.setdefault(t, x["reason"])
     out = {}
     for d, funds in DRIVER_FUNDS.items():

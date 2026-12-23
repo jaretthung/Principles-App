@@ -40,7 +40,7 @@ import numpy as np
 import pandas as pd
 
 from . import basis, clock, dividend
-from .stats.quality import CONFIRM_PREFIX, PAYOUT_PREFIX, PAYOUT_PREFIXES
+from .stats.quality import CONFIRM_PREFIX, PAYOUT_PREFIX, PAYOUT_PREFIXES, PRICE_PREFIX
 from .stats.robust import robust_center_scale
 from .store import PRICE_COLS
 
@@ -66,6 +66,17 @@ PRICE_CENT = 0.01
 PRICE_SCALE_DAYS = 252    # robust.score's z_lookback
 PRICE_SCALE_MIN = 60      # robust.score's min_z_history
 SHORT_STRETCH = 2         # a stretch between two listed splits this short gives compare() no line (its own median)
+# U-B2b's file fault (the planner, 12-23, 16:40Z): a night whose re-fetched histories have more than
+# PRICE_FAULT_NAMES names over the bound, or at least PRICE_FAULT_FEW names over it that are more than half of the
+# names compared, is a fault in the provider's file: no price correction and no full history write that night.
+# Both numbers are judgement, not fitted. A correction within the bound is never a fault, however many there are.
+PRICE_FAULT_NAMES = 10    # judgement, not fitted
+PRICE_FAULT_FEW = 3       # judgement, not fitted
+FAULT_NAMES_SHOWN = 20    # a fault night's warning names at most this many, then gives the count
+# A name whose close on D-1 or D the history revises by more than the bound is held that night only (the planner,
+# 17:39Z and 17:42Z): fixed words, no hold's start or night count, since it is not carried.
+PRICE_HELD_KIND = "price correction over the bound"
+PRICE_REASON = f"{PRICE_PREFIX}: {PRICE_HELD_KIND}"
 WAIT_EX = "no close on the ex-date"
 WAIT_BEFORE = "no close on the session before the ex-date"
 WAIT_FETCH = "history not re-fetched"
@@ -300,6 +311,63 @@ def compare(stored: pd.DataFrame, history: pd.DataFrame, upto: date, listed: set
     return {"bound": bound, "corrections": out, "disputes": disputes, "steps": steps}
 
 
+def is_fault(compared: dict) -> bool:
+    """Whether the night's compares are a fault in the provider's file (PRICE_FAULT_NAMES, PRICE_FAULT_FEW):
+    `compared` {ticker: its corrections} for every name compared tonight, a board-only fund included."""
+    m = len(compared)
+    over = sum(1 for cs in compared.values() if any(not c["within"] for c in cs))
+    return over > PRICE_FAULT_NAMES or (over >= PRICE_FAULT_FEW and over > m / 2)
+
+
+def corrected_rows(stored: pd.DataFrame, corrections: list[dict]) -> pd.DataFrame:
+    """The stored rows a night's corrections within the bound rewrite (U-B2b; the planner's Q2 (i), 12-23): the
+    close becomes the provider's, in the stored rows' own units, and adj_close that close times the STORED factor
+    (adj_close / close), never the provider's adjusted value; every other column as stored. A date the corrections
+    do not name, or name over the bound, is not in it."""
+    want = {date.fromisoformat(c["date"]): c for c in corrections if c["within"]}
+    rows = stored.copy()
+    rows["date"] = pd.to_datetime(rows["date"]).dt.date
+    rows = rows[rows["date"].isin(set(want))].drop_duplicates("date", keep="last")
+    if rows.empty:
+        return rows[PRICE_COLS]
+    close = pd.to_numeric(rows["close"], errors="coerce")
+    adj = pd.to_numeric(rows["adj_close"], errors="coerce")
+    # c["stored"] is the stored close times its stretch's raw ratio (compare), so provider / stored is the change
+    new = close * pd.Series([want[d]["provider"] / want[d]["stored"] for d in rows["date"]], index=rows.index)
+    rows["close"] = new
+    rows["adj_close"] = new * (adj / close)
+    rows["date"] = pd.to_datetime(rows["date"])
+    return rows[PRICE_COLS]
+
+
+def kept_over(history: pd.DataFrame, stored: pd.DataFrame, corrections: list[dict]) -> pd.DataFrame:
+    """The history to write for a run for a past day with closes over the bound (U-B2b; the planner's 1, 17:39Z): on
+    each such date the stored row is kept (close, open, high, low, volume) and its adj_close is the stored close
+    times the history's factor there, so the name has one factor series, the history's, and one raw close left in
+    dispute. Every other row as the history gives it."""
+    over = {date.fromisoformat(c["date"]) for c in corrections if not c["within"]}
+    if not over:
+        return history
+    h = history.copy()
+    hd = pd.to_datetime(h["date"]).dt.date
+    st = stored.copy()
+    st["date"] = pd.to_datetime(st["date"]).dt.date
+    st = st.drop_duplicates("date", keep="last").set_index("date")
+    for d in sorted(over & set(st.index)):
+        at = hd == d
+        f = pd.to_numeric(h.loc[at, "adj_close"], errors="coerce") / pd.to_numeric(h.loc[at, "close"], errors="coerce")
+        for col in ("open", "high", "low", "close", "volume"):
+            if col in h.columns:
+                h.loc[at, col] = st.at[d, col]
+        h.loc[at, "adj_close"] = float(st.at[d, "close"]) * f
+    return h
+
+
+def over_bound(corrections: list[dict], since: date) -> list[dict]:
+    """The corrections over the bound dated on or after `since`."""
+    return [c for c in corrections if not c["within"] and date.fromisoformat(c["date"]) >= since]
+
+
 def _history_at(history: pd.DataFrame):
     h = history.copy()
     h["date"] = pd.to_datetime(h["date"]).dt.date
@@ -359,6 +427,10 @@ class Book:
     corrections: dict = field(default_factory=dict)  # {ticker: [price corrections]} (U-B2a), pack names only
     disputes: dict = field(default_factory=dict)     # {ticker: [date disputes]} (U-B2a), pack names only
     compared: dict = field(default_factory=dict)     # {ticker: [price corrections]}, every name compared tonight
+    over: dict = field(default_factory=dict)         # {ticker: [corrections over the bound]} (U-B2b), any name
+    fault: bool = False                              # tonight's compares are a file fault (is_fault, U-B2b)
+    price_held: dict = field(default_factory=dict)   # {ticker: [corrections over the bound at D-1 or D]} (U-B2b)
+    price_recheck: set = field(default_factory=set)  # names the last saved pack held for an over-bound D (U-B2b)
 
     def first_night(self, t: str, ex: date) -> str:
         return self.since.get((t, str(ex)), str(self.day))
@@ -426,6 +498,7 @@ class Book:
             if ds:
                 self.disputes[t] = ds
         self.compared[t] = cs
+        self.over[t] = [dict(c, bound=got["bound"]) for c in got["corrections"] if not c["within"]]
         for c in got["corrections"]:
             log_fn(f"  {t} {c['date']}: the history's raw close {c['provider']} against the stored {c['stored']} "
                    f"({c['change']:+.4%}), {'within' if c['within'] else 'over'} the bound ({got['bound']:.2e}, one "
@@ -436,9 +509,12 @@ class Book:
         names within and over the bound."""
         within = {t: sum(c["within"] for c in cs) for t, cs in self.compared.items()}
         over = {t: sum(not c["within"] for c in cs) for t, cs in self.compared.items()}
-        return {"names_compared": len(self.compared), "names_within": sum(1 for n in within.values() if n),
-                "rows_within": sum(within.values()), "names_over": sum(1 for n in over.values() if n),
-                "rows_over": sum(over.values())}
+        out = {"names_compared": len(self.compared), "names_within": sum(1 for n in within.values() if n),
+               "rows_within": sum(within.values()), "names_over": sum(1 for n in over.values() if n),
+               "rows_over": sum(over.values())}
+        if self.fault:          # U-B2b: only on a fault night, so other nights' records are as they were
+            out["fault"] = True
+        return out
 
     def count_line(self) -> str:
         """The run log's price-correction line, printed every night."""
@@ -449,6 +525,21 @@ class Book:
         return (f"  price corrections in re-fetched histories: {k['rows_within']} within the bound on "
                 f"{k['names_within']} of {m} name{'s' if m != 1 else ''} compared ({k['names_within'] / m:.0%}); "
                 f"{k['rows_over']} over it on {k['names_over']} ({k['names_over'] / m:.0%})")
+
+    def judge_fault(self, log_fn, past: bool = False) -> bool:
+        """Once every name tonight is compared, before any is written (U-B2b): whether the night is a file fault
+        (is_fault), with a warning naming the names over the bound (at most FAULT_NAMES_SHOWN, and their count).
+        `past`: a run for a past day, which holds every re-based name for it (the planner's E, 17:44Z)."""
+        self.fault = is_fault(self.compared)
+        if self.fault:
+            over = sorted(t for t, cs in self.compared.items() if any(not c["within"] for c in cs))
+            shown = ", ".join(over[:FAULT_NAMES_SHOWN]) + (", ..." if len(over) > FAULT_NAMES_SHOWN else "")
+            then = ("a run for a past day: every re-based name is held for the fault and none of its rows written"
+                    if past else "no close corrected and no history written in full tonight; payouts and splits "
+                    "settle on the stored rows")
+            log_fn(f"::warning::price corrections: {len(over)} of {len(self.compared)} names compared are over the "
+                   f"bound ({shown}), a fault in the provider's file: {then}")
+        return self.fault
 
     def reasons(self, held_back: dict[str, str]) -> None:
         """Each held name's reason: its oldest hold; with none, its oldest action pending ex on or before tonight
@@ -465,13 +556,17 @@ class Book:
             if due:
                 _ex, e = min(due.items(), key=lambda kv: (kv[1]["since"], kv[0]))
                 held_back[t] = waiting_reason(e["why"], e["since"], e["nights"])
+        # A close over the bound at D-1 or D (U-B2b): held tonight, unless held back already. A payout hold's or
+        # wait's words win (the planner's B, 17:42Z): it is carried, and its night count must not skip a night.
+        for t in sorted(self.price_held):
+            held_back.setdefault(t, PRICE_REASON)
 
     def record(self) -> dict:
         """completeness.basis: only the keys with an entry, so a night with nothing to record keeps its pack as it
         was (the planner's M1: nothing is carried but the holds and the pending actions)."""
         out = {"within_rounding": self.within, "applied": self.applied, "history_differs": self.differs,
                "held": self.held, "pending": self.pending, "missing_rows": self.missing, "withdrawn": self.withdrawn,
-               "price_corrections": self.corrections, "date_disputes": self.disputes}
+               "price_corrections": self.corrections, "date_disputes": self.disputes, "price_held": self.price_held}
         rec = {k: {t: (dict(sorted(v.items())) if isinstance(v, dict) else v) for t, v in sorted(x.items()) if v}
                for k, x in out.items()}
         rec = {k: v for k, v in rec.items() if v}
@@ -528,6 +623,17 @@ def carry(book: Book, prev: dict, store, log_fn, s=None) -> None:
             if e.get("why") == WAIT_EX:          # late_closes asks for that row (the planner's D1, 12-23)
                 book.late_ex.setdefault(t, set()).add(date.fromisoformat(ex))
             book.due.setdefault(t, []).extend({"ex": date.fromisoformat(ex), **x} for x in _record_acts(e))
+    # U-B2b (the reviewer and the planner, 18:05Z): a name held last night for a close over the bound on its D is
+    # re-fetched tonight, once, whether or not anything else is due for it, so its D, now D-1, is compared again.
+    # Read from that pack's price_corrections (over the bound, dated the session before tonight); not a carried
+    # hold, so a night later it is not fetched for this reason.
+    prev_day = clock.previous_trading_day(book.day)
+    for t, cs in sorted(((prev or {}).get("price_corrections") or {}).items()):
+        if any(not c.get("within") and c.get("date") == str(prev_day) for c in cs):
+            book.price_recheck.add(t)
+    if book.price_recheck:
+        log_fn("  re-fetched again tonight, a close over the bound last night: "
+               + ", ".join(sorted(book.price_recheck)))
     for x in gone:
         log_fn(f"  {x} is now in the stored factor; no longer held")
     if still:
@@ -889,7 +995,9 @@ def _split(s, store, t: str, day: date, ex: date, group: list[dict], h: pd.DataF
                "(mca rebase)")
         return Outcome(HELD, SPLIT_DIFFERS, entry={"why": why})
     found = split_found(rows, h, ex, ratio)
-    full = found and covers(rows, h, ex) and not unexplained(rows, h, day, listed, splits)
+    # U-B2b: never written in full over a close out by more than the bound, nor on a file-fault night
+    full = (found and covers(rows, h, ex) and not unexplained(rows, h, day, listed, splits) and not book.fault
+            and not book.over.get(t))
     xr = split_returns(rows, i, ratio)
     shown = dividend.split_shown(xr)
     if shown == dividend.CONTRADICTED or (shown == dividend.UNSURE and not found):
@@ -905,14 +1013,19 @@ def _split(s, store, t: str, day: date, ex: date, group: list[dict], h: pd.DataF
     keep = rows[rows["date"] < ex].copy()
     keep["adj_close"] = pd.to_numeric(keep["adj_close"], errors="coerce") / ratio
     if found:
+        # U-B2b (the planner's change 3, 17:37Z, and 17:40Z): the kept rows take no price from the history. A close
+        # within the bound was corrected before the settling (jobs._settle_name), none on a file-fault night; open,
+        # high and low stay as stored. The volume is copied as before, on a fault night too: the history's volume
+        # before a split is in new shares (the planner's read of XLK, XLY and XLE at 2025-12-05), and stored
+        # volume in old shares would read about twice its average for 20 sessions after the split.
         hh = h.copy()
         hh["date"] = pd.to_datetime(hh["date"]).dt.date
         hh = hh.drop_duplicates("date", keep="last").set_index("date")
-        for col in ("open", "high", "low", "close", "volume"):
-            if col in hh.columns:
-                got = keep["date"].map(hh[col])
-                keep[col] = got.where(got.notna(), keep[col])
-        how, said = "kept rows, prices from the history", "open, high, low, close and volume from the history"
+        if "volume" in hh.columns:
+            got = keep["date"].map(hh["volume"])
+            keep["volume"] = got.where(got.notna(), keep["volume"])
+        how = "kept rows, volume from the history"
+        said = "volume from the history, prices as stored" + (" (a file fault tonight)" if book.fault else "")
     else:
         how, said = "kept rows; the history has no step at the split", "the history has no step at the split"
     keep["date"] = pd.to_datetime(keep["date"])

@@ -248,7 +248,9 @@ from `../fixtures/` after reading it.
    `refetch_failed`, `held_back_by_saving_run` ("held back by the run that
    saved the day"), and since U-B1b `payout_not_applied` ("payout not
    applied: …") and `payout_not_confirmed` ("payout not confirmed: …", entry
-   13); `other` only for words not listed (unused today). Group
+   13), and since U-B2b `close_not_confirmed` ("close not confirmed: …",
+   entry 13, `price_corrections`); `other` only for words not listed
+   (unused today). Group
    by the keys, never by splitting `reason` on "; ": the no-close, re-fetch
    and payout reasons contain "; " themselves. Additive and optional: absent on
    packs saved before; the reason words the page matched before are kept
@@ -598,11 +600,12 @@ from `../fixtures/` after reading it.
    ex-date too would leave a second settling with no record of the first
    held as contradicted (it errs to a hold); the observed shape is not that.
    Written: the history in
-   full when its factor steps only at the split and it has every stored
-   date before the ex-date, the kept rows take the
-   split's factor and their prices from the history when it steps elsewhere
-   too, and the kept rows take the factor alone when the history shows no
-   step at the split. The provider's raw closes are not split-adjusted (XLE,
+   full when its factor steps only at the split, it has every stored
+   date before the ex-date, no close of it is over the bound and the night
+   is no file fault (`price_corrections` below); else the kept rows take the
+   split's factor and their volume from the history, their prices as
+   stored, when it steps elsewhere too or one of those fails; and the kept
+   rows take the factor alone when the history shows no step at the split. The provider's raw closes are not split-adjusted (XLE,
    XLK and XLY's 2-for-1 splits ex 2025-12-05: raw closes 92.22 to 45.92,
    291.07 to 146.60, 238.14 to 119.73, adjusted closes straight through; a
    prices run read after the split). That run read the histories after the
@@ -737,12 +740,47 @@ from `../fixtures/` after reading it.
      it, against the stretch's own ratio of the two sides' raw closes
      (1, or the split's where the provider's raw closes carry it), and a
      stretch of one or two dates between listed splits is not compared.
-     Recorded only: it holds nothing, and a history written in full (a run
-     for a past day, a split the history shows) carries it into the store
-     as before.
+     What it writes (U-B2b): a close within the bound is written before
+     the night's payouts and splits settle, as the history's close, its
+     adjusted close at the stored factor; a close over the bound is never
+     written. On a run for a past day the stored row of a close over the
+     bound is kept (open, high, low, close and volume), its adjusted close
+     the stored close times the history's factor, so the re-base lands. A
+     close over the bound dated the session before the day, or the day,
+     holds the name that night only, as "close not confirmed: price
+     correction over the bound" (`reason_keys` `close_not_confirmed`, a
+     driver's slope blanked as for a payout hold); a payout hold's or
+     wait's words win. An industry fund on the board only gets a not-ok
+     re-fetch record in the same words, that night only. The next night
+     re-fetches such a name once for that reason alone: still over, it is
+     held again; back to the stored close, clear; within the bound,
+     corrected; a failed re-fetch holds it as any failed re-fetch does. A
+     third night does not fetch it for this reason, so the disputed close
+     can stay stored, an end point of every longer window that spans it,
+     for a person to settle. An older close over the bound is kept and
+     printed for a person to settle; no command settles it yet. A payout
+     settled on a disputed close of the session before carries that close's
+     error into its factor, in proportion amount over close, until a person
+     settles the close; its correction entry gains `payout_settled` (`ex`,
+     `amount`). A file fault is more than 10 names over the bound, or 3 or
+     more that are over half the names compared (a board-only fund
+     counted); both numbers are judgement, not fitted. On a fault night no
+     close is corrected and no history is written in full; payouts and
+     splits settle on the stored rows; a split's kept rows still take their
+     volume from the history; a `::warning::` names up to 20 of the names
+     over, with the count; no issue is added and the day stays complete. On
+     a run for a past day a fault writes none of a re-based name's rows:
+     each listed action waits (history not re-fetched) and the name is held
+     for the day as when its re-fetch fails, with an issue, so that day is
+     incomplete. Volume is not bounded: a history write, or a split's kept
+     rows, take the history's volume unchecked, and kept rows with no split
+     in the history keep their stored volume, in old shares before it.
+   - `price_held`: per name held for a close over the bound, its
+     corrections over the bound, each with the `bound`.
    - `price_counts`: with `price_corrections`, the night's names compared (a
      board-only fund included) and the names and rows within and over the
-     bound. The run log prints the same counts every night, none included.
+     bound, and `fault` true on a fault night. The run log prints the same
+     counts every night, none included.
    - `date_disputes`: per name, each `moved step` of `history_differs` as
      `stored_date` and `provider_date`, the date each side's own factor steps
      on (the other is the listed date nearest it), and `factor`.

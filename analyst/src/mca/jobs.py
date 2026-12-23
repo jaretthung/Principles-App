@@ -735,35 +735,92 @@ def _rebase_past_day(s: Settings, store: Store, day: date, acts_by_day: dict[dat
     if stale - set(rebased):
         # A retry writes only on the guarded path (the planner's Q8), which a same-night run has.
         log_fn(f"  stale industry funds left for the next same-night run: {', '.join(sorted(stale - set(rebased)))}")
+
+    def failed(t: str, e: Exception) -> None:
+        nonlocal keep
+        keep = keep[keep["ticker"] != t]   # its stored rows stay as they are
+        if t in board_only:
+            why = str(e) if isinstance(e, SourceError) else f"{type(e).__name__}: {e}"
+            log_fn(f"  {t} (industry fund, board only): re-fetch after a split or dividend failed: {why}")
+            _record_refetch(store, t, day, False, FUND_REFETCH_FAILED, log_fn)
+            return
+        if not isinstance(e, SourceError):
+            raise e
+        held_back[t] = REFETCH_FAILED
+        issues.append(f"{t} held back: history not re-fetched after a split or dividend")
+        log_fn(f"  {t}: re-fetch after a split or dividend failed: {e}; none of its rows written")
+
+    def hold(t: str, acts_t: list[dict]) -> None:
+        """None of the name's rows written, and the name held, as the date check holds it."""
+        nonlocal keep
+        keep = keep[keep["ticker"] != t]
+        if t in board_only:
+            _record_refetch(store, t, day, False, refetch.reason(refetch.dividend.DATE_DISPUTE, day, 1), log_fn)
+            return
+        for g in refetch.by_ex(acts_t or [{"ex": day, "kind": "dividend", "amount": None}]).values():
+            book.hold(t, g, refetch.dividend.DATE_DISPUTE)
+
+    # Two passes (U-B2b): every name is fetched and compared before any is written, so the night's file fault
+    # (refetch.is_fault) is judged on all of them.
+    got_all = {}
     for t in sorted(rebased):
         first = INDUSTRY_START if t in board_only else date(day.year - (30 if in_uni.get(t, False) else 11), 1, 1)
         try:
             h = prices_long(t, eodhd.history(symbol(t), s.eodhd_key, first))
-            if t in rebased:
-                # The date check (unit U-B1, the planner's Q3): the history's factor may step, over the stored rows,
-                # only on a date a list names. Otherwise none of the name's rows is written, and it is held.
-                stored_t = store.price_rows([t], "1900-01-01", str(day - timedelta(days=1)))
-                acts_t = listed.get(t, [])
-                # U-B2a's compare, before the history is written (recorded only; U-B2b bounds the write).
-                book.compared_tonight(t, refetch.compare(stored_t, h, day - timedelta(days=1),
-                                                         {a["ex"] for a in acts_t},
-                                                         {a["ex"] for a in acts_t if a["kind"] == "split"}),
-                                      t in board_only, log_fn)
-                bad = refetch.unexplained(stored_t, h, day - timedelta(days=1), {a["ex"] for a in acts_t},
-                                          {a["ex"] for a in acts_t if a["kind"] == "split"})
-                if bad:
-                    for x in bad:
-                        log_fn(f"  {t}: the history's factor steps on a date no list names: {x}; none of its rows "
-                               "written")
-                    keep = keep[keep["ticker"] != t]
-                    if t in board_only:
-                        why = refetch.reason(refetch.dividend.DATE_DISPUTE, day, 1)
-                        _record_refetch(store, t, day, False, why, log_fn)
-                        continue
+            # The date check (unit U-B1, the planner's Q3): the history's factor may step, over the stored rows,
+            # only on a date a list names. Otherwise none of the name's rows is written, and it is held.
+            stored_t = store.price_rows([t], "1900-01-01", str(day - timedelta(days=1)))
+            acts_t = listed.get(t, [])
+            # U-B2a's compare, before the history is written.
+            got = refetch.compare(stored_t, h, day - timedelta(days=1), {a["ex"] for a in acts_t},
+                                  {a["ex"] for a in acts_t if a["kind"] == "split"})
+            book.compared_tonight(t, got, t in board_only, log_fn)
+            got_all[t] = (h, stored_t, acts_t, got)
+        except Exception as e:  # noqa: BLE001 - one of the 16 never raises out of the save (the reviewer)
+            failed(t, e)
+    book.judge_fault(log_fn, past=True)
+    late_funds = set()
+    for t, (h, stored_t, acts_t, got) in got_all.items():
+        try:
+            bad = refetch.unexplained(stored_t, h, day - timedelta(days=1), {a["ex"] for a in acts_t},
+                                      {a["ex"] for a in acts_t if a["kind"] == "split"})
+            if bad:
+                for x in bad:
+                    log_fn(f"  {t}: the history's factor steps on a date no list names: {x}; none of its rows "
+                           "written")
+                if t not in board_only:
                     book.differs[t] = bad
-                    for g in refetch.by_ex(acts_t or [{"ex": day, "kind": "dividend", "amount": None}]).values():
-                        book.hold(t, g, refetch.dividend.DATE_DISPUTE)
+                hold(t, acts_t)
+                continue
+            if book.fault:
+                # None of its rows written (the planner's E as replaced, 18:05Z): as when its re-fetch fails on the
+                # guarded path, each listed action waits (WAIT_FETCH, a carried one kept as it stood) and is tried
+                # again by itself; the name is held back for the day.
+                log_fn(f"  {t}: a file fault in the provider's history tonight; none of its rows written, held")
+                keep = keep[keep["ticker"] != t]
+                if t in board_only:
+                    _record_refetch(store, t, day, False, FUND_REFETCH_FAILED, log_fn)
                     continue
+                held_back[t] = REFETCH_FAILED
+                issues.append(f"{t} held back: history not written, a file fault in the provider's history")
+                for g in refetch.by_ex(acts_t).values():
+                    if not book.keep(t, g):
+                        book.wait(t, g, refetch.WAIT_FETCH)
+                continue
+            # U-B2b (the planner's 1, 17:39Z): a close over the bound is never written; the stored row is kept on the
+            # history's factor, and one dated D-1 or D holds the name tonight.
+            late = refetch.over_bound(got["corrections"], clock.previous_trading_day(day))
+            for c in got["corrections"]:
+                if not c["within"]:
+                    log_fn(f"  {t} {c['date']}: over the bound: the stored close {c['stored']} kept against the "
+                           f"history's {c['provider']}, on the history's factor"
+                           + ("; held tonight" if c in late
+                              else ", for a person to settle (no command settles it yet)"))
+            if late and t in board_only:
+                late_funds.add(t)
+            elif late:
+                book.price_held[t] = [dict(c, bound=got["bound"]) for c in late]
+            h = refetch.kept_over(h, stored_t, got["corrections"])
             k, line = restated_closes(store, t, h, day)
             restated_lines.append(line)
             restated += k
@@ -773,24 +830,14 @@ def _rebase_past_day(s: Settings, store: Store, day: date, acts_by_day: dict[dat
             keep = keep[~(mine_t & pd.to_datetime(keep["date"]).isin(pd.to_datetime(h["date"])))]
             fetched.append(h)
             done.append(t)
-        except Exception as e:  # one of the 16 never raises out of the save (the reviewer)
-            if t in rebased:
-                keep = keep[keep["ticker"] != t]   # its stored rows stay as they are
-            if t in board_only:
-                why = str(e) if isinstance(e, SourceError) else f"{type(e).__name__}: {e}"
-                log_fn(f"  {t} (industry fund, board only): re-fetch after a split or dividend failed: {why}")
-                _record_refetch(store, t, day, False, FUND_REFETCH_FAILED, log_fn)
-                continue
-            if not isinstance(e, SourceError):
-                raise
-            held_back[t] = REFETCH_FAILED
-            issues.append(f"{t} held back: history not re-fetched after a split or dividend")
-            log_fn(f"  {t}: re-fetch after a split or dividend failed: {e}; none of its rows written")
+        except Exception as e:  # noqa: BLE001 - as in the first pass
+            failed(t, e)
     _write_prices(store, pd.concat([keep, *fetched], ignore_index=True))
     # A fund's re-fetch is recorded only once its rows are stored, so it never leaves stale_funds unstored.
     for t in done:
         if t in board_only:
-            _record_refetch(store, t, day, True, None, log_fn)
+            ok = t not in late_funds        # a close over the bound at D-1: not ok tonight only (17:42Z C)
+            _record_refetch(store, t, day, ok, None if ok else refetch.PRICE_REASON, log_fn)
     if done:
         log_fn(f"  re-fetched history after splits or dividends: {', '.join(done)}")
     for line in restated_lines:
@@ -847,17 +894,82 @@ def _basis_book(store: Store, day: date, past: bool, held_back: dict[str, str], 
     return book
 
 
-def _settle_name(s: Settings, store: Store, t: str, day: date, due: list[dict], h: pd.DataFrame, book,
-                 fund: bool, since: str | None, issues: list[str], log_fn) -> None:
-    """Every action due for one re-fetched name, on the guarded path, and what it comes to: in the book for a pack
-    name, in the fund re-fetch record for a board-only fund (never in the pack: the planner's Q8)."""
+def _compare_name(store: Store, t: str, day: date, due: list[dict], h: pd.DataFrame, book, fund: bool,
+                  log_fn) -> dict:
+    """U-B2a's compare of one re-fetched name, on the rows as stored before tonight writes any, recorded in the
+    book (refetch.compare, refetch.Book.compared_tonight)."""
     from . import refetch
 
-    # U-B2a's compare, on the rows as stored before tonight's settling writes any (recorded only).
-    book.compared_tonight(t, refetch.compare(refetch.dividend.stored_rows(store, t), h, day, {a["ex"] for a in due},
-                                             {a["ex"] for a in due if a["kind"] == "split"}), fund, log_fn)
+    got = refetch.compare(refetch.dividend.stored_rows(store, t), h, day, {a["ex"] for a in due},
+                          {a["ex"] for a in due if a["kind"] == "split"})
+    book.compared_tonight(t, got, fund, log_fn)
+    return got
+
+
+def _correct_closes(store: Store, t: str, day: date, got: dict, book, log_fn) -> list[dict]:
+    """U-B2b's bounded write of one name's corrections (the planner, 12-23, 16:40Z), before its actions settle so a
+    payout's 1 - v/c reads the corrected close: each within the bound rewrites the stored close and adj_close
+    (refetch.corrected_rows), none on a file-fault night. One over the bound is never written: dated D-1 or D it
+    is returned, for the name to be held tonight; older, the stored row is kept, printed for a person each night
+    it is seen."""
+    from . import refetch
+
+    cs = got["corrections"]
+    within = [c for c in cs if c["within"]]
+    if within and book.fault:
+        log_fn(f"  {t}: {len(within)} close{'s' if len(within) != 1 else ''} within the bound not corrected: a "
+               "file fault tonight")
+    elif within:
+        rows = refetch.corrected_rows(refetch.dividend.stored_rows(store, t), within)
+        if len(rows):
+            store.upsert_prices(rows)
+            log_fn(f"  {t}: {len(rows)} stored close{'s' if len(rows) != 1 else ''} corrected within the bound ("
+                   + ", ".join(str(d.date()) for d in rows["date"])
+                   + "): the close and the adjusted close at the stored factor")
+    late = refetch.over_bound(cs, clock.previous_trading_day(day))
+    for c in cs:
+        if not c["within"] and c not in late:
+            log_fn(f"  {t} {c['date']}: over the bound: the stored close {c['stored']:g} kept against the history's "
+                   f"{c['provider']:g}, for a person to settle (no command settles it yet)")
+    return late
+
+
+def _payout_on_disputed(store: Store, t: str, got: dict, results) -> None:
+    """A payout written tonight whose session before its ex-date has a close over the bound (U-B2b; the planner's
+    F, 17:44Z): settled on the stored close, and that date's correction says so (its ex-date and amount), so the
+    command that one day settles the close by hand knows the factor must be redone with it."""
+    from . import refetch
+
+    over = {c["date"]: c for c in got["corrections"] if not c["within"]}
+    if not over:
+        return
+    dates = list(refetch.dividend.stored_rows(store, t)["date"])
+    for group, o in results:
+        if o.status != refetch.WRITTEN:
+            continue
+        for a in group:
+            ex = a["ex"]
+            before = [d for d in dates if d < ex]
+            c = over.get(str(before[-1])) if a["kind"] == "dividend" and before else None
+            if c is not None:
+                c["payout_settled"] = {"ex": str(ex), "amount": a.get("amount")}
+
+
+def _settle_name(s: Settings, store: Store, t: str, day: date, due: list[dict], h: pd.DataFrame, book,
+                 fund: bool, since: str | None, issues: list[str], log_fn, got: dict | None = None) -> None:
+    """Every action due for one re-fetched name, on the guarded path, and what it comes to: in the book for a pack
+    name, in the fund re-fetch record for a board-only fund (never in the pack: the planner's Q8). `got` is the
+    name's compare from the night's first pass (update_day); without it the name is compared here."""
+    from . import refetch
+
+    if got is None:
+        got = _compare_name(store, t, day, due, h, book, fund, log_fn)
+    late = _correct_closes(store, t, day, got, book, log_fn)
+    if late and not fund:
+        book.price_held[t] = [dict(c, bound=got["bound"]) for c in late]
     results = refetch.settle(s, store, t, day, due, h, book, log_fn)
-    oks = []
+    _payout_on_disputed(store, t, got, results)
+    oks, refused = [], False
     for a, o in results:            # a: every action of one ex-date (the reviewer's 2, 12-23)
         key = str(a[0]["ex"])
         if o.issue:
@@ -871,6 +983,7 @@ def _settle_name(s: Settings, store: Store, t: str, day: date, due: list[dict], 
                 say = (refetch.reason(o.kind, s0, n0, (o.entry or {}).get("why")) if o.status == refetch.HELD
                        else refetch.waiting_reason(o.kind, s0, n0))                                # as the pack (D2)
                 _record_refetch(store, t, day, False, say, log_fn)
+                refused = True
             continue
         if o.status == refetch.HELD:
             book.hold(t, a, o.kind, (o.entry or {}).get("why"), (o.entry or {}).get("absent"))
@@ -883,7 +996,9 @@ def _settle_name(s: Settings, store: Store, t: str, day: date, due: list[dict], 
         if o.within:            # a payout within rounding beside a split already applied (the planner's (h), 12-23)
             book.within.setdefault(t, {})[key] = o.within
     if fund:
-        if oks and all(oks):
+        if late and not refused:      # tonight only: the next night's retry clears it, as for any fund (17:42Z C)
+            _record_refetch(store, t, day, False, refetch.PRICE_REASON, log_fn)
+        elif oks and all(oks) and not late:
             _record_refetch(store, t, day, True, None, log_fn)
         return
     if results and all(o.status == refetch.ALREADY for _a, o in results) and book.stored_tonight("history_differs", t):
@@ -1113,38 +1228,52 @@ def update_day(s: Settings, store: Store, day: date, log_fn=print, held_back: di
         retry = {t for t in stale if listed.get(t)}
         for t, acts_t in book.due.items():   # carried holds and pending actions (pack names only)
             listed[t] = acts_t + listed.get(t, [])
-        for t in sorted(hit | retry | set(book.due) | set(book.recheck)):
+
+        def failed(t: str, e: Exception) -> None:
+            """One name whose re-fetch, compare or settling failed (either pass): as before U-B2b."""
+            if t in board_only:
+                # Not in the pack, so nothing to hold back and no issue: the board flags the fund basis_stale.
+                why = str(e) if isinstance(e, SourceError) else f"{type(e).__name__}: {e}"
+                log_fn(f"  {t} (industry fund, board only): re-fetch after a split or dividend failed: {why}")
+                _record_refetch(store, t, day, False, FUND_REFETCH_FAILED, log_fn)
+                return
+            if not isinstance(e, SourceError):
+                raise e
+            held_back[t] = REFETCH_FAILED
+            issues.append(f"{t} held back: history not re-fetched after a split or dividend")
+            log_fn(f"  {t}: re-fetch after a split or dividend failed: {e}")
+            # Tried again each night on the guarded path (the planner's Q8), every action of a date together; a
+            # carried date keeps how it stood, so a payout waiting for its ex-date's row is still asked for
+            # (the reviewer's 6, 12-23).
+            for g in refetch.by_ex(listed.get(t, [])).values():
+                if not book.keep(t, g):
+                    book.wait(t, g, refetch.WAIT_FETCH)
+
+        # Two passes (U-B2b): every name is fetched and compared before any is written, so the night's file fault
+        # (refetch.is_fault) is judged on all of them; then each is corrected and settled.
+        fetched = {}
+        for t in sorted(hit | retry | set(book.due) | set(book.recheck) | book.price_recheck):
             # An industry fund is re-fetched from inception, as it was stored, so its adjusted closes are rebased in full
             # and no return jumps at a depth boundary (the planner, 2026-12-02).
             first = INDUSTRY_START if t in board_only else date(day.year - (30 if in_uni.get(t, False) else 11), 1, 1)
             try:
                 h = prices_long(t, eodhd.history(symbol(t), s.eodhd_key, first))
                 k, line = restated_closes(store, t, h, day)
+                got = _compare_name(store, t, day, listed.get(t, []), h, book, t in board_only, log_fn)
+                fetched[t] = (h, k, line, got)
+            except Exception as e:  # noqa: BLE001 - one of the 16 never raises out of the save (the reviewer)
+                failed(t, e)
+        book.judge_fault(log_fn)
+        for t, (h, k, line, got) in fetched.items():
+            try:
                 _settle_name(s, store, t, day, listed.get(t, []), h, book, t in board_only,
-                             (stale.get(t) or {}).get("since"), issues, log_fn)
+                             (stale.get(t) or {}).get("since"), issues, log_fn, got)
                 if line:
                     log_fn(line)
                 restated += k
                 done.append(t)
-            except Exception as e:  # one of the 16 never raises out of the save (the reviewer)
-                if t in board_only:
-                    # Not in the pack, so nothing to hold back and no issue: the board flags the fund basis_stale.
-                    why = str(e) if isinstance(e, SourceError) else f"{type(e).__name__}: {e}"
-                    log_fn(f"  {t} (industry fund, board only): re-fetch after a split or dividend failed: {why}")
-                    _record_refetch(store, t, day, False, FUND_REFETCH_FAILED, log_fn)
-                    continue
-                if not isinstance(e, SourceError):
-                    raise
-                held_back[t] = REFETCH_FAILED
-                issues.append(f"{t} held back: history not re-fetched after a split or dividend")
-                log_fn(f"  {t}: re-fetch after a split or dividend failed: {e}")
-                from . import refetch
-                # Tried again each night on the guarded path (the planner's Q8), every action of a date together; a
-                # carried date keeps how it stood, so a payout waiting for its ex-date's row is still asked for
-                # (the reviewer's 6, 12-23).
-                for g in refetch.by_ex(listed.get(t, [])).values():
-                    if not book.keep(t, g):
-                        book.wait(t, g, refetch.WAIT_FETCH)
+            except Exception as e:  # noqa: BLE001 - as in the first pass
+                failed(t, e)
         if done:
             log_fn(f"  re-fetched history after splits or dividends: {', '.join(done)}")
         _restated_total(restated, len(done), log_fn)

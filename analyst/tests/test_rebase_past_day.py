@@ -687,3 +687,93 @@ def test_a_lagging_bulk_row_with_another_raw_close_is_kept_out_and_said(tmp_path
     after = _rows(store, t)
     pd.testing.assert_frame_equal(after[after["date"] <= prev].reset_index(drop=True),
                                   before[before["date"] <= prev].reset_index(drop=True))
+
+
+# ---------------------------------------------------------------- U-B2b: a run for a past day, bounded
+
+
+def _revise(monkeypatch, t, fixed, by):
+    """The provider's re-fetch of `t` revises the raw close at `fixed` by the share `by`, at its factor."""
+    inner = eodhd.history
+
+    def history(sym, key, start=None, end=None):
+        h = inner(sym, key, start, end)
+        if end is None and sym.rsplit(".", 1)[0] == t and fixed in h.index:
+            h = h.copy()
+            f = h.at[fixed, "adj_close"] / h.at[fixed, "close"]
+            h.at[fixed, "close"] = round(h.at[fixed, "close"] * (1 + by), 2)
+            h.at[fixed, "adj_close"] = h.at[fixed, "close"] * f
+        return h
+
+    monkeypatch.setattr(eodhd, "history", history)
+
+
+@pytest.mark.parametrize("at", [-12, -5])
+@pytest.mark.usefixtures("fake_sources")
+def test_a_past_days_close_over_the_bound_is_kept_on_the_historys_factor(tmp_path, panel, monkeypatch, at):
+    """U-B2b (the planner's 1, 17:39Z): on a run for a past day a close over the bound is never written. Its stored
+    row is kept, open, high, low, close and volume, with adj_close = the stored close x the history's factor, so
+    the re-base still lands and no factor step is read on that date. At D-1 the name is held for the day; older,
+    it is printed for a person and the name is not held."""
+    from mca import refetch
+
+    day, ex, t = panel.dates[-4].date(), panel.dates[-2].date(), "SPY"
+    fixed = panel.dates[at]
+    s, store = _booted(tmp_path, monkeypatch)
+    _world(monkeypatch, panel, t, ex, 0.98)
+    _revise(monkeypatch, t, fixed, 0.05)
+    was = _rows(store, t).set_index("date").loc[fixed]
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
+    row = _rows(store, t).set_index("date").loc[fixed]
+    for c in ("open", "high", "low", "close", "volume"):
+        assert float(row[c]) == pytest.approx(float(was[c])), c
+    assert float(row["adj_close"]) == pytest.approx(float(was["close"]) * 0.98, rel=1e-9)
+    pack = json.loads(_pack_bytes(tmp_path, day))
+    basis = pack["completeness"]["basis"]
+    (c,) = basis["price_corrections"][t]
+    assert c["date"] == str(fixed.date()) and c["within"] is False
+    assert "differs" not in basis and _stored_return(store, t, day) == pytest.approx(_true_return(panel, t, day))
+    held = pack.get("held_back", {})
+    if at == -5:            # D-1
+        assert held.get(t) == refetch.PRICE_REASON, logged
+        assert [x["date"] for x in basis["price_held"][t]] == [str(fixed.date())]
+        assert any(x.endswith("on the history's factor; held tonight") for x in logged)
+    else:
+        assert t not in held and "price_held" not in basis
+        assert any(x.endswith("on the history's factor, for a person to settle (no command settles it yet)")
+                   for x in logged), logged
+
+
+@pytest.mark.usefixtures("fake_sources")
+def test_a_fault_night_for_a_past_day_writes_none_of_the_names_rows_and_the_next_run_settles_its_payout(
+        tmp_path, panel, monkeypatch):
+    """The planner's E as replaced (18:05Z): on a fault night for a past day none of a re-based name's rows is
+    written; its listed payout waits (WAIT_FETCH) and the name is held for that day. The night is made a fault
+    with PRICE_FAULT_FEW at 1 (one name compared here, over the bound); the next run, no fault, settles it."""
+    from mca import refetch
+
+    day, nxt, ex = panel.dates[-4].date(), panel.dates[-3].date(), panel.dates[-2].date()
+    t = min(panel.meta[panel.meta["asset_class"] == "stock"].index)     # not SPY, whose rows are the calendar
+    s, store = _booted(tmp_path, monkeypatch)
+    _world(monkeypatch, panel, t, ex, 0.98)
+    _revise(monkeypatch, t, panel.dates[-12], 0.05)
+    before = _rows(store, t)
+    monkeypatch.setattr(refetch, "PRICE_FAULT_FEW", 1)
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
+    pd.testing.assert_frame_equal(_rows(store, t)[before.columns], before)          # none of its rows written
+    pack = json.loads(_pack_bytes(tmp_path, day))
+    assert pack["held_back"][t] == jobs.REFETCH_FAILED, logged
+    assert pack["completeness"]["basis"]["price_counts"]["fault"] is True
+    assert any(x.startswith("::warning::price corrections: 1 of 1 names compared are over the bound") and
+               x.endswith("a run for a past day: every re-based name is held for the fault and none of its rows "
+                          "written") for x in logged), logged
+    assert f"  {t}: a file fault in the provider's history tonight; none of its rows written, held" in logged
+    monkeypatch.setattr(refetch, "PRICE_FAULT_FEW", 3)
+    logged = []
+    assert jobs.run_daily(s, store, nxt, None, log_fn=logged.append) == 0
+    rows = _rows(store, t).set_index("date")
+    old = rows.loc[rows.index < pd.Timestamp(ex)]
+    assert np.allclose(pd.to_numeric(old["adj_close"]), pd.to_numeric(old["close"]) * 0.98, rtol=1e-6), logged
+    assert t not in json.loads(_pack_bytes(tmp_path, nxt)).get("held_back", {})

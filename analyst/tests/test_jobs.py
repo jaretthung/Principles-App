@@ -2172,8 +2172,8 @@ def test_a_re_fetch_that_restates_stored_closes_says_so_in_the_run_log(tmp_path,
         if sym.rsplit(".", 1)[0] == t and end is None:
             b = real(sym, key, start, pd.Timestamp(day))
             b[["adj_close"]] = b[["adj_close"]] * 0.97          # the new basis: never a restatement
-            if restate is True:
-                b.loc[d1, "close"] *= 1.02
+            if restate is True:     # U-B2b: d1 within the bound (written, restated), d2 over it (kept as stored)
+                b.loc[d1, "close"] *= 1.0002
                 b.loc[d2, "close"] *= 0.95
             b.loc[panel.dates[-10], "close"] *= 1 + 1e-12       # rounding: never counted
         return b
@@ -2187,9 +2187,12 @@ def test_a_re_fetch_that_restates_stored_closes_says_so_in_the_run_log(tmp_path,
                          f"{float(panel.close.at[d1, t]):g} on {d1.date()}"),
                         "  restated closes tonight: 1 stored close across 1 re-fetched name"]
     elif restate:
-        assert said == [f"  {t}: the source restated 2 stored closes, earliest {d1.date()}, largest change -5.0000%",
-                        "  restated closes tonight: 2 stored closes across 1 re-fetched name"]
+        assert said == [f"  {t}: the source restated 1 stored close, earliest {d1.date()}, largest change +0.0200%",
+                        "  restated closes tonight: 1 stored close across 1 re-fetched name"]
         assert float(store.price_rows([t], str(d1.date()), str(d1.date()))["close"].iloc[0]) == pytest.approx(
-            float(panel.close.at[d1, t]) * 1.02)                # written as fetched
+            float(panel.close.at[d1, t]) * 1.0002)              # written as fetched
+        assert float(store.price_rows([t], str(d2.date()), str(d2.date()))["close"].iloc[0]) == pytest.approx(
+            float(panel.close.at[d2, t]))                       # over the bound: kept as stored
+        assert any(m.startswith(f"  {t} {d2.date()}: over the bound: the stored close ") for m in logs), logs
     else:
         assert said == ["  restated closes tonight: 0 stored closes across 1 re-fetched name"]

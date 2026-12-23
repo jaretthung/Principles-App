@@ -33,6 +33,11 @@ SPLIT_RATIOS = (2, 3, 4, 5, 10, 20, 1 / 2, 1 / 3, 1 / 4, 1 / 5, 1 / 10, 1 / 20, 
 PAYOUT_PREFIX = "payout not applied"
 CONFIRM_PREFIX = "payout not confirmed"
 PAYOUT_PREFIXES = (PAYOUT_PREFIX, CONFIRM_PREFIX)
+# A name held for one night because the re-fetched history revises its close on D-1 or D by more than the bound
+# (refetch, unit U-B2b; the planner, 12-23, 17:42Z). Not a payout hold: never carried, and never kept over a later
+# failure (refetch.is_payout_reason); a driver whose fund is held so is blanked as for one (industries.held_drivers).
+PRICE_PREFIX = "close not confirmed"
+HELD_PREFIXES = (*PAYOUT_PREFIXES, PRICE_PREFIX)
 
 REASON_PHRASES = (
     (re.compile(r"move beyond \d+% for an? "), "suspect_move_size"),
@@ -43,6 +48,7 @@ REASON_PHRASES = (
     (re.compile(re.escape("held back by the run that saved the day")), "held_back_by_saving_run"),
     (re.compile(re.escape(PAYOUT_PREFIX)), "payout_not_applied"),
     (re.compile(re.escape(CONFIRM_PREFIX)), "payout_not_confirmed"),
+    (re.compile(re.escape(PRICE_PREFIX)), "close_not_confirmed"),
 )
 
 
