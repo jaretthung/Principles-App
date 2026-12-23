@@ -1,0 +1,356 @@
+"""Apply one listed cash dividend to one name's stored adjusted closes, by hand (mca dividend).
+
+The provider listed some payouts after the ex-date night had been saved (DBA, RSP and UUP, ex 2026-12-21, absent
+from that night's list), so the nightly re-fetch never ran for them and the stored adjusted closes carry no step.
+The provider's own adjusted history cannot be copied in either: near a recent ex-date it has held the step on the
+wrong session (UUP's at 12-17, where the raw closes show none). This tool takes the date and the amount from the
+provider's dividend list and does the arithmetic itself, as designed with the planner and the reviewer
+(2026-12-23, unit U-A):
+
+- run only as a Manual tasks run, never while a Daily close is running or queued; --write never on a weekday before
+  23:00Z or before the previous night's late entries have all run, and only on the owner's decision on a dry run
+  the reviewer has read, with --source naming the basischeck --lists run the reviewer read for this payout;
+- calls: the name's dividend and split lists (two), and the bulk file at R (one, or up to HOLE_TRIES more);
+  no per-symbol history is read;
+- every stored adjusted close of the name before the ex-date, back to the first row stored, is multiplied by
+  f = 1 - V / c, V the listed amount (the sum when the list gives two on one date) and c the stored close on the
+  session before; open, high, low, close, volume, source and dates are written back as stored; nothing else is
+  written: no pack, brief, board or save of any day;
+- dividends only: a split listed from SPLIT_WINDOW sessions before the ex-date on refuses the name (splits are
+  out of scope here);
+- nothing is kept but the job's log: a payout already applied shows as a step of its size in the stored factor
+  (adj_close / close), which this tool finds and refuses to apply again.
+
+A dry run unless `write`. Exit 0 when the payout was written, would be (dry run), or is already in the stored
+closes; 1 when refused.
+"""
+
+from __future__ import annotations
+
+import math
+from datetime import date, timedelta
+
+import numpy as np
+import pandas as pd
+
+from . import basis, jobs
+from .rebase import SAME
+from .stats.robust import robust_center_scale
+from .store import PRICE_COLS
+
+NEAR = 5             # sessions either side of the ex-date searched for a stored step of the payout's size
+SAME_SIZE = 0.25     # a stored step within this share of the payout's own step is "the same size"
+LARGE = 3.0          # a payout of this many scales or more must not leave the ex-date's return more extreme
+Z_STEP = 4.0         # ... than Z_STEP scales from the median and than the raw return there (the reviewer, 12-23)
+SCALE_DAYS = 252     # stored one-day returns before the ex-date the scale is taken from (fewer: refused)
+REF_BACK = 5         # R by default: this many stored sessions before the ex-date
+HOLE_TRIES = 2       # earlier sessions tried when the provider is unadjusted at R (a hole before a recent ex-date)
+SPLIT_WINDOW = 30    # sessions either side of the ex-date with no listed split
+LIST_DAYS = 70       # the lists are read from this many calendar days before the ex-date: SPLIT_WINDOW and R
+AMOUNT_TOL = 1e-9    # --amount must equal the list's amount to float residue
+AFTER_TOL = 1e-9     # after the write every other one-day return must equal its old value to float residue
+
+
+def _num(x) -> float | None:
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) and v > 0 else None
+
+
+def _half(x: float) -> float:
+    """Half a unit in the last decimal x is given to, relative to x (basis.value_decimals)."""
+    return 0.5 * 10.0 ** -basis.value_decimals(x, None) / abs(x)
+
+
+def step_tolerance(adj0: float, close0: float, adj1: float, close1: float) -> float:
+    """The most |1 - q| rounding alone can give for q = (adj0 / close0) / (adj1 / close1), the factor's step
+    from one session to the next, or basis.STEP_FLOOR, whichever is larger."""
+    return max(_half(adj0) + _half(close0) + _half(adj1) + _half(close1), basis.STEP_FLOOR)
+
+
+def listed_dividends(frame: pd.DataFrame) -> dict[date, list[float | None]]:
+    """eodhd.dividends' frame as ex-date -> amounts (a date can carry two: a regular and a special payout)."""
+    out: dict[date, list[float | None]] = {}
+    for ex, v in zip(frame.index, frame["value"] if "value" in frame.columns else [], strict=False):
+        out.setdefault(pd.Timestamp(ex).date(), []).append(_num(v))
+    return out
+
+
+def _pct(x) -> str:
+    return f"{x:+.4%}" if x is not None and math.isfinite(x) else "none"
+
+
+def run(s, store, ticker: str, ex: date, amount: float | None = None, ref: date | None = None,
+        source: str = "", write: bool = False, out=print) -> int:
+    """mca dividend: see the module's docstring."""
+    from .data import eodhd
+    from .data.http import SourceError
+
+    meta = store.instruments(industry=True)
+    if ticker not in meta.index or jobs.exchange(ticker) != "US":
+        out(f"::error::dividend refused: {ticker} is not a stored US instrument; nothing was asked")
+        return 1
+    if write and (amount is None or not source.strip()):
+        out("::error::dividend refused: --write needs --amount (the amount the reviewer read) and --source (the "
+            "basischeck --lists run the reviewer read); nothing was asked")
+        return 1
+    if source.strip() and len(source.split()) != 1:
+        # Manual tasks passes its arguments unquoted ($ARGS), so a source with a space cannot reach the command.
+        out(f"::error::dividend refused: --source must be one word, e.g. basischeck-51234854091, not {source!r}; "
+            "nothing was asked")
+        return 1
+    rows = store.price_rows([ticker], "1900-01-01", "2100-12-31").copy()
+    rows["date"] = pd.to_datetime(rows["date"]).dt.date
+    rows = rows.sort_values("date").reset_index(drop=True)
+    dates = list(rows["date"])
+    if ex not in dates or dates.index(ex) == 0:
+        out(f"::error::dividend refused: {ticker} has no stored row at the ex-date {ex}, or none before it; "
+            "nothing was asked")
+        return 1
+    i_ex = dates.index(ex)
+    c = _num(rows.at[i_ex - 1, "close"])
+    if c is None:
+        out(f"::error::dividend refused: {ticker} has no stored close on {dates[i_ex - 1]}, the session before "
+            f"{ex}; nothing was asked")
+        return 1
+    out(f"{ticker}, ex-date {ex}: EODHD calls: 2 (the dividend and split lists from {ex - timedelta(days=LIST_DAYS)})"
+        f" and 1 to {1 + HOLE_TRIES} bulk-file reads at R; source: {source.strip() or 'none given'}")
+
+    # G1: the provider's list names the ex-date and the amount.
+    sym, start = jobs.symbol(ticker), ex - timedelta(days=LIST_DAYS)
+    try:
+        divs = listed_dividends(eodhd.dividends(sym, s.eodhd_key, start))
+        splits = eodhd.splits(sym, s.eodhd_key, start)
+    except SourceError as e:
+        out(f"{ticker}: refused: the provider's lists were not read ({e}); nothing was written")
+        return 1
+    on_ex = divs.get(ex, [])
+    if not on_ex or any(v is None for v in on_ex):
+        out(f"{ticker}: refused: the provider's dividend list gives "
+            + ("no dividend" if not on_ex else "a dividend with no amount") + f" ex {ex}; nothing was written")
+        return 1
+    v = float(sum(on_ex))
+    each = " + ".join(f"{x:g}" for x in on_ex)
+    out(f"  listed ex {ex}: {each}" + (f" = {v:g} (two payouts on one date, applied as their sum)"
+                                         if len(on_ex) > 1 else ""))
+    if amount is not None and abs(amount - v) > AMOUNT_TOL:
+        out(f"{ticker}: refused: --amount {amount:g} is not the list's {v:g} ex {ex}; nothing was written")
+        return 1
+    if v >= c:
+        out(f"{ticker}: refused: the listed {v:g} is not below the close {c:g} on {dates[i_ex - 1]}; nothing was "
+            "written")
+        return 1
+
+    # G2: dividends only.
+    lo = dates[max(i_ex - SPLIT_WINDOW, 0)]
+    near_splits = [(pd.Timestamp(d).date(), x) for d, x in
+                   zip(splits.index, splits["split"] if "split" in splits.columns else [None] * len(splits),
+                       strict=False) if pd.Timestamp(d).date() >= lo]
+    if near_splits:
+        out(f"{ticker}: refused: the split list names " + ", ".join(f"{d} ({x})" for d, x in near_splits)
+            + f" from {lo} ({SPLIT_WINDOW} sessions before {ex}) on; splits are out of scope here; nothing was "
+            "written")
+        return 1
+
+    f = 1.0 - v / c
+    step = v / c
+    adj = pd.to_numeric(rows["adj_close"], errors="coerce").to_numpy(dtype=float)
+    close = pd.to_numeric(rows["close"], errors="coerce").to_numpy(dtype=float)
+
+    def stored_step(i: int) -> tuple[float, float] | None:
+        """(1 - q, its rounding tolerance) for the factor's step into session i, q = factor(i - 1) / factor(i): a
+        payout v ex session i, applied over the close c before it, gives 1 - q = v / c. None without four values."""
+        vals = [adj[i - 1], close[i - 1], adj[i], close[i]] if i > 0 else []
+        if len(vals) < 4 or not all(math.isfinite(x) and x > 0 for x in vals):
+            return None
+        q = (adj[i - 1] / close[i - 1]) / (adj[i] / close[i])
+        return 1.0 - q, step_tolerance(*vals)
+
+    def same_size(x: float) -> bool:
+        return abs(x - step) <= SAME_SIZE * step
+
+    # G5: already applied, a date dispute or an amount dispute (nothing is kept but the stored factor).
+    # A step counts only above its row's rounding tolerance: stored factors move by a few 1e-5 to 2e-4 from day
+    # to day through rounding alone (KRE, XLRE, FXI; the reviewer, 12-23), and at the ex-date such noise, well
+    # under the payout's own size, is neither the payout nor another amount.
+    at_ex = stored_step(i_ex)
+    if at_ex is not None and abs(at_ex[0]) > at_ex[1]:
+        if abs(at_ex[0] - step) <= at_ex[1]:
+            out(f"{ticker}: already applied: the stored factor steps by {at_ex[0]:.6f} at {ex} (the listed {v:g} "
+                f"over {c:g} is {step:.6f}); nothing to do, nothing was written")
+            return 0
+        if abs(at_ex[0]) >= SAME_SIZE * step:
+            out(f"{ticker}: refused: an amount dispute: the stored factor steps by {at_ex[0]:.6f} at {ex}, an amount "
+                f"of about {at_ex[0] * c:.5g}, against the listed {v:g} ({step:.6f}); nothing was written")
+            return 1
+    for i in range(max(i_ex - NEAR, 1), min(i_ex + NEAR, len(dates) - 1) + 1):
+        got = stored_step(i)
+        if i == i_ex or got is None or abs(got[0]) <= got[1] or not same_size(got[0]):
+            continue
+        if dates[i] in divs:
+            continue                       # a listed payout of its own on that session explains that step
+        out(f"{ticker}: refused: a date dispute: the stored factor steps by {got[0]:.6f} at {dates[i]}, the size "
+            f"of the listed {v:g} ex {ex} ({step:.6f}), with no payout listed on {dates[i]}; nothing was written")
+        return 1
+
+    # Too small to tell from rounding. The floor is never below twice the tolerance at e: a step that small is not
+    # read as "already applied" above, and a real step can measure up to one tolerance low, so a payout already in
+    # adjusted closes kept to 2 or 3 decimals would otherwise be written a second time (the reviewer, 12-23).
+    floor = max(basis.step_tolerance(c * f, c), 2 * at_ex[1] if at_ex is not None else 0.0)
+    if step <= floor:
+        out(f"{ticker}: refused: the step {step:.2e} is within rounding ({floor:.2e}), so it cannot be told whether "
+            "the stored closes carry it; nothing was written")
+        return 1
+
+    # G3: the ex-date's return, by the code's own formula (Panel.returns: simple, no fill), against its scale.
+    old = pd.Series(adj).pct_change(fill_method=None).to_numpy()
+    prior = old[:i_ex][np.isfinite(old[:i_ex])][-SCALE_DAYS:]
+    if len(prior) < SCALE_DAYS:
+        out(f"{ticker}: refused: {len(prior)} stored one-day returns before {ex}, fewer than {SCALE_DAYS}, so the "
+            "ex-date's return cannot be judged; nothing was written")
+        return 1
+    med, scale = robust_center_scale(prior)
+    if not (math.isfinite(scale) and scale > 0):
+        out(f"{ticker}: refused: the {SCALE_DAYS} stored one-day returns before {ex} give no usable scale "
+            f"({scale:.3g}), so the ex-date's return cannot be judged; nothing was written")
+        return 1
+    new_adj = adj.copy()
+    before = np.arange(len(adj)) < i_ex
+    has = np.isfinite(adj) & (adj > 0)
+    new_adj[before & has] = adj[before & has] * f
+    r_old, r_new = old[i_ex], new_adj[i_ex] / new_adj[i_ex - 1] - 1.0
+    r_raw = close[i_ex] / close[i_ex - 1] - 1.0
+    z = lambda r: (r - med) / scale if math.isfinite(r) and scale and math.isfinite(scale) else float("nan")
+    out(f"  c {c:g} on {dates[i_ex - 1]}; f {f:.6f}; step {step:.4%}, {step / scale:.1f} scales (scale {scale:.3e}, "
+        f"median {med:.2e}, {SCALE_DAYS} returns before {ex})")
+    out(f"  ex-date return: stored {_pct(r_old)} (z {z(r_old):+.2f}); raw {_pct(r_raw)} (z {z(r_raw):+.2f}); "
+        f"with the payout {_pct(r_new)} (z {z(r_new):+.2f})")
+    if not (math.isfinite(r_new) and math.isfinite(r_raw)):
+        out(f"{ticker}: refused: no adjusted close or close at {ex} or the session before; nothing was written")
+        return 1
+    if step / scale >= LARGE and abs(z(r_new)) > Z_STEP and abs(z(r_new)) > abs(z(r_raw)):
+        out(f"{ticker}: refused: with the payout the ex-date's return is {z(r_new):+.2f} scales from the median, "
+            f"beyond {Z_STEP:g} and more extreme than the raw {z(r_raw):+.2f}: the raw closes do not show a drop "
+            f"of this size on {ex}; nothing was written")
+        return 1
+
+    # G4: the payout explains the provider's present factor at an R before the ex-date (earlier R in a hole).
+    if ref is not None and (ref not in dates or ref >= ex):
+        out(f"::error::dividend refused: --ref {ref} is not a stored session before {ex}; nothing was written")
+        return 1
+    i_r = dates.index(ref) if ref is not None else max(i_ex - REF_BACK, 0)
+    target = basis.implied_ratio([{"kind": "dividend", "amount": v, "ex": ex}], {ex: c})
+    used = None
+    for i in range(i_r, max(i_r - HOLE_TRIES, 0) - 1, -1):
+        r_day = dates[i]
+        others = [(d, x) for d, xs in divs.items() for x in xs if r_day < d <= dates[-1] and d != ex]
+        missing = []
+        for d, x in others:
+            if d not in dates or x is None:
+                missing.append(f"{d} ({x if x is not None else 'no amount'})")
+                continue
+            j = dates.index(d)
+            cj, got = _num(rows.at[j - 1, "close"]) if j > 0 else None, stored_step(j)
+            if cj is None or got is None or abs(got[0] - x / cj) > max(SAME_SIZE * x / cj, got[1]):
+                missing.append(f"{d} ({x:g})")
+        if missing:
+            out(f"{ticker}: refused: the list also names, after R {r_day}, payouts the stored closes do not carry: "
+                + ", ".join(missing) + "; apply those first; nothing was written")
+            return 1
+        try:
+            bulk = eodhd.bulk_last_day(s.eodhd_key, r_day)
+        except SourceError as e:
+            out(f"{ticker}: refused: the bulk file for R {r_day} was not read ({e}); nothing was written")
+            return 1
+        bulk = bulk[~bulk.index.duplicated(keep="first")]
+        if not bulk.empty and "date" in bulk.columns:
+            bulk = bulk[pd.to_datetime(bulk["date"]).dt.date == r_day]     # a row of another day is not R's
+        b = _num(bulk.at[ticker, "adj_close"]) if ticker in bulk.index and "adj_close" in bulk.columns else None
+        a = _num(adj[i])
+        if a is None or b is None:
+            out(f"{ticker}: refused: no {'stored' if a is None else 'bulk-file'} adjusted close at R {r_day}; nothing "
+                "was written")
+            return 1
+        ratio, tol = a / b, basis.step_tolerance(a, b)
+        line = (f"  R {r_day}: stored {a:.10g}, bulk file {b:.10g}, ratio {ratio:.6f}, the payout's 1 / f "
+                f"{target:.6f}, tolerance {tol:.1e}")
+        if abs(ratio / target - 1.0) <= tol:
+            out(line + ": explained")
+            used = r_day
+            break
+        if abs(ratio - 1.0) <= tol:
+            out(line + ": the provider is unadjusted here (a hole before the ex-date), or both sides already carry the payout")
+            continue
+        out(line + f": not explained; {ticker}: refused: the payout does not explain the provider's factor at R; "
+            "nothing was written")
+        return 1
+    if used is None:
+        out(f"{ticker}: refused: the provider is unadjusted at every R tried ({1 + HOLE_TRIES}); nothing was "
+            "written")
+        return 1
+
+    # The plan: every stored row before the ex-date, back to the first row stored.
+    changed = before & has
+    no_adj = int((before & ~has).sum())
+    n = int(changed.sum())
+    left = int((before & has & (np.abs(new_adj - adj) <= SAME * np.abs(adj))).sum()) if f != 1.0 else n
+    out(f"  rows: {n} adjusted closes before {ex} change, {dates[0]} to {dates[i_ex - 1]}; {left} before {ex} left "
+        f"unchanged; {no_adj} with no adjusted close, left as they are")
+
+    def moved_days(series: np.ndarray) -> tuple[list[date], bool]:
+        """The days other than the ex-date whose one-day return differs from the stored one, and whether the
+        ex-date's differs from the planned one."""
+        r = pd.Series(series).pct_change(fill_method=None).to_numpy()
+        moved = [dates[k] for k in range(1, len(dates)) if k != i_ex and not (
+            (np.isnan(r[k]) and np.isnan(old[k])) or abs(r[k] - old[k]) <= AFTER_TOL)]
+        return moved, not abs(r[i_ex] - r_new) <= AFTER_TOL
+
+    # Checked on the planned rows before anything is written (this prevents), and on the rows read back after
+    # the write (that can only report).
+    moved, off_at_ex = moved_days(new_adj)
+    out(f"  check of the planned rows: other one-day returns changed: "
+        + (", ".join(map(str, moved)) if moved else "none"))
+    if moved or off_at_ex or left:
+        out(f"{ticker}: refused: the planned rows change more than the ex-date's return; nothing was written")
+        return 1
+    last = len(dates) - 1
+
+    def multi(x):
+        r20 = x[last] / x[last - 20] - 1.0 if last >= 20 else float("nan")
+        ma = np.nanmean(x[max(last - 199, 0): last + 1])
+        return r20, x[last] / ma - 1.0
+
+    (o20, oma), (n20, nma) = multi(adj), multi(new_adj)
+    out(f"  at {dates[last]}, for information: 20-day return {_pct(o20)} to {_pct(n20)}; distance from the 200-day "
+        f"average {_pct(oma)} to {_pct(nma)}")
+    saved = [d for d in store.saved_days() if d >= ex]
+    out(f"  saved pack days from {ex} on, whose one-day return ({ex}) or multi-day figures span the change: "
+        + (f"{len(saved)} ({saved[0]} to {saved[-1]})" if saved else "none") + "; no pack is rewritten")
+    cmd = (f"mca dividend {ticker} --ex {ex} --amount {v:.10g} --ref {used} --source "
+           f"{source.strip() or 'basischeck-RUNID'} --write")
+    if not write:
+        out(f"dry run: nothing was written; the write would be: {cmd}")
+        return 0
+
+    new = rows.loc[changed, PRICE_COLS].copy()
+    new["adj_close"] = new_adj[changed]
+    new["date"] = pd.to_datetime(new["date"])
+    # One upsert_prices call: one statement and one commit. A history scaled in parts would show the step at the
+    # ex-date with a false return in the middle, and the next run would read the step and say "already applied".
+    store.upsert_prices(new)
+    after = store.price_rows([ticker], "1900-01-01", "2100-12-31").copy()
+    after["date"] = pd.to_datetime(after["date"]).dt.date
+    after = after.sort_values("date").reset_index(drop=True)
+    got = pd.to_numeric(after["adj_close"], errors="coerce").to_numpy(dtype=float)
+    r_after = pd.Series(got).pct_change(fill_method=None).to_numpy()
+    moved, off_at_ex = moved_days(got)
+    unscaled = int((before & has & ~np.isclose(got, adj * f, rtol=AFTER_TOL, atol=0.0)).sum())
+    out(f"written: {n} adjusted closes of {ticker} in prices_daily, nothing else; source: {source.strip()}")
+    out(f"  check after the write: ex-date return {_pct(r_after[i_ex])}; other one-day returns changed: "
+        + (", ".join(map(str, moved)) if moved else "none") + f"; rows before {ex} not scaled: {unscaled}")
+    if moved or off_at_ex or unscaled:
+        out(f"::error::dividend: the check after the write failed for {ticker}; a person must look")
+        return 1
+    return 0

@@ -1520,6 +1520,20 @@ def cmd_rebase(a, s) -> int:
     return rebase.run(s, _store(s), names, pd.Timestamp(a.ref).date(), write=a.write, max_calls=a.max_calls)
 
 
+def cmd_dividend(a, s) -> int:
+    """Apply one listed cash dividend to one name's stored adjusted closes (dividend.py; unit U-A, the planner and
+    the reviewer, 2026-12-23). Run it only as a Manual tasks run, never while a Daily close is running or queued.
+    Two calls (the name's dividend and split lists) and one to three bulk-file reads at R. A dry run unless --write,
+    which writes only the adjusted closes before the ex-date, and only with --amount equal to the list's and
+    --source naming the basischeck --lists run the reviewer read. --write: never on a weekday before 23:00Z or
+    before the previous night's late entries have all run; never without the owner's decision on a dry run the
+    reviewer has read. A dry run is not bound by this."""
+    from . import dividend
+
+    return dividend.run(s, _store(s), a.ticker.strip(), pd.Timestamp(a.ex).date(), amount=a.amount,
+                        ref=pd.Timestamp(a.ref).date() if a.ref else None, source=a.source or "", write=a.write)
+
+
 def cmd_basischeck(a, s) -> int:
     """Read-only: is each stored US name's and industry fund's price history on EODHD's present basis (basis.py)?
     One bulk-file read for each --ref date R: the stored adjusted close at R against the provider's present one.
@@ -2234,6 +2248,22 @@ def main(argv: list[str] | None = None) -> int:
                                                           "on the dry run's output")
     rb.add_argument("--max-calls", type=int, default=20, help="refuse, asking nothing, above this many EODHD calls")
     rb.set_defaults(fn=cmd_rebase)
+
+    dv = sub.add_parser("dividend", help="apply one listed cash dividend to one name's stored adjusted closes (a dry "
+                                         "run unless --write; writes prices_daily adjusted closes only). Run only as "
+                                         "a Manual tasks run, never while a Daily close is running or queued")
+    dv.add_argument("ticker", help="one stored US instrument, e.g. UUP")
+    dv.add_argument("--ex", required=True, help="the ex-date, YYYY-MM-DD, as the provider's dividend list gives it")
+    dv.add_argument("--amount", type=float, help="the listed amount the reviewer read (needed with --write; refused "
+                                                 "unless it equals the list's at that moment)")
+    dv.add_argument("--ref", help="R, YYYY-MM-DD, a stored session before the ex-date where the payout must explain "
+                                  "the provider's factor (default: 5 sessions before; up to 2 earlier in a hole)")
+    dv.add_argument("--source", help="the basischeck --lists run the reviewer read for this payout (needed with "
+                                     "--write)")
+    dv.add_argument("--write", action="store_true", help="write the adjusted closes; never on a weekday before 23:00Z "
+                                                          "or before the previous night's late entries have all run, "
+                                                          "and only on the owner's decision on the dry run's output")
+    dv.set_defaults(fn=cmd_dividend)
 
     rt = sub.add_parser("retime", help="time again the saved cards of the last sessions whose 5-minute bars were "
                                        "published after the day was saved (writes brief_retimes; no model call)")
