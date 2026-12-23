@@ -635,7 +635,10 @@ from `../fixtures/` after reading it.
    payout still waiting with its ex-date on or before the day holds the name
    too, as "payout not applied: waiting, WHY; since D, night N"
    (`payout_not_applied`), WHY being the wait above. Every such reason
-   starts with one of those two prefixes. A hold adds no issue, so the day
+   starts with one of those two prefixes. A pack name's reason has these
+   fixed words only, for every kind: it reaches the model, so a split
+   hold's `why` (its returns or steps) is kept in `basis.held` and the
+   nightly log line, not in the reason. A hold adds no issue, so the day
    stays complete. Holds and pending actions are carried from the latest
    saved pack at most 5 sessions back, with N counted on the calendar; a
    hold ends when the stored factor carries every action of its ex-date
@@ -668,7 +671,9 @@ from `../fixtures/` after reading it.
    it.
    An industry fund that is on the board only is never held in the pack: its
    refusal, or its wait, is its re-fetch record's reason (`stale_funds`, in
-   the words above), which a later failure of another kind does not replace.
+   the words above, a split hold's `why` in brackets after KIND, as that
+   record reaches no request), which a later failure of another kind does
+   not replace.
    A stale fund is retried each night, whatever wrote its record (the code
    before U-B1b included), while its span from its first failed night to
    tonight is 10 sessions or fewer: the retry reads again the lists of the
@@ -691,7 +696,8 @@ from `../fixtures/` after reading it.
    with its first failed night, its reason, and whether it is past the 10
    sessions.
    The pack's `completeness` can gain `basis`, written only when it has an
-   entry. Its keys, each present only when non-empty:
+   entry; the model is never shown it (the writer drops it from what it
+   sends). Its keys, each present only when non-empty:
    - `within_rounding`: payouts too small to tell from rounding, tonight
      only (`step`, `floor`); skipped, not held, never carried.
    - `applied`: payouts applied with a note (`provider_not_adjusted`,

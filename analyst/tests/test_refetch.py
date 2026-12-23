@@ -524,6 +524,50 @@ def test_every_payout_reason_the_code_can_produce_starts_with_the_one_prefix_con
     assert not refetch.is_payout_reason(jobs.REFETCH_FAILED)
 
 
+HOLD_KINDS = (dividend.DATE_DISPUTE, dividend.AMOUNT_DISPUTE, dividend.EXTREME, dividend.R_UNEXPLAINED,
+              dividend.ROWS_CHECK, dividend.NOT_READ, dividend.NOT_FLAT, dividend.NO_SCALE, dividend.SPLIT_NEAR,
+              dividend.BAD_REF, dividend.NO_CLOSE, refetch.NO_AMOUNT, refetch.LIST_ONLY_KIND, refetch.SPLIT_DIFFERS,
+              refetch.SPLIT_UNSHOWN)
+WAIT_KINDS = (refetch.WAIT_EX, refetch.WAIT_BEFORE, refetch.WAIT_FETCH)
+NUMBERED_WHY = "listed split 2: raw return -0.4% (z -1.1), stored step 0.9 at the ex-date and 0.5 on 2025-06-03"
+
+
+@pytest.mark.parametrize("kind", [*HOLD_KINDS, "a kind added later"])
+def test_every_held_reason_in_the_pack_is_fixed_words_with_no_number_but_its_date_and_night(kind):
+    """U-B1c (the planner, 14:13Z): the reason a pack name is held back with reaches the model, so for every kind,
+    one added later among them, it is the prefix, the kind, a date and a night count, and holds no other digit,
+    whatever `why` the hold has."""
+    import re
+
+    from mca.stats import quality
+
+    book = refetch.Book(DAYS[402])
+    book.since[("ZZZ", str(DAYS[400]))] = str(DAYS[400])
+    book.hold("ZZZ", {"ex": DAYS[400], "kind": "split", "amount": 2.0}, kind, why=NUMBERED_WHY)
+    held = {}
+    book.reasons(held)
+    prefix = "|".join(re.escape(x) for x in (quality.PAYOUT_PREFIX, quality.CONFIRM_PREFIX))
+    m = re.fullmatch(rf"({prefix}): (.+); held since (\d{{4}}-\d{{2}}-\d{{2}}), night (\d+)", held["ZZZ"])
+    assert m and m.group(2) == kind and m.group(3) == str(DAYS[400]), held
+    assert not re.search(r"\d", held["ZZZ"].replace(m.group(3), "").replace(f"night {m.group(4)}", "")), held
+    assert book.record()["held"]["ZZZ"][str(DAYS[400])]["why"] == NUMBERED_WHY        # kept in the record
+
+
+@pytest.mark.parametrize("why", WAIT_KINDS)
+def test_every_waiting_reason_in_the_pack_is_fixed_words_with_no_number_but_its_date_and_night(why):
+    import re
+
+    book = refetch.Book(DAYS[402])
+    book.since[("ZZZ", str(DAYS[401]))] = str(DAYS[401])
+    book.wait("ZZZ", {"ex": DAYS[401], "kind": "dividend", "amount": 0.6789}, why)
+    held = {}
+    book.reasons(held)
+    m = re.fullmatch(rf"{re.escape(refetch.PAYOUT_PREFIX)}: waiting, (.+); since (\d{{4}}-\d{{2}}-\d{{2}}), "
+                     r"night (\d+)", held["ZZZ"])
+    assert m and m.group(1) == why and m.group(2) == str(DAYS[401]), held
+    assert not re.search(r"\d", held["ZZZ"].replace(m.group(2), "").replace(f"night {m.group(3)}", "")), held
+
+
 def test_a_payout_waiting_on_its_ex_date_or_before_holds_the_name(w):
     # The planner's D2 (12-23): the name's return tonight can span the payout's drop, so it is held, visibly.
     closes, f, h = _name(w, drop=(400,))
@@ -700,7 +744,7 @@ def test_a_split_whose_stored_factor_steps_otherwise_is_held_and_nothing_is_writ
             "(mca rebase)") in lines
     held_back = {}
     book.reasons(held_back)
-    assert held_back == {"SPL": refetch.reason(refetch.SPLIT_DIFFERS, DAYS[400], 1, e["why"])}
+    assert held_back == {"SPL": refetch.reason(refetch.SPLIT_DIFFERS, DAYS[400], 1)}     # fixed words (U-B1c)
     assert book.record()["held"]["SPL"][str(DAYS[400])]["why"] == e["why"]
 
 
@@ -1050,8 +1094,9 @@ def test_a_split_listed_with_no_drop_is_held_as_the_closes_contradict_it_whateve
                == x.strip() for x in lines), lines
     held = {}
     book.reasons(held)
-    assert held["LSP"] == refetch.reason(refetch.SPLIT_UNSHOWN, DAYS[400], 1, why)
-    assert held["LSP"].startswith(f"{refetch.PAYOUT_PREFIX}: split not shown in the closes (listed split 2")
+    assert held["LSP"] == refetch.reason(refetch.SPLIT_UNSHOWN, DAYS[400], 1)          # fixed words (U-B1c)
+    assert held["LSP"] == f"{refetch.PAYOUT_PREFIX}: split not shown in the closes; held since {DAYS[400]}, night 1"
+    assert book.record()["held"]["LSP"][str(DAYS[400])]["why"] == why                  # the why is in the record
 
 
 def test_a_reverse_split_listed_with_no_jump_is_held(w):
@@ -1941,7 +1986,7 @@ def test_a_split_stored_below_a_late_row_is_held_not_applied_again_and_ends_afte
     e = _basis(pack)["held"][n.t][str(d1)]
     assert e["kind"] == refetch.SPLIT_DIFFERS and e["why"] == (f"stored step 1 at the ex-date and 0.5 on {d0}, "
                                                                "listed 0.5 (split 2)"), logs
-    assert pack["held_back"][n.t] == refetch.reason(refetch.SPLIT_DIFFERS, d1, 1, e["why"])
+    assert pack["held_back"][n.t] == refetch.reason(refetch.SPLIT_DIFFERS, d1, 1)      # fixed words (U-B1c)
     assert any("held for a repair by hand (mca rebase)" in x for x in logs)
     rows = dividend.stored_rows(n.store, n.t)               # the repair: d0's row on the split's factor
     adj = pd.to_numeric(rows["adj_close"]).to_numpy(dtype=float)
@@ -1955,6 +2000,77 @@ def test_a_split_stored_below_a_late_row_is_held_not_applied_again_and_ends_afte
     keep = pd.to_datetime(now["date"]) < pd.Timestamp(d2)
     pd.testing.assert_frame_equal(now[keep].reset_index(drop=True),
                                   repaired[pd.to_datetime(repaired["date"]) < pd.Timestamp(d2)].reset_index(drop=True))
+
+def _own_list(n, monkeypatch, ex):
+    """The name's own split list still names the split on every later night (the usual second night)."""
+    monkeypatch.setattr(eodhd, "splits", lambda symbol, key, start=None: pd.DataFrame(
+        {"split": ["2.000000/1.000000"] if symbol.split(".")[0] == n.t else []},
+        index=[pd.Timestamp(ex)] if symbol.split(".")[0] == n.t else []))
+
+
+def _split_differs_nights(tmp_path, panel, monkeypatch):
+    """The late-row night above (held as not as listed on d1), then d2 with no repair: [(night, pack, logs)]."""
+    d0, d1, d2 = [d.date() for d in panel.dates[-4:-1]]
+    n = Nights(tmp_path, panel, monkeypatch, held_on=d0)
+    n.split(d1)
+    _own_list(n, monkeypatch, d1)
+    n.run(d0)
+    n.late_fails = {2}
+    real = n.store.save_day
+
+    def fails(*a, **k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(n.store, "save_day", fails)
+    with pytest.raises(OSError):
+        n.run(d1)
+    monkeypatch.setattr(n.store, "save_day", real)
+    return n, d1, [(1, *n.run(d1)), (2, *n.run(d2))]
+
+
+def _split_unshown_nights(tmp_path, panel, monkeypatch):
+    """A false two-for-one listed on d1, the raw closes not halved: held as not shown on d1 and d2."""
+    n = Nights(tmp_path, panel, monkeypatch)
+    d1, d2 = n.days[1:3]
+    n.split(d1, real=False)
+    _own_list(n, monkeypatch, d1)
+    return n, d1, [(1, *n.run(d1)), (2, *n.run(d2))]
+
+
+@pytest.mark.parametrize("kind", [refetch.SPLIT_UNSHOWN, refetch.SPLIT_DIFFERS])
+def test_a_split_holds_returns_and_steps_reach_no_request_on_its_first_and_second_night(tmp_path, fake_sources,
+                                                                                         panel, monkeypatch, kind):
+    """U-B1c (the reviewer and the planner, 14:13Z), full nights: a name held for either split kind, on its first and
+    second night, its own split list still naming it. The pack's held-back reason is fixed words, and its
+    data_quality rows hold none of the why; the hold's why (its returns, z or steps) is in no draft, research or
+    release-day request body, and is still in completeness.basis and the nightly log."""
+    import json
+
+    from mca.brief import writer
+
+    make = _split_unshown_nights if kind == refetch.SPLIT_UNSHOWN else _split_differs_nights
+    n, d1, nights_ = make(tmp_path, panel, monkeypatch)
+    for night, pack, logs in nights_:
+        e = _basis(pack)["held"][n.t][str(d1)]
+        assert e["kind"] == kind and e["nights"] == night, logs
+        why = e["why"]
+        assert any(why in x for x in logs), logs
+        assert pack["held_back"][n.t] == refetch.reason(kind, d1, night)
+        clauses = [c for part in why.split("; ") for c in part.split(", ")]
+        rows = [r for r in pack["data_quality"] if r.get("ticker") == n.t]     # the screen may hold it too
+        assert rows and not any(c in r["reason"] for r in rows for c in clauses), pack["data_quality"]
+        bodies = [json.dumps(writer.write_request(pack)), json.dumps(writer.research_request(pack)),
+                  json.dumps(writer.release_day_request(pack, []))]
+        for body in bodies:                                    # the whole body, instructions and all
+            assert why not in body
+            for c in clauses:
+                assert c not in body, c
+        shown = [writer._pack_text(pack), json.dumps(writer.research_pack(pack)),
+                 json.dumps(writer.release_day_view(pack, []))]        # the pack as each request carries it
+        for text in shown:
+            for words in ("raw return", "(z ", "after the write", "stored step", "contradict"):
+                assert words not in text, words
+
 
 def test_a_run_by_date_between_keeps_a_waiting_payout_and_the_next_night_applies_it(tmp_path, fake_sources, panel,
                                                                                     monkeypatch):

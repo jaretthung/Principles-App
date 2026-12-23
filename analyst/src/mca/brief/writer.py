@@ -74,6 +74,9 @@ CACHE = {"type": "ephemeral"}             # 5 minutes: a rewrite follows the fir
 NOT_FOR_MODEL = ("chart", "past_cases", "spans", "spans_reason", "spans_caveat")
 NOT_FOR_MODEL_TOP = ("conditions", "surprises", "event_explainers", "display")   # pack sections for the page only, not yet in the writer's facts
 NOT_FOR_MODEL_DATA_QUALITY = ("reason_keys",)   # page-only keys on a data_quality row (the planner, 2026-12-05)
+# completeness keys the model is never shown: the nightly re-fetch's record (completeness.basis, mca.refetch), whose
+# holds carry a held name's returns in their reasons (the planner and the reviewer, 2026-12-23, U-B1c).
+NOT_FOR_MODEL_COMPLETENESS = ("basis",)
 RESEARCH_KEYS = ("date", "session", "cards", "events_today", "events_prior", "reactions", "news")
 EXPLAINER_KEY = "event_explainers"        # shown to the model only for brief-draft/5
 WEB_SEARCH_TOOL = "web_search_20260209"   # the current version, with dynamic filtering of results
@@ -240,6 +243,8 @@ def model_view(pack: dict, explainers: bool = False) -> dict:
     if isinstance(top.get("data_quality"), list):   # reason_keys is for the page: no request body changes
         top["data_quality"] = [{k: v for k, v in r.items() if k not in NOT_FOR_MODEL_DATA_QUALITY}
                                if isinstance(r, dict) else r for r in top["data_quality"]]
+    if isinstance(top.get("completeness"), dict) and any(k in top["completeness"] for k in NOT_FOR_MODEL_COMPLETENESS):
+        top["completeness"] = {k: v for k, v in top["completeness"].items() if k not in NOT_FOR_MODEL_COMPLETENESS}
     return {**top, "cards": [{k: v for k, v in c.items() if k not in NOT_FOR_MODEL}
                              for c in pack.get("cards") or []]} if "cards" in pack else top
 

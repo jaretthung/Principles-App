@@ -605,3 +605,21 @@ def test_the_request_shape_and_its_cost(day_results, panel):
     assert 0 < est["low"]["usd"]["total"] < est["high"]["usd"]["total"]
     view = writer.release_day_view(pack, req["explainers"])
     assert [x["id"] for x in view["event_explainers"]["items"]] == req["explainers"]
+
+
+def test_the_release_day_request_never_carries_the_nightly_re_fetch_record(day_results, panel):
+    """U-B1c: the release-day brief's one call reads model_view too, so a basis record in the pack changes nothing
+    in its body; the pack keeps the record."""
+    from test_writer import BASIS, BASIS_TEXT
+
+    pack = _cpi_pack(day_results, panel)
+    events = release_day.release_day_trigger(pack)
+    with_ = {**pack, "completeness": {**(pack.get("completeness") or {}), "basis": BASIS}}
+    body = json.dumps(writer.release_day_request(with_, events))
+    plain = json.dumps(writer.release_day_request(pack, events))
+    assert body == plain and not any(text in plain for text in BASIS_TEXT)   # the text check cannot pass by accident
+    assert json.dumps(writer.build_requests(with_, release_day=events)["calls"]) == json.dumps(
+        writer.build_requests(pack, release_day=events)["calls"])
+    for text in BASIS_TEXT:
+        assert text not in body, text
+    assert with_["completeness"]["basis"] == BASIS

@@ -858,6 +858,8 @@ def _settle_name(s: Settings, store: Store, t: str, day: date, due: list[dict], 
             oks.append(refetch.board_ok(o))
             if o.status in (refetch.HELD, refetch.PENDING):
                 s0, n0 = since or day, refetch.nights(since or day, day)
+                # A board-only fund's stored record may keep the why: it is not in the pack and reaches no request
+                # (U-B1c); a pack name's reason has fixed words only (refetch.Book.reasons).
                 say = (refetch.reason(o.kind, s0, n0, (o.entry or {}).get("why")) if o.status == refetch.HELD
                        else refetch.waiting_reason(o.kind, s0, n0))                                # as the pack (D2)
                 _record_refetch(store, t, day, False, say, log_fn)

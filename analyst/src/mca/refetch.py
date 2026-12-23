@@ -65,9 +65,10 @@ WRITTEN, ALREADY, WITHIN, HELD, PENDING, FULL, NOTHING, WITHDRAWN = (
 
 def reason(kind: str, since: date | str, nights: int, why: str | None = None) -> str:
     """The held-back reason: fixed words, the KIND, and how long the hold has lasted (the reviewer's change 4). A
-    split held as not as listed carries its `why` too, the stored step and the listed one, since the repair is
-    chosen from them (the planner's (g), 12-23); so does one the closes do not show, the listed split and the
-    ex-date returns (the planner, 12-23)."""
+    name in the pack takes fixed words only (Book.reasons passes no `why`): the reason reaches the model, and a
+    split hold's `why` holds the name's returns and steps, so it stays in completeness.basis and the nightly log,
+    where a person choosing the repair reads it (U-B1c, the planner and the reviewer, 12-23). `why` is for a
+    board-only fund's stored record only (jobs), which is not in the pack and reaches no request."""
     prefix = CONFIRM_PREFIX if kind == LIST_ONLY_KIND else PAYOUT_PREFIX
     what = f"{kind} ({why})" if why and kind in SPLIT_HOLDS else kind
     return f"{prefix}: {what}; held since {since}, night {nights}"
@@ -318,7 +319,7 @@ class Book:
             exs = self.held.get(t) or {}
             if exs:
                 _ex, e = min(exs.items(), key=lambda kv: (kv[1]["since"], kv[0]))
-                held_back[t] = reason(e["kind"], e["since"], e["nights"], e.get("why"))
+                held_back[t] = reason(e["kind"], e["since"], e["nights"])      # fixed words only (U-B1c)
                 continue
             due = {ex: e for ex, e in (self.pending.get(t) or {}).items() if date.fromisoformat(ex) <= self.day}
             if due:

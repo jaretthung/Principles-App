@@ -333,3 +333,83 @@ def test_reason_keys_are_for_the_page_and_no_request_body_changes(pack):
     assert json.dumps(writer.write_request(keyed)) == json.dumps(writer.write_request(plain))
     assert json.dumps(writer.research_request(keyed)) == json.dumps(writer.research_request(plain))
     assert keyed["data_quality"][0]["reason_keys"] == ["suspect_move_size"]     # the pack itself is not changed
+
+
+# One entry of each kind the nightly re-fetch's record (completeness.basis, mca.refetch.Book.record) can hold, each
+# with text or numbers of its own that must not reach the model (U-B1c, the planner and the reviewer, 2026-12-23).
+BASIS = {
+    "held": {"ZQHLD": {"2026-12-22": {"kind": "split not shown in the closes", "since": "2026-12-22", "nights": 2,
+                                    "why": "listed split 2: raw return -0.4% (z -1.1), after the write +100.0% "
+                                           "(z +285.7); the closes contradict it"}}},
+    "pending": {"ZQPND": {"2026-12-21": {"why": "no close on the ex-date", "since": "2026-12-21", "nights": 3,
+                                       "actions": [{"kind": "dividend", "amount": 0.6789}]}}},
+    "applied": {"ZQAPL": {"2026-12-18": {"kind": "split", "how": "kept rows, prices from the history",
+                                       "ratio": 0.5, "rows": 9753186}}},
+    "history_differs": {"ZQHDF": [{"date": "2026-11-03", "stored": 0.98765, "history": 0.97654}]},
+    "missing_rows": {"ZQMSR": 17},
+    "withdrawn": {"ZQWDN": {"2026-12-15": {"actions": [{"kind": "split", "amount": 3.0}], "since": "2026-12-15",
+                                         "nights": 4, "moved_to": "2026-12-01"}}},
+    "within_rounding": {"ZQWRD": {"count": 5, "product": 0.99987}},
+    "late_rows": {"ZQLTR": ["2026-12-19"]},
+}
+BASIS_TEXT = ("raw return -0.4%", "285.7", "0.6789", "9753186", "0.98765", "0.97654", "0.99987", "moved_to",
+              "within_rounding", "ZQHLD", "ZQPND", "ZQAPL", "ZQHDF", "ZQMSR", "ZQWDN", "ZQWRD", "ZQLTR")
+
+
+def _with_basis(pack, basis):
+    return {**pack, "completeness": {**(pack.get("completeness") or {}), "basis": basis}}
+
+
+def _bodies(p):
+    return (json.dumps(writer.model_view(p)), writer._pack_text(p), json.dumps(writer.write_request(p)),
+            json.dumps(writer.research_request(p)), json.dumps(writer.build_requests(p)["calls"]))
+
+
+@pytest.mark.parametrize("kind", sorted(BASIS))
+def test_the_model_is_never_shown_the_nightly_re_fetch_record(pack, kind):
+    """U-B1c: a pack whose completeness.basis has an entry of any kind gives a model view with no basis key, and
+    every request body is byte-equal to the same pack's with the basis key removed: nothing of the record, a held
+    name's returns among it, reaches the model by any route."""
+    assert "basis" not in (pack.get("completeness") or {})
+    with_ = _with_basis(pack, {kind: BASIS[kind]})
+    view = writer.model_view(with_)
+    assert "basis" not in view["completeness"] and view["completeness"] == pack["completeness"]
+    assert _bodies(with_) == _bodies(pack)
+    for text in BASIS_TEXT:
+        assert all(text not in b for b in _bodies(with_)), text
+    every = _with_basis(pack, BASIS)
+    assert _bodies(every) == _bodies(pack)
+
+
+def test_the_basis_texts_searched_for_are_in_the_record_and_not_in_the_pack(pack):
+    """The text check above can neither pass nor fail by accident: each string is in the record and in no body of
+    the pack without it."""
+    rec = json.dumps(BASIS)
+    assert all(text in rec for text in BASIS_TEXT)
+    assert not any(text in b for b in _bodies(pack) for text in BASIS_TEXT)
+
+
+def test_a_pack_with_no_basis_record_is_shown_exactly_as_before(pack, monkeypatch):
+    """U-B1c: no basis entry (the record is written only when it has one), no completeness section, or one that is
+    not a dict: the model view and every request body are byte for byte what they were before the strip."""
+    odd = {**pack, "completeness": ["basis", "not a dict"]}
+    packs = (pack, {k: v for k, v in pack.items() if k != "completeness"}, odd)
+    now = [_bodies(p) for p in packs]
+    monkeypatch.setattr(writer, "NOT_FOR_MODEL_COMPLETENESS", ())
+    assert now == [_bodies(p) for p in packs]
+    assert writer.model_view(odd)["completeness"] == ["basis", "not a dict"]
+
+
+def test_hiding_the_basis_record_does_not_change_the_pack_it_is_given(pack):
+    """U-B1c: the strip is on a copy: the stored pack keeps its basis record and its hash is the same."""
+    import copy
+
+    from mca.brief.render import pack_hash
+
+    with_ = copy.deepcopy(_with_basis(pack, BASIS))
+    kept, h = copy.deepcopy(with_), pack_hash(with_)
+    writer.model_view(with_)
+    writer.write_request(with_)
+    writer.research_request(with_)
+    writer.build_requests(with_)
+    assert with_ == kept and pack_hash(with_) == h and with_["completeness"]["basis"] == BASIS
