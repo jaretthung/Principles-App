@@ -1,0 +1,150 @@
+== UUP dry run: exit 0
+UUP, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: none given
+  listed ex 2026-12-21: 0.71324
+  c 30.49 on 2026-12-18; f 0.976607; step 2.3393%, 8.2 scales (scale 2.844e-03, median -3.13e-04, 252 returns before 2026-12-21)
+  ex-date return: stored -2.6238% (z -9.12); raw -2.6238% (z -9.12); with the payout -0.2914% (z -0.91)
+  R 2026-12-14: stored 30.47, bulk file 29.757228, ratio 1.023953, the payout's 1 / f 1.023953, tolerance 1.6e-04: explained
+  rows: 316 adjusted closes before 2026-12-21 change, 2025-10-03 to 2026-12-18; 0 before 2026-12-21 left unchanged; 0 with no adjusted close, left as they are
+  check of the planned rows: other one-day returns changed: none
+  at 2026-12-24, for information: 20-day return -2.1129% to +0.2318%; distance from the 200-day average -4.8434% to -2.6085%
+  saved pack days from 2026-12-21 on, whose one-day return (2026-12-21) or multi-day figures span the change: none; no pack is rewritten
+dry run: nothing was written; the write would be: mca dividend UUP --ex 2026-12-21 --amount 0.71324 --ref 2026-12-14 --source basischeck-RUNID --write
+== UUP write, then again: exit 0
+UUP, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: basischeck-51234854091
+  listed ex 2026-12-21: 0.71324
+  c 30.49 on 2026-12-18; f 0.976607; step 2.3393%, 8.2 scales (scale 2.844e-03, median -3.13e-04, 252 returns before 2026-12-21)
+  ex-date return: stored -2.6238% (z -9.12); raw -2.6238% (z -9.12); with the payout -0.2914% (z -0.91)
+  R 2026-12-14: stored 30.47, bulk file 29.757228, ratio 1.023953, the payout's 1 / f 1.023953, tolerance 1.6e-04: explained
+  rows: 316 adjusted closes before 2026-12-21 change, 2025-10-03 to 2026-12-18; 0 before 2026-12-21 left unchanged; 0 with no adjusted close, left as they are
+  check of the planned rows: other one-day returns changed: none
+  at 2026-12-24, for information: 20-day return -2.1129% to +0.2318%; distance from the 200-day average -4.8434% to -2.6085%
+  saved pack days from 2026-12-21 on, whose one-day return (2026-12-21) or multi-day figures span the change: none; no pack is rewritten
+written: 316 adjusted closes of UUP in prices_daily, nothing else; source: basischeck-51234854091
+  check after the write: ex-date return -0.2914%; other one-day returns changed: none; rows before 2026-12-21 not scaled: 0
+== UUP write, then again: exit 0
+UUP, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: basischeck-51234854091
+  listed ex 2026-12-21: 0.71324
+UUP: already applied: the stored factor steps by 0.023393 at 2026-12-21 (the listed 0.71324 over 30.49 is 0.023393); nothing to do, nothing was written
+== DBA dry run: exit 0
+DBA, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: none given
+  listed ex 2026-12-21: 0.81595
+  c 26.24 on 2026-12-18; f 0.968904; step 3.1096%, 6.4 scales (scale 4.883e-03, median -3.56e-04, 252 returns before 2026-12-21)
+  ex-date return: stored -1.7530% (z -3.52); raw -1.7530% (z -3.52); with the payout +1.4001% (z +2.94)
+  R 2026-12-14: stored 26.22, bulk file 25.404672, ratio 1.032094, the payout's 1 / f 1.032094, tolerance 1.9e-04: explained
+  rows: 316 adjusted closes before 2026-12-21 change, 2025-10-03 to 2026-12-18; 0 before 2026-12-21 left unchanged; 0 with no adjusted close, left as they are
+  check of the planned rows: other one-day returns changed: none
+  at 2026-12-24, for information: 20-day return -0.8096% to +2.3738%; distance from the 200-day average -5.4743% to -2.4998%
+  saved pack days from 2026-12-21 on, whose one-day return (2026-12-21) or multi-day figures span the change: none; no pack is rewritten
+dry run: nothing was written; the write would be: mca dividend DBA --ex 2026-12-21 --amount 0.81595 --ref 2026-12-14 --source basischeck-RUNID --write
+== DBA write, then again: exit 0
+DBA, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: basischeck-51234854091
+  listed ex 2026-12-21: 0.81595
+  c 26.24 on 2026-12-18; f 0.968904; step 3.1096%, 6.4 scales (scale 4.883e-03, median -3.56e-04, 252 returns before 2026-12-21)
+  ex-date return: stored -1.7530% (z -3.52); raw -1.7530% (z -3.52); with the payout +1.4001% (z +2.94)
+  R 2026-12-14: stored 26.22, bulk file 25.404672, ratio 1.032094, the payout's 1 / f 1.032094, tolerance 1.9e-04: explained
+  rows: 316 adjusted closes before 2026-12-21 change, 2025-10-03 to 2026-12-18; 0 before 2026-12-21 left unchanged; 0 with no adjusted close, left as they are
+  check of the planned rows: other one-day returns changed: none
+  at 2026-12-24, for information: 20-day return -0.8096% to +2.3738%; distance from the 200-day average -5.4743% to -2.4998%
+  saved pack days from 2026-12-21 on, whose one-day return (2026-12-21) or multi-day figures span the change: none; no pack is rewritten
+written: 316 adjusted closes of DBA in prices_daily, nothing else; source: basischeck-51234854091
+  check after the write: ex-date return +1.4001%; other one-day returns changed: none; rows before 2026-12-21 not scaled: 0
+== DBA write, then again: exit 0
+DBA, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: basischeck-51234854091
+  listed ex 2026-12-21: 0.81595
+DBA: already applied: the stored factor steps by 0.031096 at 2026-12-21 (the listed 0.81595 over 26.24 is 0.031096); nothing to do, nothing was written
+== RSP dry run: exit 0
+RSP, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: none given
+  listed ex 2026-12-21: 0.807
+  c 215 on 2026-12-18; f 0.996247; step 0.3753%, 0.6 scales (scale 6.414e-03, median -5.04e-04, 252 returns before 2026-12-21)
+  ex-date return: stored -0.1163% (z -0.10); raw -0.1163% (z -0.10); with the payout +0.2600% (z +0.48)
+  R 2026-12-14: stored 214.71, bulk file 213.904089, ratio 1.003768, the payout's 1 / f 1.003768, tolerance 1.0e-04: explained
+  rows: 316 adjusted closes before 2026-12-21 change, 2025-10-03 to 2026-12-18; 0 before 2026-12-21 left unchanged; 0 with no adjusted close, left as they are
+  check of the planned rows: other one-day returns changed: none
+  at 2026-12-24, for information: 20-day return +1.0858% to +1.4666%; distance from the 200-day average -5.1074% to -4.7567%
+  saved pack days from 2026-12-21 on, whose one-day return (2026-12-21) or multi-day figures span the change: none; no pack is rewritten
+dry run: nothing was written; the write would be: mca dividend RSP --ex 2026-12-21 --amount 0.807 --ref 2026-12-14 --source basischeck-RUNID --write
+== RSP write, then again: exit 0
+RSP, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: basischeck-51234854091
+  listed ex 2026-12-21: 0.807
+  c 215 on 2026-12-18; f 0.996247; step 0.3753%, 0.6 scales (scale 6.414e-03, median -5.04e-04, 252 returns before 2026-12-21)
+  ex-date return: stored -0.1163% (z -0.10); raw -0.1163% (z -0.10); with the payout +0.2600% (z +0.48)
+  R 2026-12-14: stored 214.71, bulk file 213.904089, ratio 1.003768, the payout's 1 / f 1.003768, tolerance 1.0e-04: explained
+  rows: 316 adjusted closes before 2026-12-21 change, 2025-10-03 to 2026-12-18; 0 before 2026-12-21 left unchanged; 0 with no adjusted close, left as they are
+  check of the planned rows: other one-day returns changed: none
+  at 2026-12-24, for information: 20-day return +1.0858% to +1.4666%; distance from the 200-day average -5.1074% to -4.7567%
+  saved pack days from 2026-12-21 on, whose one-day return (2026-12-21) or multi-day figures span the change: none; no pack is rewritten
+written: 316 adjusted closes of RSP in prices_daily, nothing else; source: basischeck-51234854091
+  check after the write: ex-date return +0.2600%; other one-day returns changed: none; rows before 2026-12-21 not scaled: 0
+== RSP write, then again: exit 0
+RSP, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: basischeck-51234854091
+  listed ex 2026-12-21: 0.807
+RSP: already applied: the stored factor steps by 0.003753 at 2026-12-21 (the listed 0.807 over 215 is 0.003753); nothing to do, nothing was written
+== TIP already applied: exit 0
+TIP, ex-date 2026-12-18: EODHD calls: 2 (the dividend and split lists from 2026-10-09) and 1 to 3 bulk-file reads at R; source: none given
+  listed ex 2026-12-18: 0.44465
+TIP: already applied: the stored factor steps by 0.004218 at 2026-12-18 (the listed 0.44465 over 104.55 is 0.004253); nothing to do, nothing was written
+== XLE already applied: exit 0
+XLE, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: none given
+  listed ex 2026-12-21: 0.39805
+XLE: already applied: the stored factor steps by 0.006657 at 2026-12-21 (the listed 0.39805 over 60.05 is 0.006629); nothing to do, nothing was written
+== UUP at the provider's date: exit 1
+UUP, ex-date 2026-12-17: EODHD calls: 2 (the dividend and split lists from 2026-10-08) and 1 to 3 bulk-file reads at R; source: none given
+  listed ex 2026-12-17: 0.71324
+  c 30.37 on 2026-12-16; f 0.976515; step 2.3485%, 8.3 scales (scale 2.845e-03, median -3.14e-04, 252 returns before 2026-12-17)
+  ex-date return: stored +0.2634% (z +1.04); raw +0.2634% (z +1.04); with the payout +2.6747% (z +9.51)
+UUP: refused: with the payout the ex-date's return is +9.51 scales from the median, beyond 4 and more extreme than the raw +1.04: the raw closes do not show a drop of this size on 2026-12-17; nothing was written
+== date dispute: exit 1
+UUP, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: none given
+  listed ex 2026-12-21: 0.71324
+UUP: refused: a date dispute: the stored factor steps by 0.023393 at 2026-12-17, the size of the listed 0.71324 ex 2026-12-21 (0.023393), with no payout listed on 2026-12-17; nothing was written
+== amount dispute: exit 1
+UUP, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: s
+  listed ex 2026-12-21: 0.71324
+UUP: refused: an amount dispute: the stored factor steps by 0.021318 at 2026-12-21, an amount of about 0.65, against the listed 0.71324 (0.023393); nothing was written
+== hole at R: exit 0
+UUP, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: none given
+  listed ex 2026-12-21: 0.71324
+  c 30.49 on 2026-12-18; f 0.976607; step 2.3393%, 8.2 scales (scale 2.844e-03, median -3.13e-04, 252 returns before 2026-12-21)
+  ex-date return: stored -2.6238% (z -9.12); raw -2.6238% (z -9.12); with the payout -0.2914% (z -0.91)
+  R 2026-12-14: stored 30.47, bulk file 30.47, ratio 1.000000, the payout's 1 / f 1.023953, tolerance 3.3e-04: the provider is unadjusted here (a hole before the ex-date), or both sides already carry the payout
+  R 2026-12-11: stored 30.38, bulk file 29.669333, ratio 1.023953, the payout's 1 / f 1.023953, tolerance 1.6e-04: explained
+  rows: 316 adjusted closes before 2026-12-21 change, 2025-10-03 to 2026-12-18; 0 before 2026-12-21 left unchanged; 0 with no adjusted close, left as they are
+  check of the planned rows: other one-day returns changed: none
+  at 2026-12-24, for information: 20-day return -2.1129% to +0.2318%; distance from the 200-day average -4.8434% to -2.6085%
+  saved pack days from 2026-12-21 on, whose one-day return (2026-12-21) or multi-day figures span the change: none; no pack is rewritten
+dry run: nothing was written; the write would be: mca dividend UUP --ex 2026-12-21 --amount 0.71324 --ref 2026-12-11 --source basischeck-RUNID --write
+== hole at every R: exit 1
+UUP, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: none given
+  listed ex 2026-12-21: 0.71324
+  c 30.49 on 2026-12-18; f 0.976607; step 2.3393%, 8.2 scales (scale 2.844e-03, median -3.13e-04, 252 returns before 2026-12-21)
+  ex-date return: stored -2.6238% (z -9.12); raw -2.6238% (z -9.12); with the payout -0.2914% (z -0.91)
+  R 2026-12-14: stored 30.47, bulk file 30.47, ratio 1.000000, the payout's 1 / f 1.023953, tolerance 3.3e-04: the provider is unadjusted here (a hole before the ex-date), or both sides already carry the payout
+  R 2026-12-11: stored 30.38, bulk file 30.38, ratio 1.000000, the payout's 1 / f 1.023953, tolerance 3.3e-04: the provider is unadjusted here (a hole before the ex-date), or both sides already carry the payout
+  R 2026-12-10: stored 30.33, bulk file 30.33, ratio 1.000000, the payout's 1 / f 1.023953, tolerance 3.3e-04: the provider is unadjusted here (a hole before the ex-date), or both sides already carry the payout
+UUP: refused: the provider is unadjusted at every R tried (3); nothing was written
+== factor at R not explained: exit 1
+UUP, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: none given
+  listed ex 2026-12-21: 0.71324
+  c 30.49 on 2026-12-18; f 0.976607; step 2.3393%, 8.2 scales (scale 2.844e-03, median -3.13e-04, 252 returns before 2026-12-21)
+  ex-date return: stored -2.6238% (z -9.12); raw -2.6238% (z -9.12); with the payout -0.2914% (z -0.91)
+  R 2026-12-14: stored 30.47, bulk file 30.1653, ratio 1.010101, the payout's 1 / f 1.023953, tolerance 1.7e-04: not explained; UUP: refused: the payout does not explain the provider's factor at R; nothing was written
+== within rounding: exit 1
+UUP, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: none given
+  listed ex 2026-12-21: 0.001
+UUP: refused: the step 3.28e-05 is within rounding (1.33e-03), so it cannot be told whether the stored closes carry it; nothing was written
+== low-priced, already in 2 decimals: exit 1
+LOW, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: s
+  listed ex 2026-12-21: 0.009
+LOW: refused: the step 6.00e-04 is within rounding (2.67e-03), so it cannot be told whether the stored closes carry it; nothing was written
+== fewer than a year: exit 1
+NEW, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: none given
+  listed ex 2026-12-21: 0.71324
+NEW: refused: 99 stored one-day returns before 2026-12-21, fewer than 252, so the ex-date's return cannot be judged; nothing was written
+== no usable scale: exit 1
+FLAT, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: s
+  listed ex 2026-12-21: 0.71324
+FLAT: refused: the 252 stored one-day returns before 2026-12-21 give no usable scale (nan), so the ex-date's return cannot be judged; nothing was written
+== split near: exit 1
+UUP, ex-date 2026-12-21: EODHD calls: 2 (the dividend and split lists from 2026-10-12) and 1 to 3 bulk-file reads at R; source: none given
+  listed ex 2026-12-21: 0.71324
+UUP: refused: the split list names 2026-12-07 (2.000000/1.000000) from 2026-11-09 (30 sessions before 2026-12-21) on; splits are out of scope here; nothing was written

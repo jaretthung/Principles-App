@@ -537,3 +537,96 @@ def test_the_cli_is_a_dry_run_unless_write(w, monkeypatch, capsys):
     assert cli.main(["dividend", "UUP", "--ex", "2026-12-21", "--amount", "0.71324", "--source", "run-1",
                      "--write"]) == 0
     assert w.files() != before
+
+
+# ---------------------------------------------------------------- the output, pinned byte for byte
+
+def _pinned_scenarios():
+    """(label, setup(w), ticker, ex, run keyword arguments, runs): the cleared tool's output on the three late
+    listings, the two already-applied names and each refusal, pinned before the plan was split from the print
+    (unit U-B1, the planner, 2026-12-23)."""
+    def wrong_date(w):
+        _real(w, "UUP")
+        e = date(2026, 12, 17)
+        w.lists["UUP"] = {e: [0.71324]}
+        w.provider["UUP"] = {d: _factor("UUP") for d in DAYS[:DAYS.index(e)]}
+
+    def date_dispute(w):
+        _real(w, "UUP")
+        _scale_before(w, "UUP", DAYS[I_EX - 2], _factor("UUP"))
+
+    def amount_dispute(w):
+        _real(w, "UUP")
+        _scale_before(w, "UUP", EX, 1 - 0.65 / REAL["UUP"]["before"])
+
+    def hole_at_r(w):
+        _real(w, "UUP")
+        w.provider["UUP"][DAYS[I_EX - 5]] = 1.0
+
+    def new_listing(w):
+        closes = _closes(30.49, 29.69, 3.38e-3, EX, 1)
+        meta = pd.DataFrame({"name": ["NEW"], "asset_class": "etf", "in_universe": True}, index=["NEW"])
+        w.store.upsert_instruments(meta)
+        w.store.upsert_prices(pd.DataFrame([
+            {"ticker": "NEW", "date": pd.Timestamp(d), "open": c, "high": c, "low": c, "close": c, "adj_close": c,
+             "volume": 1.0, "source": "eodhd"} for d, c in zip(DAYS[I_EX - 100:], closes[I_EX - 100:], strict=True)]))
+        w.lists["NEW"] = {EX: [0.71324]}
+
+    def flat(w):
+        closes = [30.49] * I_EX + [29.69] * (len(DAYS) - I_EX)
+        w.add("FLAT", closes)
+        w.lists["FLAT"] = {EX: [0.71324]}
+        w.provider["FLAT"] = {d: 1 - 0.71324 / 30.49 for d in DAYS[:I_EX]}
+
+    def split(w):
+        _real(w, "UUP")
+        w.splits["UUP"] = [DAYS[I_EX - 10]]
+
+    def unexplained(w):
+        _real(w, "UUP")
+        w.provider["UUP"] = {d: 0.99 for d in DAYS[:I_EX]}
+
+    def small(w):
+        _real(w, "UUP")
+        w.lists["UUP"] = {EX: [0.001]}
+
+    write = {"source": "basischeck-51234854091", "write": True}
+    out = []
+    for t in ("UUP", "DBA", "RSP"):
+        out.append((f"{t} dry run", lambda w, t=t: _real(w, t), t, EX, {}, 1))
+        out.append((f"{t} write, then again", lambda w, t=t: _real(w, t), t, EX,
+                    {"amount": REAL[t]["amount"], **write}, 2))
+    for t in ("TIP", "XLE"):
+        out.append((f"{t} already applied", lambda w, t=t: _real(w, t, applied=True), t, REAL[t].get("ex", EX),
+                    {"amount": REAL[t]["amount"]}, 1))
+    out += [("UUP at the provider's date", wrong_date, "UUP", date(2026, 12, 17), {}, 1),
+            ("date dispute", date_dispute, "UUP", EX, {}, 1),
+            ("amount dispute", amount_dispute, "UUP", EX, {"amount": 0.71324, "source": "s", "write": True}, 1),
+            ("hole at R", hole_at_r, "UUP", EX, {}, 1),
+            ("hole at every R", lambda w: _real(w, "UUP", provider_before="hole"), "UUP", EX, {}, 1),
+            ("factor at R not explained", unexplained, "UUP", EX, {}, 1),
+            ("within rounding", small, "UUP", EX, {}, 1),
+            ("low-priced, already in 2 decimals", _low_priced_applied, "LOW", EX,
+             {"amount": 0.009, "source": "s", "write": True}, 1),
+            ("fewer than a year", new_listing, "NEW", EX, {}, 1),
+            ("no usable scale", flat, "FLAT", EX, {"amount": 0.71324, "source": "s", "write": True}, 1),
+            ("split near", split, "UUP", EX, {}, 1)]
+    return out
+
+
+def _pinned_output(tmp_path, monkeypatch) -> str:
+    text = []
+    for k, (label, setup, t, ex, kw, runs) in enumerate(_pinned_scenarios()):
+        w = World(tmp_path / f"s{k}", monkeypatch)
+        setup(w)
+        for _ in range(runs):
+            code, lines = _run(w, t, ex=ex, **kw)
+            text += [f"== {label}: exit {code}", *lines]
+    return "\n".join(text) + "\n"
+
+
+PINNED = __import__("pathlib").Path(__file__).parent / "golden" / "dividend_output.txt"
+
+
+def test_the_output_is_pinned_byte_for_byte(tmp_path, monkeypatch):
+    assert _pinned_output(tmp_path, monkeypatch) == PINNED.read_text()
