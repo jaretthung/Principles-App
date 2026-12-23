@@ -50,6 +50,11 @@ export function DetailPanel({
     // Known limit: a reader who scrolled back to the very top before the code ran is taken to the place.
     const hash = location.hash.slice(1);
     if (hash && at === 0) document.getElementById(decodeURIComponent(hash))?.scrollIntoView();
+    // WebKit (Safari) scrolls to what took the focus all the same, preventScroll or not, a moment after this has run: the
+    // sheet is sent back to its top. The next frame puts it back, before it is painted. Only from the very top, so a
+    // reader still scrolling is never pulled back.
+    const kept = d.scrollTop;
+    if (kept > 0) requestAnimationFrame(() => { if (d.scrollTop === 0) d.scrollTop = kept; });
     return () => {
       // Back to the tile that opened it, once the page shows without the panel.
       if (!returnTo) return;
