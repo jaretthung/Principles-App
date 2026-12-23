@@ -345,7 +345,9 @@ BASIS = {
                                        "actions": [{"kind": "dividend", "amount": 0.6789}]}}},
     "applied": {"ZQAPL": {"2026-12-18": {"kind": "split", "how": "kept rows, prices from the history",
                                        "ratio": 0.5, "rows": 9753186}}},
-    "history_differs": {"ZQHDF": [{"date": "2026-11-03", "stored": 0.98765, "history": 0.97654}]},
+    "history_differs": {"ZQHDF": [{"date": "2026-11-03", "stored": 0.98765, "history": 0.97654}],
+                        "ZQLPY": [{"kind": "late payout", "date": "2026-11-05", "rows": 7, "ratio": 1.004321,
+                                   "amount": 0.4321}]},    # U-B2c: a late payout's kind and amount
     "missing_rows": {"ZQMSR": 17},
     "withdrawn": {"ZQWDN": {"2026-12-15": {"actions": [{"kind": "split", "amount": 3.0}], "since": "2026-12-15",
                                          "nights": 4, "moved_to": "2026-12-01"}}},
@@ -353,7 +355,8 @@ BASIS = {
     "late_rows": {"ZQLTR": ["2026-12-19"]},
 }
 BASIS_TEXT = ("raw return -0.4%", "285.7", "0.6789", "9753186", "0.98765", "0.97654", "0.99987", "moved_to",
-              "within_rounding", "ZQHLD", "ZQPND", "ZQAPL", "ZQHDF", "ZQMSR", "ZQWDN", "ZQWRD", "ZQLTR")
+              "within_rounding", "ZQHLD", "ZQPND", "ZQAPL", "ZQHDF", "ZQMSR", "ZQWDN", "ZQWRD", "ZQLTR",
+              "late payout", "0.4321", "ZQLPY")
 
 
 def _with_basis(pack, basis):

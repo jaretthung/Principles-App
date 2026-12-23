@@ -3,7 +3,7 @@ applied to the name's stored rows by mca dividend's gates, the history read only
 own rule; a refusal holds the name with the day complete, carried from the latest saved pack until the stored
 factor carries the payout; an action that cannot be settled tonight waits (pending). No provider call."""
 
-from datetime import date
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 import numpy as np
@@ -1264,7 +1264,8 @@ def test_a_held_split_whose_listing_is_withdrawn_two_nights_running_ends_with_no
     book, nights_ = _nights(w, book, h, 400, 402, listed={401: []})
     (n1, l1), (n2, l2) = nights_
     assert n1.held["LSP"][str(DAYS[400])]["absent"] == 1, l1
-    assert f"  LSP ex {DAYS[400]}: its split list no longer names it (night 1 of 2); still held" in l1
+    why = n1.held["LSP"][str(DAYS[400])]["why"]             # the hold's why, in the log line (the planner's Q4)
+    assert why and f"  LSP ex {DAYS[400]}: its split list no longer names it (night 1 of 2); still held ({why})" in l1
     assert "LSP" not in n2.held, l2
     assert n2.record()["withdrawn"] == {"LSP": {str(DAYS[400]): {
         "actions": [{"kind": "split", "amount": 2.0}], "since": str(DAYS[400]), "nights": 3}}}
@@ -1423,8 +1424,9 @@ def test_a_moved_split_first_named_on_the_second_absent_night_is_judged_before_t
     (n1, l1), (n2, l2), (n3, l3) = nights_
     assert set(n1.held["LSP"]) == {str(DAYS[400])} and "LSP" not in n1.withdrawn, l1
     assert set(n2.held["LSP"]) == {str(DAYS[400]), str(DAYS[390])} and "LSP" not in n2.withdrawn, l2
-    assert (f"  LSP ex {DAYS[400]}: its split list no longer names it (night 2 of 2); still held; the split it now "
-            f"names ex {DAYS[390]} is settled first") in l2
+    why = n1.held["LSP"][str(DAYS[400])]["why"]
+    assert (f"  LSP ex {DAYS[400]}: its split list no longer names it (night 2 of 2); still held ({why}); the split "
+            f"it now names ex {DAYS[390]} is settled first") in l2
     assert set(n3.held["LSP"]) == {str(DAYS[390])} and str(DAYS[400]) in n3.withdrawn["LSP"], l3
 
 def test_an_old_split_already_in_the_stored_factor_makes_no_new_entry_when_a_hold_is_judged(w):
@@ -1914,6 +1916,8 @@ def test_a_past_day_history_stepping_on_a_date_no_list_names_is_refused_and_held
             b.loc[b.index < older, "adj_close"] *= 0.99
         return b
 
+    own = []             # its own dividend list, read once for the step (U-B2c), names nothing
+    monkeypatch.setattr(eodhd, "dividends", lambda symbol, *a, **k: own.append(symbol) or pd.DataFrame({"value": []}))
     monkeypatch.setattr(eodhd, "history", history)
     before = _rows(store, t)
     logs = []
@@ -1921,7 +1925,7 @@ def test_a_past_day_history_stepping_on_a_date_no_list_names_is_refused_and_held
     assert store.day_status(day) == "complete"
     pack = store.load_pack(day)
     assert pack["held_back"][t] == refetch.reason(dividend.DATE_DISPUTE, day, 1), logs
-    assert _basis(pack)["history_differs"][t][0]["kind"] == "factor differs"
+    assert _basis(pack)["history_differs"][t][0]["kind"] == "factor differs" and own == [jobs.symbol(t)]
     pd.testing.assert_frame_equal(_rows(store, t), before)          # none of its rows written
 
 
@@ -3046,3 +3050,145 @@ def test_a_name_the_second_entry_does_not_compare_keeps_the_first_entrys_entries
     book = refetch.Book(DAYS[400], tonight=first)
     rec = book.record()
     assert rec["price_corrections"] == first["price_corrections"] and rec["price_counts"] == first["price_counts"]
+
+
+def test_a_last_entry_that_cannot_read_the_list_keeps_the_first_entrys_price_hold(tmp_path, fake_sources, panel,
+                                                                                    monkeypatch):
+    """The reviewer's gap (22:59Z) and the planner (22:59Z), through run_daily: entry 1 holds the name for a close
+    over the bound on D and saves the day incomplete (a FRED series); entry 2, the night's last, cannot read the
+    split and dividend list, so it does not compare the name. Its pack keeps the hold, in held_back and in
+    price_held, with the entry."""
+    from mca.data.http import SourceError
+
+    n = Nights(tmp_path, panel, monkeypatch, adjusts=True)
+    d0 = n.days[1]
+    n.payout(d0, 0.01)
+    inner = eodhd.history
+
+    def history(sym, key, start=None, end=None):
+        if sym.split(".")[0] != n.t or end is not None:
+            return inner(sym, key, start, end)
+        h = inner(sym, key, start, d0).copy()
+        at = pd.Timestamp(d0)
+        f = h.at[at, "adj_close"] / h.at[at, "close"]
+        h.at[at, "close"] = h.at[at, "close"] * 1.05
+        h.at[at, "adj_close"] = h.at[at, "close"] * f
+        return h
+
+    monkeypatch.setattr(eodhd, "history", history)
+    n.fred_fails = True
+    first, logs = n.run(d0)
+    assert first["completeness"]["complete"] is False and first["held_back"][n.t] == refetch.PRICE_REASON, logs[-12:]
+    n.fred_fails = False
+    monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": (_ for _ in ()).throw(
+        SourceError("lists: 503")))
+    second, logs = n.run(d0)
+    assert second["held_back"][n.t] == refetch.PRICE_REASON, logs[-12:]
+    assert _basis(second)["price_held"] == _basis(first)["price_held"]
+    assert _basis(second)["price_corrections"][n.t] == _basis(first)["price_corrections"][n.t]
+
+
+def _late_world(w, k=300, share=0.01):
+    """LATE: stored without a payout ex DAYS[k] that its history carries (a "factor differs" step there); the
+    payout's amount is `share` of the close before. CLEAN: stored as its history. Returns (LATE's history, the
+    amount, CLEAN's history)."""
+    closes = _walk(401, 50.0, 4e-3, 21)
+    w.put("LATE", closes, closes)
+    v = round(share * closes[k - 1], 4)
+    h = _history("LATE", closes, [1 - v / closes[k - 1] if i < k else 1.0 for i in range(401)])
+    other = _walk(401, 30.0, 4e-3, 22)
+    w.put("CLEAN", other, other)
+    return h, v, _history("CLEAN", other, [1.0] * 401)
+
+
+@pytest.mark.parametrize("listed, kind", [
+    ("same", refetch.LATE_PAYOUT),             # the own list names it, its size agrees
+    ("weekend", refetch.LATE_PAYOUT),          # listed on the Saturday before: counts for the next session
+    ("double", "factor differs"),              # listed that session, the amount does not agree with the step
+    ("none", "factor differs")])               # the step's size agrees, no payout listed
+def test_a_factor_step_the_names_own_list_names_is_a_late_payout(w, listed, kind):
+    """U-B2c (the planner, 23:01Z, with its c: a near miss each way): the kind and the amount in history_differs,
+    nothing written or held differently, and the own list read once, for that name only."""
+    h, v, hc = _late_world(w)
+    k = 300
+    sat = DAYS[k] - timedelta(days=DAYS[k].weekday() + 2) if DAYS[k].weekday() == 0 else None
+    if listed == "weekend":
+        assert sat is not None and sat.weekday() == 5
+    w.listed = {"div": {"same": [(DAYS[k], v)], "weekend": [(sat, v)], "double": [(DAYS[k], 2 * v)],
+                        "none": []}[listed]}
+    rows = w.rows("LATE")
+    book = refetch.Book(DAYS[400])
+    book, lines, issues = _night(w, "LATE", 400, [], h, book=book)
+    book, _, _ = _night(w, "CLEAN", 400, [], hc, book=book)
+    got = book.record()["history_differs"]
+    assert list(got) == ["LATE"] and [x["kind"] for x in got["LATE"]] == [kind], lines
+    assert got["LATE"][0]["date"] == str(DAYS[k])
+    if kind == refetch.LATE_PAYOUT:
+        assert got["LATE"][0]["amount"] == v
+        assert any(x.endswith(f"; its own dividend list names a payout ex {DAYS[k]} ({v:g}): a late payout, "
+                              "recorded, not repaired") for x in lines), lines
+    else:
+        assert "amount" not in got["LATE"][0] and not any("late payout" in x for x in lines)
+    assert w.calls == [("div", jobs.symbol("LATE"))]            # one extra call, for LATE only
+    pd.testing.assert_frame_equal(w.rows("LATE"), rows)
+    held = {}
+    book.reasons(held)
+    assert held == {} and issues == []
+
+
+def test_a_failed_read_of_the_own_list_leaves_the_step_as_it_is(w, monkeypatch):
+    from mca.data.http import SourceError
+
+    h, _, _ = _late_world(w)
+    monkeypatch.setattr(eodhd, "dividends", lambda *a, **k: (_ for _ in ()).throw(SourceError("dividends: 503")))
+    book, lines, _ = _night(w, "LATE", 400, [], h)
+    assert [x["kind"] for x in book.record()["history_differs"]["LATE"]] == ["factor differs"]
+    assert ("  LATE: its own dividend list was not read (dividends: 503); a step of its factor no list names stays "
+            "as it is") in lines
+
+
+def test_no_own_list_is_read_on_a_night_with_no_factor_step(w):
+    _, _, hc = _late_world(w)
+    book, lines, _ = _night(w, "CLEAN", 400, [], hc)
+    assert w.calls == [] and "history_differs" not in book.record(), lines
+
+
+def test_a_past_day_run_records_a_late_payout_and_holds_the_name_as_before(tmp_path, fake_sources, panel,
+                                                                            monkeypatch):
+    """U-B2c at the past-day check, through run_daily: the re-based name's history carries an old payout the
+    store lacks, which its own list names. The step is recorded as a late payout with its amount; the name is held
+    and none of its rows written, as for any step no list names."""
+    n = Nights(tmp_path, panel, monkeypatch, adjusts=True)
+    d1 = n.days[2]
+    n.payout(d1, 0.01)
+    cal = [d.date() for d in panel.dates]
+    old = cal[-30]
+    c = float(panel.close[n.t].loc[pd.Timestamp(cal[-31])])
+    v = round(0.01 * c, 4)
+    inner_h, inner_d = eodhd.history, eodhd.dividends
+
+    def history(sym, key, start=None, end=None):
+        h = inner_h(sym, key, start, end)
+        if sym.split(".")[0] == n.t and end is None and len(h):
+            h = h.copy()
+            h.loc[h.index < pd.Timestamp(old), "adj_close"] *= 1 - v / c
+        return h
+
+    def dividends(symbol, key, start=None):
+        f = inner_d(symbol, key, start)
+        return pd.concat([f, pd.DataFrame({"value": [v]}, index=[old])]) if symbol.split(".")[0] == n.t else f
+
+    monkeypatch.setattr(eodhd, "history", history)
+    monkeypatch.setattr(eodhd, "dividends", dividends)
+    before = n.rows()
+    monkeypatch.setattr(jobs, "today_et", lambda: n.days[4])        # d1 is a past day
+    logs = []
+    assert jobs.run_daily(n.s, n.store, d1, None, log_fn=logs.append) == 0, logs[-8:]
+    pack = n.store.load_pack(d1)
+    got = _basis(pack)["history_differs"][n.t]
+    assert [(x["kind"], x["date"], x.get("amount")) for x in got] == [(refetch.LATE_PAYOUT, str(old), v)], logs
+    assert any(x.startswith(f"  {n.t}: the history's factor steps on a date no list names: ")
+               and x.endswith(f"; none of its rows written; its own dividend list names a payout ex {old} ({v:g}): "
+                              "a late payout, recorded, not repaired") for x in logs), logs
+    assert n.t in pack["held_back"]
+    pd.testing.assert_frame_equal(n.rows(), before)

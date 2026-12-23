@@ -710,7 +710,13 @@ from `../fixtures/` after reading it.
      the stored factor" when the night found the split there).
    - `history_differs`: where the history's factor departs from the stored
      one at a date no list names (`hole`, `moved step`, `factor differs`,
-     `late row step`).
+     `late row step`, `late payout`). A `late payout` (U-B2c) is a step
+     that would be `factor differs`, but the name's own dividend list names
+     a payout ex that session (a list date with no session counts for the
+     next one), and the step is the size that payout gives over the stored
+     close before it; it has the `amount`. Recorded, not repaired: nothing
+     is written or held differently. The own list is read only for a name
+     with such a step; a failed read leaves the step `factor differs`.
    - `held`: per name and ex-date `kind`, `since`, `nights`, `actions` (every
      action of the date, each `kind` and `amount`), and
      for a factor at R not explained, a split step not as listed or a split

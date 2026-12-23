@@ -202,6 +202,50 @@ def unexplained(stored: pd.DataFrame, history: pd.DataFrame, upto: date, listed:
     return out
 
 
+LATE_PAYOUT = "late payout"      # a "factor differs" step the name's own dividend list names (U-B2c)
+
+
+def late_payouts(s, t: str, stored: pd.DataFrame, history: pd.DataFrame, upto: date, steps: list[dict],
+                 splits: set[date] | frozenset, log_fn) -> list[dict]:
+    """U-B2c (the planner, 23:01Z): `steps` (unexplained's entries) with each "factor differs" step the name's own
+    dividend list names, which the stored factor lacks, as kind LATE_PAYOUT with its amount: the list names a
+    payout ex that session (a list date on a day with no session counts for the next session), and the step's
+    ratio is 1 / (1 - amount / the stored close of the session before), within the step's tolerance. Recorded,
+    not repaired (U-C applies it); nothing is written or held differently. The list is read once, only for a name
+    with such a step; a failed read leaves every step as it is."""
+    from .data import eodhd
+    from .data.http import SourceError
+    from .jobs import symbol
+
+    odd = [date.fromisoformat(x["date"]) for x in steps if x.get("kind") == "factor differs"]
+    if not odd:
+        return steps
+    try:
+        listed = dividend.listed_dividends(eodhd.dividends(symbol(t), s.eodhd_key,
+                                                           min(odd) - timedelta(days=dividend.LIST_DAYS)))
+    except SourceError as e:
+        log_fn(f"  {t}: its own dividend list was not read ({e}); a step of its factor no list names stays as it is")
+        return steps
+    both, found = factor_steps(stored, history, upto, splits)
+    at = {d: (i, r, tol) for i, d, r, tol in found}
+    paid: dict[date, float] = {}
+    for d, vs in listed.items():
+        day = d if clock.is_trading_day(d) else next((x for x in both if x > d), None)
+        if day is not None and all(v is not None for v in vs):
+            paid[day] = paid.get(day, 0.0) + sum(vs)
+    out = []
+    for x in steps:
+        d = date.fromisoformat(x["date"]) if x.get("kind") == "factor differs" else None
+        if d in paid and d in at and at[d][0] > 0:
+            i, r, tol = at[d]
+            c = float(_frame(stored, upto).at[both[i - 1], "close"])
+            v = paid[d]
+            if 0 < v < c and abs(r * (1.0 - v / c) - 1.0) <= tol:
+                x = dict(x, kind=LATE_PAYOUT, amount=round(v, 6))
+        out.append(x)
+    return out
+
+
 def split_found(stored: pd.DataFrame, history: pd.DataFrame, ex: date, ratio: float) -> bool:
     """Whether the history carries the split's own step at `ex`: the history's adjusted close over the stored one
     moves by the split's ratio from the last date both have before `ex` to the first on or after it (adjusted
@@ -580,6 +624,13 @@ class Book:
             out[t] = [dict(c, written=False) if self.fault and c["within"] and id(c) in own else c for c in cs]
         return {t: cs for t, cs in out.items() if cs}
 
+    def price_holds(self) -> dict:
+        """price_held, and the names held for: this entry's own, and an earlier entry's tonight for a name this entry
+        did not compare (the reviewer's gap and the planner, 22:59Z: an entry that cannot read the night's lists
+        compares no name, and the last entry's pack must still hold one whose close is over the bound)."""
+        out = {t: v for t, v in (self.tonight.get("price_held") or {}).items() if t not in self.compared and v}
+        return {**out, **self.price_held}
+
     def merged_counts(self) -> dict:
         """price_counts: each count the larger of this entry's own and an earlier entry's tonight (the reviewer and
         the planner, 21:19Z), so a name an earlier entry corrected keeps its count. `fault` is this entry's own
@@ -634,7 +685,7 @@ class Book:
                 held_back[t] = waiting_reason(e["why"], e["since"], e["nights"])
         # A close over the bound at D-1 or D (U-B2b): held tonight, unless held back already. A payout hold's or
         # wait's words win (the planner's B, 17:42Z): it is carried, and its night count must not skip a night.
-        for t in sorted(self.price_held):
+        for t in sorted(self.price_holds()):
             held_back.setdefault(t, PRICE_REASON)
 
     def record(self) -> dict:
@@ -642,7 +693,8 @@ class Book:
         was (the planner's M1: nothing is carried but the holds and the pending actions)."""
         out = {"within_rounding": self.within, "applied": self.applied, "history_differs": self.differs,
                "held": self.held, "pending": self.pending, "missing_rows": self.missing, "withdrawn": self.withdrawn,
-               "price_corrections": self.price_record(), "date_disputes": self.disputes, "price_held": self.price_held}
+               "price_corrections": self.price_record(), "date_disputes": self.disputes,
+               "price_held": self.price_holds()}
         rec = {k: {t: (dict(sorted(v.items())) if isinstance(v, dict) else v) for t, v in sorted(x.items()) if v}
                for k, x in out.items()}
         rec = {k: v for k, v in rec.items() if v}
@@ -1195,8 +1247,10 @@ def _relist(s, store, t: str, day: date, due: list[dict], book: Book, log_fn) ->
             new.append(d)
         absent = int(e.get("absent") or 0) + 1
         if absent < ABSENT_NIGHTS or new:
+            # The hold's why, in the log only (the planner's Q4, 16:32Z): the pack's reason keeps its fixed words.
+            why = f" ({e['why']})" if e.get("why") else ""
             log_fn(f"  {t} ex {ex}: its split list no longer names it (night {absent} of {ABSENT_NIGHTS}); still "
-                   f"held{tail}" + (f"; the split it now names ex {', '.join(map(str, new))} is settled first"
+                   f"held{why}{tail}" + (f"; the split it now names ex {', '.join(map(str, new))} is settled first"
                                     if new and absent >= ABSENT_NIGHTS else ""))
             keep.extend(g)
             fixed[ex] = Outcome(HELD, e.get("kind"), entry={"why": e.get("why"), "absent": absent})
@@ -1259,13 +1313,18 @@ def settle(s, store, t: str, day: date, due: list[dict], h: pd.DataFrame, book: 
     return out
 
 
-def differs_after(store, t: str, day: date, due: list[dict], h: pd.DataFrame) -> tuple[list[dict], int]:
+def differs_after(store, t: str, day: date, due: list[dict], h: pd.DataFrame, s=None, log_fn=None
+                  ) -> tuple[list[dict], int]:
     """The cross-check once the actions are settled: the history's factor against the stored rows, at dates no
-    list names, and the history rows the store lacks."""
+    list names (a late payout told apart, late_payouts, given the settings `s`), and the history rows the store
+    lacks."""
     rows = dividend.stored_rows(store, t)
     listed = {a["ex"] for a in due}
-    return (unexplained(rows, h, day, listed, {a["ex"] for a in due if a["kind"] == "split"}),
-            missing_rows(rows, h, day))
+    splits = {a["ex"] for a in due if a["kind"] == "split"}
+    steps = unexplained(rows, h, day, listed, splits)
+    if s is not None:
+        steps = late_payouts(s, t, rows, h, day, steps, splits, log_fn or (lambda *_: None))
+    return steps, missing_rows(rows, h, day)
 
 
 def late_check(history: pd.DataFrame, prev: date, prev2: date, pending_ex: set[date]) -> dict | None:

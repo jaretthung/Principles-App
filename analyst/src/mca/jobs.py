@@ -782,12 +782,13 @@ def _rebase_past_day(s: Settings, store: Store, day: date, acts_by_day: dict[dat
     late_funds = set()
     for t, (h, stored_t, acts_t, got) in got_all.items():
         try:
-            bad = refetch.unexplained(stored_t, h, day - timedelta(days=1), {a["ex"] for a in acts_t},
-                                      {a["ex"] for a in acts_t if a["kind"] == "split"})
+            sp = {a["ex"] for a in acts_t if a["kind"] == "split"}
+            bad = refetch.unexplained(stored_t, h, day - timedelta(days=1), {a["ex"] for a in acts_t}, sp)
+            bad = refetch.late_payouts(s, t, stored_t, h, day - timedelta(days=1), bad, sp, log_fn)
             if bad:
                 for x in bad:
                     log_fn(f"  {t}: the history's factor steps on a date no list names: {x}; none of its rows "
-                           "written")
+                           "written" + _late_said(x))
                 if t not in board_only:
                     book.differs[t] = bad
                 hold(t, acts_t)
@@ -894,6 +895,16 @@ def _basis_book(store: Store, day: date, past: bool, held_back: dict[str, str], 
         book.tonight = ((own or {}).get("completeness") or {}).get("basis") or {}
     book.reasons(held_back)
     return book
+
+
+def _late_said(x: dict) -> str:
+    """The log's words for a late payout (refetch.late_payouts, U-B2c), else none."""
+    from . import refetch
+
+    if x.get("kind") != refetch.LATE_PAYOUT:
+        return ""
+    return (f"; its own dividend list names a payout ex {x['date']} ({x['amount']:g}): a late payout, recorded, "
+            "not repaired")
 
 
 def _compare_name(store: Store, t: str, day: date, due: list[dict], h: pd.DataFrame, book, fund: bool,
@@ -1024,9 +1035,9 @@ def _settle_name(s: Settings, store: Store, t: str, day: date, due: list[dict], 
         if book.stored_tonight("missing_rows", t):
             book.missing[t] = book.stored_tonight("missing_rows", t)
         return
-    differs, missing = refetch.differs_after(store, t, day, due, h)
+    differs, missing = refetch.differs_after(store, t, day, due, h, s, log_fn)
     for x in differs:
-        log_fn(f"  {t}: the history differs from the stored rows: {x}")
+        log_fn(f"  {t}: the history differs from the stored rows: {x}" + _late_said(x))
     if differs:
         book.differs.setdefault(t, []).extend(differs)
     if missing:
