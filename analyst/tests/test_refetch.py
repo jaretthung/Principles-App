@@ -12,7 +12,7 @@ import pytest
 from test_jobs import _booted, fake_sources  # noqa: F401 - fake_sources is a fixture
 from test_rebase_past_day import _rows, _world
 
-from mca import clock, dividend, industries, jobs, refetch
+from mca import basis, clock, dividend, industries, jobs, refetch
 from mca.data import eodhd
 from mca.store import CacheStore, prices_long
 
@@ -940,6 +940,492 @@ def test_a_past_day_hold_no_list_names_ends_once_tonights_history_agrees(w, agre
     assert f"  FUND ex {DAYS[399]}: still held: the history still differs from the stored rows" in lines
 
 
+
+def test_a_past_day_hold_no_list_names_ends_though_an_old_hole_stays_in_the_history(w):
+    """The reviewer's C (12-23): an old hole in the provider's history (a payout the stored rows carry, left out of
+    the history on the two sessions before it) is not the step that was held: the hold ends once nothing else
+    differs, as quiet_differs excepts holes."""
+    closes = _walk(401, 40.0, 4e-3, 3)
+    stored = [0.99 if j < 200 else 1.0 for j in range(401)]
+    w.put("FUND", closes, [round(c * x, 6) for c, x in zip(closes, stored, strict=True)])
+    fac = list(stored)
+    fac[198] = fac[199] = 1.0                                    # the hole
+    h = _history("FUND", closes, fac)
+    book = refetch.Book(DAYS[399])
+    book.hold("FUND", [{"ex": DAYS[399], "kind": "dividend", "amount": None}], dividend.DATE_DISPUTE)
+    nb, _ = _next(book, w, 400)
+    nb, lines, _ = _night(w, "FUND", 400, [], h, book=nb)
+    assert [x["kind"] for x in nb.differs["FUND"]] == ["hole"], lines
+    assert "FUND" not in nb.held, lines
+    assert f"  FUND ex {DAYS[399]}: the history now agrees with the stored rows; no longer held" in lines
+
+
+# ---------------------------------------------------------------- a split is applied only when shown (A, 12-23)
+
+TEXT = {2.0: "2.000000/1.000000", 0.1: "1.000000/10.000000", 1.1: "11.000000/10.000000", 1.05: "21.000000/20.000000",
+        4.0: "4.000000/1.000000", 3.0: "3.000000/1.000000"}
+
+
+def _lsplit(w, ratio=2.0, real=None, move=0.0, zmove=None, n=401, scale=4e-3, history=False, seed=11, payout=None,
+            zratio=None):
+    """LSP: n stored sessions to DAYS[n-1] (factor 1), a split `ratio` listed ex DAYS[n-1], its own split list
+    naming it. `real`: the split the raw closes show at the ex-date (None: none); `move`: the raw return beside it
+    (`zmove`: in scales of the stored returns before it, as dividend.ex_returns reads them; `zratio`: the listed
+    split 1 + that many scales, a false one); `history`: the
+    provider's history carries the listed split (its adjusted closes before the ex-date divided by it), else its
+    adjusted closes are the stored ones. `payout`: one paid ex the same date, in the raw drop and the listing.
+    Returns (closes, the history, the actions)."""
+    k = n - 1
+    closes = _walk(n, 80.0, scale, seed)
+    if zmove is not None or zratio is not None:
+        x = dividend.ex_returns(np.array(closes[:k] + [closes[k - 1]], dtype=float),
+                                np.array(closes[:k] + [closes[k - 1]], dtype=float), k, 1.0, 1.0)
+        assert x.judged, "zmove and zratio need a scale"
+        move = x.med + (zmove or 0.0) * x.scale
+        if zratio is not None:
+            TEXT.setdefault(round(1 + zratio * x.scale, 6), f"{1 + zratio * x.scale:.6f}/1.000000")
+            ratio = basis._split_factor(TEXT[round(1 + zratio * x.scale, 6)])
+            TEXT[ratio] = TEXT[round(1 + zratio * x.scale, 6)]
+    closes[k] = round(closes[k - 1] * (1 + move) / (real or 1.0) - (payout or 0.0), 4)
+    w.put("LSP", closes, closes)
+    f = (1 - payout / closes[k - 1]) if payout else 1.0
+    fac = [(f / ratio if history else f) if j < k else 1.0 for j in range(n)]
+    w.listed = {"splits": [(DAYS[k], TEXT[ratio])], **({"div": [(DAYS[k], payout)]} if payout else {})}
+    acts = [{"ex": DAYS[k], "kind": "split", "amount": ratio, "text": f"split {TEXT[ratio]}"}]
+    if payout:
+        acts.append(_div(k, payout))
+    return closes, _history("LSP", closes, fac), acts
+
+
+def _unshown(book, k=400):
+    e = book.held["LSP"][str(DAYS[k])]
+    assert e["kind"] == refetch.SPLIT_UNSHOWN
+    return e["why"]
+
+
+@pytest.mark.parametrize("history", [False, True])
+def test_a_split_listed_with_no_drop_is_held_as_the_closes_contradict_it_whatever_the_history(w, history):
+    """Row 2 (the reviewer's A, 12-23): a two-for-one listed and the raw close not halved (the reviewer's 67.63 to
+    67.42): the write would leave +99%, so it is held, nothing written, whatever the history says. Before, the
+    kept rows were halved on the list alone."""
+    closes, h, acts = _lsplit(w, history=history)
+    once = w.files()
+    book, lines, issues = _night(w, "LSP", 400, acts, h)
+    assert w.files() == once and not issues, lines
+    why = _unshown(book)
+    assert why.startswith("listed split 2: raw return ") and "the closes contradict it" in why, why
+    assert ("the history carries it" in why) == history
+    assert any(f"LSP: the split ex {DAYS[400]} not applied: {why}; nothing written; held, judged again each night"
+               == x.strip() for x in lines), lines
+    held = {}
+    book.reasons(held)
+    assert held["LSP"] == refetch.reason(refetch.SPLIT_UNSHOWN, DAYS[400], 1, why)
+    assert held["LSP"].startswith(f"{refetch.PAYOUT_PREFIX}: split not shown in the closes (listed split 2")
+
+
+def test_a_reverse_split_listed_with_no_jump_is_held(w):
+    """Row 2: a 1-for-10 listed and the raw close not ten times up: the write would leave -90%."""
+    closes, h, acts = _lsplit(w, ratio=0.1)
+    once = w.files()
+    book, lines, _ = _night(w, "LSP", 400, acts, h)
+    assert w.files() == once and "the closes contradict it" in _unshown(book), lines
+
+
+@pytest.mark.parametrize("ratio", [2.0, 0.1])
+def test_a_real_split_with_a_scale_is_applied_on_night_one_with_the_history_late(w, ratio):
+    """Row 1, unchanged from today: the raw closes show it (beyond Z_STEP scales) and the write leaves an ordinary
+    return, so it is applied the same night though the provider's history does not carry it yet (the kept rows)."""
+    closes, h, acts = _lsplit(w, ratio=ratio, real=ratio)
+    old = w.adj("LSP")
+    book, lines, _ = _night(w, "LSP", 400, acts, h)
+    assert not book.held and book.applied["LSP"][str(DAYS[400])]["how"] == \
+        "kept rows; the history has no step at the split", lines
+    assert w.adj("LSP")[:400] == pytest.approx(old[:400] / ratio, rel=1e-12)
+    once = w.files()
+    book, lines, _ = _night(w, "LSP", 400, acts, h)                      # settled twice: already applied
+    assert w.files() == once and not book.held, lines
+
+
+def test_a_real_split_with_a_further_fall_waits_for_the_history_then_is_applied_once(w):
+    """Row 3: a real two-for-one on a day the name also falls 10% (25 scales): the closes show a move but not the
+    split alone, so it waits for the history; night two the history carries it and it is applied, once."""
+    closes, h, acts = _lsplit(w, real=2.0, move=-0.10)
+    once = w.files()
+    book, lines, _ = _night(w, "LSP", 400, acts, h)
+    assert w.files() == once and "the closes cannot tell and the history has no step at it" in _unshown(book), lines
+    _closes, h2, _acts = _lsplit(w, real=2.0, move=-0.10, history=True)
+    old = w.adj("LSP")
+    nb, carried = _next(book, w, 401)
+    nb, lines, _ = _night(w, "LSP", 401, nb.due["LSP"], h2, book=nb)
+    assert not nb.held and nb.applied["LSP"][str(DAYS[400])]["kind"] == "split", lines
+    assert w.adj("LSP")[:400] == pytest.approx(old[:400] / 2, rel=1e-9)
+    nb2, _ = _next(nb, w, 402)
+    assert "LSP" not in nb2.due and not nb2.held
+
+
+@pytest.mark.parametrize(("zratio", "zmove"), [(7.5, -3.9), (3.5, 0.0)],
+                         ids=["7.5 scales on a -3.9 day", "3.5 scales on a flat day"])
+def test_a_false_split_the_closes_cannot_tell_is_held_with_a_flat_history(w, zratio, zmove):
+    """Row 3 (the reviewer's 11:25Z): a false split of 7.5 scales on a day the raw close falls 3.9 leaves about +3.6
+    after the write (the reviewer's 8 on a -4 day, kept off the Z_STEP boundary), and one of 3.5 on a flat day
+    leaves 3.5: the closes neither show nor contradict either, so with a flat history neither is written."""
+    closes, h, acts = _lsplit(w, zratio=zratio, zmove=zmove)
+    once = w.files()
+    book, lines, _ = _night(w, "LSP", 400, acts, h)
+    why = _unshown(book)
+    assert w.files() == once and "the closes cannot tell and the history has no step at it" in why, lines
+
+
+@pytest.mark.parametrize(("ratio", "scale", "history", "applied"), [
+    (1.1, 4e-3, False, True), (1.05, 0.02, True, True), (1.05, 0.02, False, False), (1.1, 0.03, False, False),
+    (1.1, 0.03, True, True)], ids=["11-for-10 row 1", "21-for-20 row 3 in the history", "21-for-20 row 3 not",
+                                   "11-for-10 high scale row 3 not", "11-for-10 high scale row 3 in the history"])
+def test_small_ratio_splits_fall_in_the_row_their_closes_put_them(w, ratio, scale, history, applied):
+    """The planner (11:19Z and 11:22Z): an 11-for-10 on a name of daily scale 0.4% is 24 scales, shown by the
+    closes (row 1); a 21-for-20 on a name of 2%, or an 11-for-10 on one of 3%, is within Z_STEP, so the closes
+    cannot tell (row 3): applied only when the history carries it."""
+    closes, h, acts = _lsplit(w, ratio=ratio, real=ratio, scale=scale, history=history)
+    old = w.adj("LSP")
+    book, lines, _ = _night(w, "LSP", 400, acts, h)
+    if applied:
+        assert not book.held and w.adj("LSP")[:400] == pytest.approx(old[:400] / ratio, rel=1e-7), lines
+    else:
+        assert "the closes cannot tell" in _unshown(book) and np.array_equal(w.adj("LSP"), old), lines
+
+
+# Young names: fewer than SCALE_DAYS stored returns, so no scale: held when the return after the write is larger
+# in size than the raw one, and otherwise applied only when the history carries it (the planner's 11:21Z).
+YOUNG = 120
+
+
+@pytest.mark.parametrize(("real", "move", "history", "applied"), [
+    (2.0, 0.0, True, True), (2.0, 0.0, False, False), (None, 0.0, True, False), (None, 0.0, False, False)],
+    ids=["real in the history", "real, the history late", "false, in the history", "false"])
+def test_a_young_names_two_for_one(w, real, move, history, applied):
+    closes, h, acts = _lsplit(w, real=real, move=move, n=YOUNG, history=history)
+    old = w.adj("LSP")
+    k = YOUNG - 1
+    book, lines, _ = _night(w, "LSP", k, acts, h)
+    if applied:
+        assert not book.held and w.adj("LSP")[:k] == pytest.approx(old[:k] / 2, rel=1e-9), lines
+    else:
+        why = _unshown(book, k)
+        assert np.array_equal(w.adj("LSP"), old) and f"({k - 1} stored returns, no scale)" in why, lines
+        assert ("the closes contradict it" in why) == (real is None), why
+
+
+@pytest.mark.parametrize(("real", "history", "applied"), [(None, False, False), (1.1, True, True), (1.1, False, False)],
+                         ids=["false, a flat history", "real, in the history", "real, the history late"])
+def test_a_young_names_eleven_for_ten_on_a_six_percent_fall(w, real, history, applied):
+    """The reviewer's arithmetic (11:23Z): a false 11-for-10 on a -6% day leaves +3.4% after the write, smaller than
+    6%, so the raw-close rule alone would write it: the history must carry it too. The same raw closes with the
+    split real and in the history: applied."""
+    closes, h, acts = _lsplit(w, ratio=1.1, real=real, move=(0.94 * 1.1 - 1.0) if real else -0.06, n=YOUNG,
+                              history=history)
+    old = w.adj("LSP")
+    k = YOUNG - 1
+    book, lines, _ = _night(w, "LSP", k, acts, h)
+    if applied:
+        assert not book.held and w.adj("LSP")[:k] == pytest.approx(old[:k] / 1.1, rel=1e-7), lines
+    else:
+        assert "the closes cannot tell" in _unshown(book, k) and np.array_equal(w.adj("LSP"), old), lines
+
+
+def test_a_young_names_real_split_waits_a_night_for_the_history_then_is_applied(w):
+    k = YOUNG - 1
+    closes, h, acts = _lsplit(w, ratio=1.1, real=1.1, move=0.94 * 1.1 - 1.0, n=YOUNG)
+    book, lines, _ = _night(w, "LSP", k, acts, h)
+    assert "the history has no step" in _unshown(book, k), lines
+    _c, h2, _a = _lsplit(w, ratio=1.1, real=1.1, move=0.94 * 1.1 - 1.0, n=YOUNG, history=True)
+    old = w.adj("LSP")
+    nb, _ = _next(book, w, k + 1)
+    nb, lines, _ = _night(w, "LSP", k + 1, nb.due["LSP"], h2, book=nb)
+    assert not nb.held and w.adj("LSP")[:k] == pytest.approx(old[:k] / 1.1, rel=1e-7), lines
+
+
+def test_a_young_names_real_eleven_for_ten_on_a_five_percent_rise_is_held_the_accepted_over_hold(w):
+    """The accepted over-hold (the planner's 11:20Z): with no scale, a real 11-for-10 on a +5% day leaves +5% after
+    the write, larger than the raw -4.5%, so it is held although it is real and in the history; it is visible
+    nightly and mca rebase ends it."""
+    k = YOUNG - 1
+    closes, h, acts = _lsplit(w, ratio=1.1, real=1.1, move=0.05, n=YOUNG, history=True)
+    old = w.adj("LSP")
+    book, lines, _ = _night(w, "LSP", k, acts, h)
+    assert "the closes contradict it" in _unshown(book, k) and np.array_equal(w.adj("LSP"), old), lines
+
+
+# ---------------------------------------------------------------- a held split judged again each night (A, 12-23)
+
+
+def _nights(w, book, h, k0, upto, listed=None, fails=()):
+    """Carry `book` night by night from DAYS[k0 + 1] to DAYS[upto], the own split list as `listed` gives it each
+    night ({k: [(date, text)]}, the last one standing), its read failing on the nights in `fails`."""
+    out = []
+    for k in range(k0 + 1, upto + 1):
+        if listed is not None and k in listed:
+            w.listed["splits"] = listed[k]
+        real = eodhd.splits
+        if k in fails:
+            from mca.data.http import SourceError
+
+            def down(*a, **kw):
+                raise SourceError("splits: 503")
+            eodhd.splits = down
+        try:
+            nb, carried = _next(book, w, k)
+            nb, lines, _ = _night(w, "LSP", k, nb.due.get("LSP", []), h, book=nb)
+        finally:
+            eodhd.splits = real
+        out.append((nb, carried + lines))
+        book = nb
+    return book, out
+
+
+def test_a_held_split_whose_listing_is_withdrawn_two_nights_running_ends_with_nothing_written(w):
+    closes, h, acts = _lsplit(w)
+    book, lines, _ = _night(w, "LSP", 400, acts, h)
+    once = w.files()
+    book, nights_ = _nights(w, book, h, 400, 402, listed={401: []})
+    (n1, l1), (n2, l2) = nights_
+    assert n1.held["LSP"][str(DAYS[400])]["absent"] == 1, l1
+    assert f"  LSP ex {DAYS[400]}: its split list no longer names it (night 1 of 2); still held" in l1
+    assert "LSP" not in n2.held, l2
+    assert n2.record()["withdrawn"] == {"LSP": {str(DAYS[400]): {
+        "actions": [{"kind": "split", "amount": 2.0}], "since": str(DAYS[400]), "nights": 3}}}
+    assert any("the listing is withdrawn; no longer held, nothing written" in x for x in l2), l2
+    assert w.files() == once
+    nb, _ = _next(n2, w, 403)
+    assert not nb.due and not nb.held and "withdrawn" not in nb.record()      # recorded on its night only
+
+
+def test_a_held_split_whose_listing_is_gone_one_night_then_back_is_never_released(w):
+    closes, h, acts = _lsplit(w)
+    book, _l, _ = _night(w, "LSP", 400, acts, h)
+    keep = list(w.listed["splits"])
+    book, nights_ = _nights(w, book, h, 400, 403, listed={401: [], 402: keep, 403: []})
+    for nb, lines in nights_:
+        assert nb.held["LSP"][str(DAYS[400])]["kind"] == refetch.SPLIT_UNSHOWN, lines
+    assert [nb.held["LSP"][str(DAYS[400])].get("absent") for nb, _ in nights_] == [1, None, 1]
+
+
+def test_a_failed_split_list_read_never_counts_as_the_listing_gone(w):
+    closes, h, acts = _lsplit(w)
+    book, _l, _ = _night(w, "LSP", 400, acts, h)
+    book, nights_ = _nights(w, book, h, 400, 404, listed={401: []}, fails={402})
+    absent = [nb.held.get("LSP", {}).get(str(DAYS[400]), {}).get("absent") for nb, _ in nights_]
+    assert absent[:3] == [1, None, 1] and "LSP" not in nights_[3][0].held, nights_[1][1]
+    assert any("its split list was not read; still held as it stood" in x for x in nights_[1][1])
+
+
+def test_a_held_split_whose_ratio_is_corrected_is_applied_once(w):
+    """Exit (iii): listed 4-for-1 against raw closes that halve (the write would leave +100%: held); the list then
+    gives 2-for-1, which the closes show: applied on that night, once."""
+    closes, h, acts = _lsplit(w, ratio=4.0, real=2.0)
+    old = w.adj("LSP")
+    book, lines, _ = _night(w, "LSP", 400, acts, h)
+    assert "the closes contradict it" in _unshown(book), lines
+    book, nights_ = _nights(w, book, h, 400, 402, listed={401: [(DAYS[400], TEXT[2.0])]})
+    (n1, l1), (n2, l2) = nights_
+    assert not n1.held and n1.applied["LSP"][str(DAYS[400])]["ratio"] == 2.0, l1
+    assert f"  LSP ex {DAYS[400]}: its split list now gives the split as 2 (was 4)" in l1
+    assert w.adj("LSP")[:400] == pytest.approx(old[:400] / 2, rel=1e-12)
+    assert "LSP" not in n2.applied and not n2.held, l2
+
+
+def test_a_split_held_as_not_as_listed_with_its_listing_withdrawn_stays_held_for_a_repair_by_hand(w):
+    """A2: the stored factor steps at the ex-date otherwise than listed (0.9 against 0.5): its listing withdrawn,
+    the hold does not end, since the stored step is not explained."""
+    closes, h, acts = _lsplit(w, real=2.0)
+    w.put("LSP", closes, [round(c * 0.9, 6) if j < 400 else c for j, c in enumerate(closes)])
+    book, lines, _ = _night(w, "LSP", 400, acts, h)
+    assert book.held["LSP"][str(DAYS[400])]["kind"] == refetch.SPLIT_DIFFERS, lines
+    book, nights_ = _nights(w, book, h, 400, 403, listed={401: []})
+    assert all(nb.held["LSP"][str(DAYS[400])]["kind"] == refetch.SPLIT_DIFFERS for nb, _ in nights_)
+    assert any("the stored factor steps at or near it; still held for a repair by hand (mca rebase)" in x
+               for x in nights_[-1][1]), nights_[-1][1]
+
+
+def test_a_split_withdrawn_beside_a_payout_leaves_the_payout_applied_once(w):
+    """A3: a false split listed beside a real payout ex the same date: held together; the split's listing then
+    withdrawn, the payout goes back as due and takes the payout path, applied once."""
+    closes, h, acts = _lsplit(w, payout=0.30)
+    old = w.adj("LSP")
+    book, lines, _ = _night(w, "LSP", 400, acts, h)
+    assert "the closes contradict it" in _unshown(book), lines
+    book, nights_ = _nights(w, book, h, 400, 403, listed={401: []})
+    (n1, l1), (n2, l2), (n3, l3) = nights_
+    assert "LSP" in n1.held and "LSP" not in n2.held and not n2.pending, l2
+    assert any("the payout of the same date is settled as a payout" in x for x in l2)
+    assert f"  LSP: payout ex {DAYS[400]} applied to 400 stored adjusted closes" in l2
+    assert w.adj("LSP")[:400] == pytest.approx(old[:400] * (1 - 0.30 / closes[399]), rel=1e-9)
+    assert not n3.held and "LSP" not in n3.applied, l3
+
+
+def test_a_split_listed_a_day_early_is_held_then_judged_where_the_list_moves_it(w):
+    """A2's moved listing: listed ex DAYS[400], the raw closes halving at DAYS[401]. Night 400 holds it (the closes
+    contradict it); night 401 the list names DAYS[401] instead: that is judged tonight and applied (row 1); night
+    402 the listing at DAYS[400] has been gone two nights and the stored step sits where the list names it: the
+    hold ends, recorded as withdrawn, moved to DAYS[401]."""
+    closes = _walk(402, 80.0, 4e-3, 11)
+    closes[401] = round(closes[400] / 2, 4)
+    w.put("LSP", closes[:401], closes[:401])
+    w.listed = {"splits": [(DAYS[400], TEXT[2.0])]}
+    h = _history("LSP", closes, [1.0] * 402)
+    acts = [{"ex": DAYS[400], "kind": "split", "amount": 2.0, "text": "split 2.000000/1.000000"}]
+    book, lines, _ = _night(w, "LSP", 400, acts, _history("LSP", closes[:401], [1.0] * 401))
+    assert "the closes contradict it" in _unshown(book), lines
+    w.put("LSP", closes, closes)
+    old = w.adj("LSP")
+    book, nights_ = _nights(w, book, h, 400, 402, listed={401: [(DAYS[401], TEXT[2.0])]})
+    (n1, l1), (n2, l2) = nights_
+    assert f"  LSP ex {DAYS[400]}: its split list now names the split ex {DAYS[401]} (2); judged there tonight" in l1
+    assert n1.applied["LSP"][str(DAYS[401])]["kind"] == "split" and "LSP" in n1.held, l1
+    assert w.adj("LSP")[:401] == pytest.approx(old[:401] / 2, rel=1e-12)
+    assert "LSP" not in n2.held and n2.withdrawn["LSP"][str(DAYS[400])]["moved_to"] == str(DAYS[401]), l2
+
+
+def test_a_run_for_a_past_day_carries_a_held_split_as_it_stood_with_its_why_and_absent_nights(w):
+    """A run for a past day settles no carried action (keep_due): a held split is recorded as it stood, its why and
+    its absent nights kept, and its own split list is not read."""
+    closes, h, acts = _lsplit(w)
+    book, _l, _ = _night(w, "LSP", 400, acts, h)
+    book, nights_ = _nights(w, book, h, 400, 401, listed={401: []})
+    was = book.held["LSP"][str(DAYS[400])]
+    asked = len(w.calls)
+    nb, _ = _next(book, w, 402)
+    lines = []
+    nb.keep_due(lines.append)
+    assert nb.held["LSP"][str(DAYS[400])] == dict(was, nights=3) and was["absent"] == 1, lines
+    assert len(w.calls) == asked
+
+def test_a_held_split_from_night_ten_says_it_is_for_a_decision_by_hand(w):
+    closes, h, acts = _lsplit(w)
+    book = refetch.Book(DAYS[400])
+    book.since[("LSP", str(DAYS[400]))] = str(DAYS[391])
+    book, lines, _ = _night(w, "LSP", 400, acts, h, book=book)
+    assert book.held["LSP"][str(DAYS[400])]["nights"] == 10
+    assert any(x.endswith("held, judged again each night; for a decision by hand") for x in lines), lines
+
+
+def test_a_held_split_settled_twice_on_its_night_leaves_the_rows_and_the_hold_as_one_settling(w):
+    closes, h, acts = _lsplit(w)
+    book, lines, _ = _night(w, "LSP", 400, acts, h)
+    once = w.files()
+    again = refetch.Book(DAYS[400])
+    again.tonight = book.record()
+    book2, lines2, _ = _night(w, "LSP", 400, acts, h, book=again)
+    assert w.files() == once and book2.held == book.held, lines2
+
+
+@pytest.mark.parametrize("saved", [True, False])
+def test_a_split_written_with_a_split_adjusted_history_settled_twice_is_not_applied_twice(w, saved):
+    """The reviewer's A (12-23): a provider whose history's raw closes before the ex-date are split-adjusted too.
+    Entry 1 writes that history in full (the raw closes show the split, the history carries it). Entry 2 then
+    finds a flat stored factor and flat raw closes: with entry 1's record, already applied; without it, the write
+    would leave +100%, so it is held, nothing written. Never applied twice."""
+    closes = _walk(401, 80.0, 4e-3, 11)
+    closes[400] = round(closes[399] / 2, 4)
+    w.put("LSP", closes, closes)
+    w.listed = {"splits": [(DAYS[400], TEXT[2.0])]}
+    adjusted = [c / 2 if j < 400 else c for j, c in enumerate(closes)]
+    h = _history("LSP", adjusted, [1.0] * 401)
+    acts = [{"ex": DAYS[400], "kind": "split", "amount": 2.0, "text": "split 2.000000/1.000000"}]
+    book, lines, _ = _night(w, "LSP", 400, acts, h)
+    assert book.applied["LSP"][str(DAYS[400])]["how"] == "history", lines
+    once = w.files()
+    again = refetch.Book(DAYS[400])
+    if saved:
+        again.tonight = book.record()
+    book2, lines2, _ = _night(w, "LSP", 400, acts, h, book=again)
+    assert w.files() == once, lines2
+    if saved:
+        assert not book2.held, lines2
+    else:
+        assert "the closes contradict it" in _unshown(book2), lines2
+
+
+# ---------------------------------------------------------------- a payout near a split (the reviewer's B, 12-23)
+
+
+def _split_then_payout(w, gap, odd=None, applied=False, off=1.0):
+    """FUND split two for one ex DAYS[400 - gap], already in the stored factor, then a payout 0.30 ex DAYS[400],
+    in the provider's real shape: raw closes halve at the split, in the store as in the history, whose factor
+    carries both. Its own lists name both. `odd`: one stored row there off by 1%. `applied`: the stored factor
+    carries the payout too. `off`: the stored rows before the split times this (its step not as listed)."""
+    k0 = 400 - gap
+    closes = _walk(401, 80.0, 4e-3, 5)
+    closes[k0:] = [round(c / 2, 2) for c in closes[k0:]]
+    closes[400] = round(closes[399] - 0.30, 2)
+    f = 1 - 0.30 / closes[399]
+    clean = [0.5 if j < k0 else 1.0 for j in range(401)]
+    stored = [x * (f if applied and j < 400 else 1.0) for j, x in enumerate(clean)]
+    if odd is not None:
+        stored[odd] *= 0.99
+    stored = [x * (off if j < k0 else 1.0) for j, x in enumerate(stored)]
+    w.put("FUND", closes, [round(c * x, 6) for c, x in zip(closes, stored, strict=True)])
+    w.listed = {"div": [(DAYS[400], 0.30)], "splits": [(DAYS[k0], "2.000000/1.000000")]}
+    return closes, f, _history("FUND", closes, [x * (f if j < 400 else 1.0) for j, x in enumerate(clean)])
+
+
+@pytest.mark.parametrize("gap", [1, 3, 5])
+def test_a_payout_just_after_a_split_settled_twice_is_already_applied_not_held(w, gap):
+    """The reviewer's B (12-23): a payout within NEAR sessions after a split. The second settling on the night
+    finds the payout's step at the ex-date and the split's on its own session, which the name's own split list
+    names and split_carried finds applied: already applied, nothing written, no hold."""
+    closes, f, h = _split_then_payout(w, gap)
+    old = w.adj("FUND")
+    book, lines, _ = _night(w, "FUND", 400, [_div(400, 0.30)], h)
+    assert not book.held and w.adj("FUND")[:400] == pytest.approx(old[:400] * f, rel=1e-9), lines
+    once = w.files()
+    book, lines, _ = _night(w, "FUND", 400, [_div(400, 0.30)], h)
+    assert w.files() == once and not book.held and not book.pending, lines
+    assert ("splits", "FUND.US") in w.calls
+
+
+def test_a_split_and_a_payout_due_on_one_night_with_the_history_written_in_full_hold_nothing(w):
+    """The reviewer's B (12-23), second route: the split ex DAYS[399] and the payout ex DAYS[400] due the same
+    night; the split writes the history in full, which carries the payout too, and the payout then reads as
+    already applied, tonight's split explaining the step on its own session."""
+    closes, f, h = _split_then_payout(w, 1)
+    w.listed = {}
+    split = {"ex": DAYS[399], "kind": "split", "amount": 2.0, "text": "split 2.000000/1.000000"}
+    rows = w.rows("FUND")
+    early = pd.to_datetime(rows["date"]) < pd.Timestamp(DAYS[399])
+    rows.loc[early, "adj_close"] = pd.to_numeric(rows.loc[early, "close"])       # the split not stored yet
+    w.store.upsert_prices(rows)
+    book, lines, _ = _night(w, "FUND", 400, [split, _div(400, 0.30)], h)
+    assert not book.held and not book.pending, lines
+    assert book.record()["applied"]["FUND"][str(DAYS[399])]["how"] == "history"
+    assert np.allclose(w.adj("FUND"), pd.to_numeric(h["adj_close"]).to_numpy())
+
+
+def test_a_capped_fund_repaired_after_a_split_and_a_payout_has_nothing_unapplied(w):
+    """The reviewer's B (12-23), third route: unapplied() gives the fund's own splits to carried(), so a fund
+    repaired by hand, the payout just after its split, is ok again."""
+    closes, f, h = _split_then_payout(w, 3, applied=True)
+    rows = dividend.stored_rows(w.store, "FUND")
+    splits = pd.DataFrame({"split": ["2.000000/1.000000"]}, index=[DAYS[397].isoformat()])
+    assert refetch.unapplied(rows, DAYS[390], DAYS[400], {DAYS[400]: [0.30]}, splits) == []
+
+
+def test_an_odd_row_beside_a_split_still_refuses_the_payout_as_not_flat(w, tmp_path, monkeypatch):
+    """The reviewer's B (12-23): the split explains a step on its own session only, and only applied there; an odd
+    row beside it is still an odd row."""
+    closes, f, h = _split_then_payout(w, 1, applied=True)
+    rows = dividend.stored_rows(w.store, "FUND")
+    assert dividend.carried(rows, DAYS[400], 0.30, {DAYS[400]: [0.30]}, {DAYS[399]: 2.0}).verdict == dividend.ALREADY
+    assert dividend.carried(rows, DAYS[400], 0.30, {DAYS[400]: [0.30]}).verdict == dividend.NOT_FLAT
+    w2 = W(tmp_path / "odd", monkeypatch)
+    closes, f, h = _split_then_payout(w2, 1, odd=397, applied=True)
+    rows = dividend.stored_rows(w2.store, "FUND")
+    c = dividend.carried(rows, DAYS[400], 0.30, {DAYS[400]: [0.30]}, {DAYS[399]: 2.0})
+    assert c.verdict == dividend.NOT_FLAT and c.odd[0] in (DAYS[397], DAYS[398])
+    w3 = W(tmp_path / "off", monkeypatch)           # the split's own step 0.49, not the listed 0.5: not explained
+    closes, f, h = _split_then_payout(w3, 1, applied=True, off=0.98)
+    rows = dividend.stored_rows(w3.store, "FUND")
+    c = dividend.carried(rows, DAYS[400], 0.30, {DAYS[400]: [0.30]}, {DAYS[399]: 2.0})
+    assert c.verdict == dividend.NOT_FLAT and c.odd[0] == DAYS[399]
+
 # ---------------------------------------------------------------- a board-only fund (the planner's Q8)
 
 
@@ -1003,6 +1489,7 @@ class Nights:
         self.lists, self.held_on, self.late_fails, self.entry = {}, held_on, set(), 0
         self.fred_fails = False
         self.adjusts = adjusts       # the provider's history adjusted for every payout listed so far (as it is)
+        self.shown = {}              # {ex: ratio}: a real split's raw prices from its ex-date on (split())
         t = self.t
         if held_on is not None:   # the bootstrap stored every day; `t` has no row for that day or later yet
             p = self.store._path("prices")
@@ -1012,8 +1499,19 @@ class Nights:
             monkeypatch.setattr(jobs, "GAP_MAX_WEIGHT", 1.0)
         real_bulk, real_hist, real_fred = eodhd.bulk_last_day, eodhd.history, fred.series
 
+        def real(df, at):          # a real split: the raw prices (and the bulk file's adjusted close) from ex on
+            for ex, k in self.shown.items():
+                on = at >= pd.Timestamp(ex)
+                for c in ("open", "high", "low", "close", "adj_close"):
+                    if c in df.columns:
+                        df.loc[on, c] = pd.to_numeric(df.loc[on, c]) / k
+            return df
+
         def bulk(key, d=None, exchange="US", symbols=None):
             df = real_bulk(key, d, exchange, symbols)
+            if t in df.index and self.shown:
+                df = df.copy()
+                real(df, pd.to_datetime(df["date"]).where(df.index == t, pd.Timestamp.min))   # `t`'s row only
             return df.drop(index=t) if str(d) == str(held_on) and t in df.index else df
 
         def history(sym, key, start=None, end=None):
@@ -1023,6 +1521,8 @@ class Nights:
                 if str(end) == str(held_on) and self.entry in self.late_fails:
                     raise SourceError("down")                            # the late-close call fails
             h = real_hist(sym, key, start, end)
+            if self.shown and sym.split(".")[0] == t and len(h):
+                h = real(h.copy(), pd.Series(h.index, index=h.index))
             if self.adjusts and sym.split(".")[0] == t and len(h):
                 h = h.copy()
                 for d, x in self.lists.items():
@@ -1058,8 +1558,14 @@ class Nights:
         self.lists[str(ex)] = {"dividends": pd.DataFrame({"code": [self.t], "dividend": [share * c]})}
         return share * c, 1 - share
 
-    def split(self, ex, text="2.000000/1.000000"):
+    def split(self, ex, text="2.000000/1.000000", real=True):
+        """A split ex `ex` on that night's list; `real`: in the provider's shape, its raw prices divided by the
+        split from the ex-date on, in the bulk file and the history (whose adjusted close does not carry it). The
+        per-symbol history's shape is observed (run 51236442796: raw closes halve at the ex-date); that the bulk
+        file on the split night itself carries the post-split close is assumed here, not observed (the planner)."""
         self.lists[str(ex)] = {"splits": pd.DataFrame({"code": [self.t], "split": [text]})}
+        if real:
+            self.shown[ex] = basis._split_factor(text)
 
     def run(self, d):
         self.entry += 1

@@ -14,9 +14,12 @@ actions carried from the latest saved pack) is settled on the stored rows, oldes
   a cross-check;
 - a split: first the stored factor at its ex-date (split_state, dividend.split_carried): already stepping by the
   split, nothing is written; neither that nor flat, or flat with the listed step on a session near it, it is held,
-  for mca rebase by hand. Flat: the full re-fetch when the history carries the split's own
-  step and steps nowhere a list does not name; otherwise the split's factor goes onto the kept rows. A split
-  night never ends with the split unapplied, and a split is never applied twice.
+  for mca rebase by hand. Flat: a split is never written on the list alone (the planner and the reviewer, 12-23).
+  The ex-date's return as the write would leave it is read beside the raw one (dividend.split_shown): the closes
+  show it, it is written; they contradict it, it is held; they cannot tell, it is written only when the provider's
+  history carries the split's own step (split_found), else held. Written: the full re-fetch when the history
+  carries the step and steps nowhere a list does not name; otherwise the split's factor goes onto the kept rows. A
+  split is never applied twice. A held split is judged again each night from the name's own split list (_relist).
 
 Every action of one ex-date is settled, held, waited for and carried together, as a group.
 
@@ -43,6 +46,9 @@ from .store import PRICE_COLS
 RESTATED = 1e-9                          # jobs.RESTATED: raw closes this close are the same close
 NO_AMOUNT = "no amount listed"           # a held KIND of the night's own (the planner's Q6)
 SPLIT_DIFFERS = dividend.SPLIT_DIFFERS   # a split's stored step neither flat nor as listed (dividend.split_carried)
+SPLIT_UNSHOWN = dividend.SPLIT_UNSHOWN   # a split's write the closes do not show (dividend.split_shown)
+SPLIT_HOLDS = (SPLIT_DIFFERS, SPLIT_UNSHOWN)   # judged again each night from the name's own split list
+ABSENT_NIGHTS = 2                        # a held split's listing gone this many nights running ends the hold
 LIST_ONLY_KIND = "list only"             # "payout not confirmed: list only"
 LIST_ONLY_CAP = 0.03                     # a list-only payout above this step is held, not applied (M3)
 CARRY_SESSIONS = 5                       # holds and pending actions come from the latest saved pack this far back
@@ -53,16 +59,17 @@ WAIT_EX = "no close on the ex-date"
 WAIT_BEFORE = "no close on the session before the ex-date"
 WAIT_FETCH = "history not re-fetched"
 # Outcomes.
-WRITTEN, ALREADY, WITHIN, HELD, PENDING, FULL, NOTHING = (
-    "written", "already applied", "within rounding", "held", "pending", "full", "nothing to scale")
+WRITTEN, ALREADY, WITHIN, HELD, PENDING, FULL, NOTHING, WITHDRAWN = (
+    "written", "already applied", "within rounding", "held", "pending", "full", "nothing to scale", "listing withdrawn")
 
 
 def reason(kind: str, since: date | str, nights: int, why: str | None = None) -> str:
     """The held-back reason: fixed words, the KIND, and how long the hold has lasted (the reviewer's change 4). A
     split held as not as listed carries its `why` too, the stored step and the listed one, since the repair is
-    chosen from them (the planner's (g), 12-23)."""
+    chosen from them (the planner's (g), 12-23); so does one the closes do not show, the listed split and the
+    ex-date returns (the planner, 12-23)."""
     prefix = CONFIRM_PREFIX if kind == LIST_ONLY_KIND else PAYOUT_PREFIX
-    what = f"{kind} ({why})" if why and kind == SPLIT_DIFFERS else kind
+    what = f"{kind} ({why})" if why and kind in SPLIT_HOLDS else kind
     return f"{prefix}: {what}; held since {since}, night {nights}"
 
 
@@ -219,7 +226,9 @@ class Book:
     `tonight` is the same night's completeness.basis stored by an earlier entry (the reviewer's A4); `since` the
     first night of each carried (ticker, ex-date); `due` the carried actions to settle tonight; `carried` how each
     carried (ticker, ex-date) stood, ("held", KIND) or ("pending", why), so a night that cannot settle it records it
-    as it was; `recheck` the date-dispute holds no amount can end, tried against tonight's history."""
+    as it was; `recheck` the date-dispute holds no amount can end, tried against tonight's history; `relist` the
+    carried split holds, judged again tonight from the name's own split list; `withdrawn` {actions, since, nights,
+    moved_to} the split holds that ended tonight because the list no longer names them (the planner, 12-23)."""
     day: date
     held: dict = field(default_factory=dict)
     pending: dict = field(default_factory=dict)
@@ -235,16 +244,21 @@ class Book:
     late_rows: dict = field(default_factory=dict)    # {ticker: [dates]}: such rows inserted tonight (D1)
     carried: dict = field(default_factory=dict)
     recheck: dict = field(default_factory=dict)      # {ticker: {ex-date: the hold}}
+    relist: dict = field(default_factory=dict)       # {(ticker, ex-date): a carried split hold}, judged again
+    withdrawn: dict = field(default_factory=dict)    # {ticker: {ex-date: a split hold its listing gone ended}}
 
     def first_night(self, t: str, ex: date) -> str:
         return self.since.get((t, str(ex)), str(self.day))
 
-    def hold(self, t: str, a: dict | list[dict], kind: str, why: str | None = None) -> None:
+    def hold(self, t: str, a: dict | list[dict], kind: str, why: str | None = None, absent: int | None = None
+             ) -> None:
         g = _group(a)
         since = self.first_night(t, g[0]["ex"])
         e = {"kind": kind, "since": since, "nights": nights(since, self.day), "actions": [_act(x) for x in g]}
         if why:
             e["why"] = why
+        if absent:          # nights running a held split's own list was read and did not name it
+            e["absent"] = absent
         self.held.setdefault(t, {})[str(g[0]["ex"])] = e
         self.pending.get(t, {}).pop(str(g[0]["ex"]), None)
 
@@ -263,7 +277,8 @@ class Book:
         if was is None:
             return False
         if was[0] == "held":
-            self.hold(t, group, was[1])
+            e = self.relist.get((t, str(group[0]["ex"]))) or {}
+            self.hold(t, group, was[1], e.get("why"), e.get("absent"))
         else:
             self.wait(t, group, was[1])
         return True
@@ -305,7 +320,7 @@ class Book:
         """completeness.basis: only the keys with an entry, so a night with nothing to record keeps its pack as it
         was (the planner's M1: nothing is carried but the holds and the pending actions)."""
         out = {"within_rounding": self.within, "applied": self.applied, "history_differs": self.differs,
-               "held": self.held, "pending": self.pending, "missing_rows": self.missing}
+               "held": self.held, "pending": self.pending, "missing_rows": self.missing, "withdrawn": self.withdrawn}
         rec = {k: {t: (dict(sorted(v.items())) if isinstance(v, dict) else v) for t, v in sorted(x.items()) if v}
                for k, x in out.items()}
         rec = {k: v for k, v in rec.items() if v}
@@ -329,7 +344,8 @@ def by_ex(acts: list[dict]) -> dict[date, list[dict]]:
 def carry(book: Book, prev: dict, store, log_fn, s=None) -> None:
     """The holds and pending actions of the latest saved pack (prev: its completeness.basis). A hold ends when the
     stored factor carries every action of its ex-date (mca dividend by hand); a hold for no amount is tried again
-    (the planner's Q6) and so is every pending action; a date-dispute hold no amount can end (a run for a past day
+    (the planner's Q6), and so is every pending action and every split hold (judged first from the name's own split
+    list: _relist); a date-dispute hold no amount can end (a run for a past day
     holds a name so when no list names it) waits for tonight's history (`recheck`, the reviewer's 5, 12-23). `s`:
     the settings, for the name's own list when the stored factor is not flat near a held payout (the reviewer's 4)."""
     gone, still = [], []
@@ -343,6 +359,10 @@ def carry(book: Book, prev: dict, store, log_fn, s=None) -> None:
                 continue
             if _in_factor(s, store, t, g, log_fn):
                 gone.append(f"{t} ex {ex}: the held {'split' if any(a['kind'] == 'split' for a in g) else 'payout'}")
+                continue
+            if e.get("kind") in SPLIT_HOLDS:     # judged again tonight from its own split list (the planner, 12-23)
+                book.relist[(t, ex)] = e
+                book.due.setdefault(t, []).extend(g)
                 continue
             book.held.setdefault(t, {})[ex] = dict(e, nights=nights(e["since"], book.day))
             if e.get("kind") == dividend.DATE_DISPUTE and any(_num(a.get("amount")) is None for a in g):
@@ -406,9 +426,10 @@ def _in_factor(s, store, ticker: str, group: list[dict], log_fn) -> bool:
     xs = [float(a["amount"]) for a in group]
     c = dividend.carried(rows, ex, sum(xs), {ex: xs})
     if c.verdict == dividend.NOT_FLAT and s is not None:
-        own = _own_dividends(s, ticker, ex - timedelta(days=dividend.LIST_DAYS), log_fn)
-        if own:
-            c = dividend.carried(rows, ex, sum(xs), {**own, ex: xs})
+        start = ex - timedelta(days=dividend.LIST_DAYS)
+        own, own_s = _own_dividends(s, ticker, start, log_fn), _own_splits(s, ticker, start, log_fn)
+        if own or own_s:
+            c = dividend.carried(rows, ex, sum(xs), {**(own or {}), ex: xs}, own_s)
     return c.verdict == dividend.ALREADY
 
 
@@ -531,12 +552,33 @@ def _own_dividends(s, ticker: str, start: date, log_fn) -> dict | None:
         return None
 
 
+
+def _own_splits(s, ticker: str, start: date, log_fn) -> dict[date, float] | None:
+    """The name's own split list from `start`, {ex-date: ratio} (one call, read where its dividend list is read: a
+    stored step near a payout may be a split's, the reviewer's B, 12-23)."""
+    from .data import eodhd
+    from .data.http import SourceError
+    from .jobs import symbol
+
+    try:
+        frame = eodhd.splits(symbol(ticker), s.eodhd_key, start)
+    except SourceError as e:
+        log_fn(f"  {ticker}: its split list was not read ({e})")
+        return None
+    out = {}
+    for d, x in zip(frame.index, frame["split"] if "split" in frame.columns else [], strict=False):
+        k = basis._split_factor(x)
+        if k:
+            out[pd.Timestamp(d).date()] = k
+    return out
+
 def _payouts(s, store, t: str, day: date, groups: list[tuple[date, list[dict]]], h: pd.DataFrame, book: Book,
-             log_fn) -> dict[date, Outcome]:
+             log_fn, split_steps: dict[date, float] | None = None) -> dict[date, Outcome]:
     """Every payout due for `t` tonight, oldest ex-date first, on the stored rows. Several not yet in the store are
     planned in turn on the rows as the earlier ones leave them, the factor at R of each the product of its own and
     every later one's 1 / f, and written once; a refusal of any of them holds them all and writes nothing (the
-    planner and the reviewer, 12-23: they must not block each other, as mca dividend's "apply those first" would)."""
+    planner and the reviewer, 12-23: they must not block each other, as mca dividend's "apply those first" would).
+    `split_steps`: tonight's listed splits for the name, {ex-date: ratio} (the reviewer's B, 12-23)."""
     orig = dividend.stored_rows(store, t)
     rows = orig.copy()
     out: dict[date, Outcome] = {}
@@ -552,21 +594,24 @@ def _payouts(s, store, t: str, day: date, groups: list[tuple[date, list[dict]]],
     done: list[tuple[_Ready, dividend.Plan]] = []
     for k, r in enumerate(ready):
         also = [(q.ex, sum(q.amounts)) for q in ready[k + 1:]
-                if dividend.carried(rows, q.ex, sum(q.amounts), divs).verdict != dividend.ALREADY]
+                if dividend.carried(rows, q.ex, sum(q.amounts), divs, split_steps).verdict != dividend.ALREADY]
         dates = list(rows["date"])
         i = dates.index(r.ex)
         log_fn(f"  {t}: the listed payout ex {r.ex}, on the stored rows"
                + (f" (over the close on {dates[i - 1]}, the last stored)" if r.gap else "")
                + (f" (with {len(also)} later payout{'s' if len(also) > 1 else ''} due tonight)" if also else "") + ":")
         p = dividend.plan(t, rows, r.ex, r.amounts, divs, at, splits=None, night=True, require_r=r.gap, also=also,
-                          out=log_fn)
+                          split_steps=split_steps, out=log_fn)
         if p.outcome == dividend.REFUSED and p.kind in (dividend.NOT_FLAT, dividend.DATE_DISPUTE):
             # A step near the ex-date: the name's own list may name a payout there, one tonight's list does not
-            # (listed on its own night, applied since): read before refusing (the planner, 12-23).
-            own = _own_dividends(s, t, r.ex - timedelta(days=dividend.LIST_DAYS), log_fn)
-            if own:
-                p = dividend.plan(t, rows, r.ex, r.amounts, {**own, **divs}, at, splits=None, night=True,
-                                  require_r=r.gap, also=also, out=log_fn)
+            # (listed on its own night, applied since): read before refusing (the planner, 12-23). Its own split
+            # list too, for a split stored near it (the reviewer's B, 12-23).
+            start = r.ex - timedelta(days=dividend.LIST_DAYS)
+            own, own_s = _own_dividends(s, t, start, log_fn), _own_splits(s, t, start, log_fn)
+            if own or own_s:
+                p = dividend.plan(t, rows, r.ex, r.amounts, {**(own or {}), **divs}, at, splits=None, night=True,
+                                  require_r=r.gap, also=also, split_steps={**(own_s or {}), **(split_steps or {})},
+                                  out=log_fn)
         o = _one(t, r, p, book, s, rows, log_fn)
         if o is not None and o.status == HELD and (done or also):
             names = ", ".join(str(q.ex) for q, _ in done) + (", " if done else "") + str(r.ex)
@@ -691,7 +736,16 @@ def _split(s, store, t: str, day: date, ex: date, group: list[dict], h: pd.DataF
                "(mca rebase)")
         return Outcome(HELD, SPLIT_DIFFERS, entry={"why": why})
     found = split_found(rows, h, ex, ratio)
-    if found and not unexplained(rows, h, day, listed, splits):
+    full = found and not unexplained(rows, h, day, listed, splits)
+    xr = split_returns(rows, i, ratio)
+    shown = dividend.split_shown(xr)
+    if shown == dividend.CONTRADICTED or (shown == dividend.UNSURE and not found):
+        why = unshown_why(xr, group, shown, found)
+        n = nights(book.first_night(t, ex), day)
+        log_fn(f"  {t}: the split ex {ex} not applied: {why}; nothing written; held, judged again each night"
+               + (BY_HAND if n >= RETRY_SESSIONS else ""))
+        return Outcome(HELD, SPLIT_UNSHOWN, entry={"why": why})
+    if full:
         store.upsert_prices(h)
         log_fn(f"  {t}: the split ex {ex} is in the history (factor 1 / {ratio:.6g}); the history is written in full")
         return Outcome(FULL, entry=dict(entry, how="history"))
@@ -714,25 +768,127 @@ def _split(s, store, t: str, day: date, ex: date, group: list[dict], h: pd.DataF
     return Outcome(WRITTEN, entry=dict(entry, how=how))
 
 
+BY_HAND = "; for a decision by hand"     # a split hold's nightly line from night RETRY_SESSIONS on (the planner)
+MOVED_DAYS = 7     # a listing moved to a date this many calendar days from the ex-date, up to tonight, is judged
+
+
+def split_returns(rows: pd.DataFrame, i: int, ratio: float) -> dividend.ExReturns:
+    """The ex-date's returns (dividend.ex_returns) if the split at session i were written: the stored rows before it
+    divided by `ratio`. The history is written in full only when it carries that step (split_found, to its
+    tolerance), so the same returns stand for that write."""
+    adj = pd.to_numeric(rows["adj_close"], errors="coerce").to_numpy(dtype=float)
+    close = pd.to_numeric(rows["close"], errors="coerce").to_numpy(dtype=float)
+    return dividend.ex_returns(adj, close, i, adj[i - 1] / ratio, adj[i])
+
+
+def unshown_why(xr: dividend.ExReturns, group: list[dict], shown: str, found: bool) -> str:
+    """A split held as not shown in the closes, in words: what is listed, the raw ex-date return and the one the
+    write would leave, with their z when there is a scale (the planner, 12-23)."""
+    what = ", ".join(f"{a['kind']} {_num(a.get('amount')) or 0.0:g}" for a in group)
+    z = (lambda r: f" (z {xr.z(r):+.1f})") if xr.judged else (lambda r: "")
+    said = ("the closes contradict it" if shown == dividend.CONTRADICTED
+            else "the closes cannot tell and the history has no step at it")
+    return (f"listed {what}: raw return {xr.r_raw:+.1%}{z(xr.r_raw)}, after the write {xr.r_new:+.1%}{z(xr.r_new)}"
+            f"{'' if xr.judged else f' ({xr.n} stored returns, no scale)'}; {said}"
+            + ("; the history carries it" if found and shown == dividend.CONTRADICTED else ""))
+
+
+def _relist(s, store, t: str, day: date, due: list[dict], book: Book, log_fn) -> tuple[list[dict], dict]:
+    """The carried split holds of `t` judged first from the name's own split list, read once (the planner and the
+    reviewer, 12-23). Still listed at its ex-date: settled tonight on the list's ratio now (a corrected ratio or the
+    same; the stored factor, the closes and the history decide as on its first night). A failed read: held as it
+    stood. Not listed, ABSENT_NIGHTS nights running, from lists really read: the hold ends, nothing written,
+    recorded as withdrawn, only if the stored factor is flat at the ex-date with no split-sized step near it, or
+    steps as listed on the session the list now names (the split was stored there); otherwise it stays held for a
+    repair by hand. A payout of the same date goes back as due and takes the payout path tonight. A split the
+    list now names on another session near the ex-date, up to tonight, is judged there tonight. Returns tonight's
+    due actions and the outcomes already settled, by ex-date."""
+    mine = {ex: g for ex, g in by_ex(due).items() if (t, str(ex)) in book.relist}
+    if not mine:
+        return due, {}
+    fixed: dict[date, Outcome] = {}
+    own = _own_splits(s, t, min(mine) - timedelta(days=dividend.LIST_DAYS), log_fn)
+    keep = [a for a in due if a["ex"] not in mine]
+    rows = dividend.stored_rows(store, t)
+    dates = list(rows["date"])
+    for ex, g in sorted(mine.items()):
+        e = book.relist[(t, str(ex))]
+        n = nights(book.first_night(t, ex), day)
+        tail = BY_HAND if n >= RETRY_SESSIONS else ""
+        if own is None:
+            log_fn(f"  {t} ex {ex}: its split list was not read; still held as it stood{tail}")
+            keep.extend(g)
+            fixed[ex] = Outcome(HELD, e.get("kind"), entry={"why": e.get("why")})
+            continue
+        if ex in own:
+            was = math.prod(float(a["amount"]) for a in g if a["kind"] == "split")
+            if abs(own[ex] / was - 1.0) > 1e-9:
+                log_fn(f"  {t} ex {ex}: its split list now gives the split as {own[ex]:g} (was {was:g})")
+            keep.extend(dict(a, amount=own[ex]) if a["kind"] == "split" else a for a in g)
+            continue
+        i = dates.index(ex) if ex in dates else None
+        moved = sorted(d for d in own if d != ex and d <= day and abs((d - ex).days) <= MOVED_DAYS)
+        for d in moved:
+            if not any(a["ex"] == d for a in keep) and (t, str(d)) not in book.since:
+                log_fn(f"  {t} ex {ex}: its split list now names the split ex {d} ({own[d]:g}); judged there tonight")
+                keep.append({"ex": d, "kind": "split", "amount": own[d], "text": f"split {own[d]:g} (moved from {ex})"})
+        absent = int(e.get("absent") or 0) + 1
+        if absent < ABSENT_NIGHTS:
+            log_fn(f"  {t} ex {ex}: its split list no longer names it (night {absent} of {ABSENT_NIGHTS}); still "
+                   f"held{tail}")
+            keep.extend(g)
+            fixed[ex] = Outcome(HELD, e.get("kind"), entry={"why": e.get("why"), "absent": absent})
+            continue
+        sc = split_state(rows, ex, g) if i else None
+        at = sc.near[0] if sc is not None and sc.near and sc.near[0] in own else None
+        if sc is None or not (sc.verdict is None or at is not None):
+            log_fn(f"  {t} ex {ex}: its split list no longer names it, but the stored factor steps at or near it; "
+                   f"still held for a repair by hand (mca rebase)")
+            keep.extend(g)
+            fixed[ex] = Outcome(HELD, e.get("kind"), entry={"why": e.get("why"), "absent": absent})
+            continue
+        since = book.first_night(t, ex)
+        w = {"actions": [_act(a) for a in g], "since": since, "nights": n}
+        if at is not None:
+            w["moved_to"] = str(at)
+        book.withdrawn.setdefault(t, {})[str(ex)] = w
+        pays = [a for a in g if a["kind"] != "split"]
+        log_fn(f"  {t} ex {ex}: its split list has not named it for {absent} nights and the stored factor "
+               + (f"steps as listed on {at}, where the list now names it" if at else "is flat there")
+               + "; the listing is withdrawn; no longer held, nothing written"
+               + ("; the payout of the same date is settled as a payout" if pays else ""))
+        keep.extend(pays)
+        if not pays:
+            fixed[ex] = Outcome(WITHDRAWN)
+    return keep, fixed
+
+
 def settle(s, store, t: str, day: date, due: list[dict], h: pd.DataFrame, book: Book, log_fn
            ) -> list[tuple[dict, Outcome]]:
     """Every action due for `t` tonight, on the stored rows, oldest ex-date first (the planner's order: late rows
     are stored before this runs). Returns (the ex-date's actions, their outcome) per ex-date, every action of the
     date in the group (the reviewer's 2, 12-23); the caller records them. A split and a payout on one ex-date are
-    one action: the split path with both factors."""
+    one action: the split path with both factors. A carried split hold is judged first from the name's own split
+    list (_relist)."""
+    due, fixed = _relist(s, store, t, day, due, book, log_fn)
     groups = by_ex(due)
     listed = set(groups)
     splits = {ex for ex, g in groups.items() if any(a["kind"] == "split" for a in g)}
+    ratios = {ex: math.prod(float(a["amount"]) for a in groups[ex] if a["kind"] == "split") for ex in splits
+              if all(_num(a.get("amount")) for a in groups[ex] if a["kind"] == "split")}
     out, run = [], []
 
     def flush():
         if run:
-            got = _payouts(s, store, t, day, list(run), h, book, log_fn)
+            got = _payouts(s, store, t, day, list(run), h, book, log_fn, ratios)
             out.extend((g, got[ex]) for ex, g in run)
             run.clear()
 
     for ex, group in sorted(groups.items()):
-        if ex in splits:
+        if ex in fixed:
+            flush()
+            out.append((group, fixed[ex]))
+        elif ex in splits:
             flush()
             out.append((group, _split(s, store, t, day, ex, group, h, listed, splits, book, log_fn)))
         else:
@@ -807,6 +963,7 @@ def unapplied(rows: pd.DataFrame, since: date, day: date, divs: dict[date, list[
     acts = [{"ex": d, "kind": "dividend", "amount": x} for d, xs in divs.items() for x in xs]
     for d, x in zip(splits.index, splits["split"] if "split" in splits.columns else [], strict=False):
         acts.append({"ex": pd.Timestamp(d).date(), "kind": "split", "amount": basis._split_factor(x)})
+    ratios = {a["ex"]: a["amount"] for a in acts if a["kind"] == "split" and a["amount"]}  # its own splits (B)
     dates = list(rows["date"])
     out = []
     for ex, g in sorted(by_ex([a for a in acts if since <= a["ex"] <= day]).items()):
@@ -821,7 +978,7 @@ def unapplied(rows: pd.DataFrame, since: date, day: date, divs: dict[date, list[
                 out.append(f"{what} ex {ex}: not in the stored factor")
         else:
             xs = [float(a["amount"]) for a in g]
-            v = dividend.carried(rows, ex, sum(xs), divs).verdict
+            v = dividend.carried(rows, ex, sum(xs), divs, ratios).verdict
             if v != dividend.ALREADY:
                 out.append(f"{what} ex {ex}: not in the stored factor ({v or 'no step there'})")
     return out

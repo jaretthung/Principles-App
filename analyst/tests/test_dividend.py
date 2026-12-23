@@ -488,7 +488,8 @@ def test_already_applied_is_read_through_the_one_function(w, monkeypatch):
     # nothing else, so the nightly guard and the end of a carried hold, which call it too, cannot disagree with it.
     _real(w, "UUP")
     assert dividend.carried(dividend.stored_rows(w.store, "UUP"), EX, 0.71324, {EX: [0.71324]}).verdict is None
-    monkeypatch.setattr(dividend, "carried", lambda rows, ex, v, divs: dividend.Carried(dividend.ALREADY, (0.0, 0.0)))
+    monkeypatch.setattr(dividend, "carried",
+                        lambda rows, ex, v, divs, splits=None: dividend.Carried(dividend.ALREADY, (0.0, 0.0)))
     code, lines = _run(w, "UUP")
     assert code == 0 and lines[-1].startswith("UUP: already applied:")
 

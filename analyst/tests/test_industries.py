@@ -272,6 +272,60 @@ def test_a_stale_fund_whose_history_differs_with_no_listed_action_stays_not_ok(t
                             "it since, but the history differs from the stored rows: ") for x in logged), logged
 
 
+
+@pytest.mark.usefixtures("fake_sources")
+@pytest.mark.parametrize("night", ["listed again", "its lists unread", "its history call fails", "listing withdrawn"])
+def test_a_fund_held_for_a_split_not_shown_is_judged_again_each_night_within_the_cap(tmp_path, world, monkeypatch,
+                                                                                     night):
+    """U-B1b's follow-up (the planner's 11:31Z, 3): a board-only fund whose split the closes did not show (a false
+    two-for-one listed on its first failed night, its raw closes not halved) takes no new machinery. Each night
+    within the cap its nights' lists are read again and the split settled again through the same test: still listed,
+    held again, nothing written. A list that cannot be read never counts as the listing gone, and a failed history
+    call keeps the record: not ok either way, nothing written. Withdrawn (no list names it now): the fund goes to
+    the no-listed-action check, ok again only as its history agrees with the stored rows, nothing written."""
+    day = world.dates[-4].date()
+    first = world.dates[-6].date()
+    since_back = (day - first).days
+    why = "listed split 2: raw return +0.0% (z +0.0), after the write +100.0% (z +99.0); the closes contradict it"
+    s, store, day, since, asked, calls, before = _stale_xrt(
+        tmp_path, world, monkeypatch, since_back, reason=refetch.reason(refetch.SPLIT_UNSHOWN, first, 1, why))
+    split = {"splits": pd.DataFrame({"code": ["XRT"], "split": ["2.000000/1.000000"]}), "dividends": pd.DataFrame()}
+    none = {"splits": pd.DataFrame(), "dividends": pd.DataFrame()}
+
+    def actions(key, d, exchange="US"):
+        if night == "its lists unread" and d < day:
+            raise SourceError("corporate actions: 503")
+        return split if (str(d) == str(first) and night != "listing withdrawn") else none
+
+    monkeypatch.setattr(eodhd, "corporate_actions", actions)
+    if night == "its history call fails":
+        real = eodhd.history
+
+        def history(sym, key, start=None, end=None):
+            if sym.startswith("XRT.") and end is None:
+                raise SourceError("history: 503")
+            return real(sym, key, start, end)
+
+        monkeypatch.setattr(eodhd, "history", history)
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
+    _xrt_rows_kept(store, day, before)
+    stale = store.stale_funds(day)
+    if night == "listing withdrawn":
+        assert stale == {}, logged
+        return
+    assert set(stale) == {"XRT"} and stale["XRT"]["since"] == str(since), logged
+    if night == "listed again":
+        assert stale["XRT"]["reason"].startswith(f"{refetch.PAYOUT_PREFIX}: split not shown in the closes (listed "
+                                                 "split 2: raw return "), stale
+        assert any(f"XRT: the split ex {first} not applied: " in x and "the closes contradict it" in x
+                   for x in logged), logged
+    elif night == "its lists unread":
+        assert "  XRT (industry fund, board only): not retried tonight; its lists were not read" in logged
+    else:
+        assert any(x.startswith("  XRT (industry fund, board only): re-fetch after a split or dividend failed")
+                   for x in logged), logged
+
 def _own_lists(monkeypatch, divs=(), splits=()):
     """XRT's own dividend and split lists, as eodhd.dividends and eodhd.splits serve them."""
     asked = []
@@ -344,10 +398,36 @@ def test_a_fund_beyond_the_retry_cap_repaired_by_hand_is_ok_the_next_night(tmp_p
 def test_a_funds_split_is_applied_once_when_its_night_runs_twice(tmp_path, world, monkeypatch):
     """The reviewer's 1 (12-23), full nights: XRT splits two for one; the first entry is saved incomplete (FRED
     down) and the second recomputes the day. A fund is never in the pack, so no record of the first entry's split
-    is kept: the stored factor decides, and the split's factor is 0.5 after both entries, not 0.25."""
+    is kept: the stored factor decides, and the split's factor is 0.5 after both entries, not 0.25. In the provider's
+    shape: XRT's raw prices halve from the ex-date on, in the bulk file and the history (U-B1b's follow-up, 12-23:
+    a split is applied only when the closes show it). That the bulk file on the split night carries the post-split
+    close is assumed, not observed; the per-symbol history's shape is (run 51236442796)."""
     s, store = _booted(tmp_path, monkeypatch)
     day = world.dates[-4].date()
     monkeypatch.setattr(jobs, "today_et", lambda: day)
+    real_bulk, real_hist = eodhd.bulk_last_day, eodhd.history
+    px = ("open", "high", "low", "close", "adj_close")
+
+    def bulk(key, d=None, exchange="US", symbols=None):
+        df = real_bulk(key, d, exchange, symbols).copy()
+        on = (df.index == "XRT") & (pd.to_datetime(df["date"]) >= pd.Timestamp(day)).to_numpy()
+        for c in px:
+            if c in df.columns:
+                df.loc[on, c] = pd.to_numeric(df.loc[on, c]) / 2
+        return df
+
+    def history(sym, key, start=None, end=None):
+        h = real_hist(sym, key, start, end)
+        if sym.startswith("XRT.") and len(h):
+            h = h.copy()
+            on = h.index >= pd.Timestamp(day)
+            for c in px:
+                if c in h.columns:
+                    h.loc[on, c] = pd.to_numeric(h.loc[on, c]) / 2
+        return h
+
+    monkeypatch.setattr(eodhd, "bulk_last_day", bulk)
+    monkeypatch.setattr(eodhd, "history", history)
     split = {"splits": pd.DataFrame({"code": ["XRT"], "split": ["2.000000/1.000000"]}), "dividends": pd.DataFrame()}
     none = {"splits": pd.DataFrame(), "dividends": pd.DataFrame()}
     monkeypatch.setattr(eodhd, "corporate_actions", lambda key, d, exchange="US": split if str(d) == str(day) else none)

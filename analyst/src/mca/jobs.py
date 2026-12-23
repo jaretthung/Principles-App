@@ -863,7 +863,7 @@ def _settle_name(s: Settings, store: Store, t: str, day: date, due: list[dict], 
                 _record_refetch(store, t, day, False, say, log_fn)
             continue
         if o.status == refetch.HELD:
-            book.hold(t, a, o.kind, (o.entry or {}).get("why"))
+            book.hold(t, a, o.kind, (o.entry or {}).get("why"), (o.entry or {}).get("absent"))
         elif o.status == refetch.PENDING:
             book.wait(t, a, o.kind)
         elif o.status == refetch.WITHIN:
@@ -889,11 +889,14 @@ def _settle_name(s: Settings, store: Store, t: str, day: date, due: list[dict], 
     if missing:
         book.missing[t] = missing
     # A date-dispute hold no amount can end (a run for a past day holds a name so when no list names it) ends once
-    # tonight's history agrees with the stored rows at every date no list names (the reviewer's 5, 12-23).
+    # tonight's history agrees with the stored rows at every date no list names (the reviewer's 5, 12-23), holes
+    # excepted, as in quiet_differs: an old hole in the provider's history is not the step that was held (the
+    # reviewer's C, 12-23).
+    steps = [x for x in differs if x.get("kind") != "hole"]
     for ex, e in sorted(book.recheck.pop(t, {}).items()):
         if (book.held.get(t) or {}).get(ex) is not e:
             continue                                     # held again tonight, on its own grounds
-        if differs:
+        if steps:
             log_fn(f"  {t} ex {ex}: still held: the history still differs from the stored rows")
             continue
         (book.held.get(t) or {}).pop(ex, None)

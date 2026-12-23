@@ -98,6 +98,8 @@ BAD_REF = "ref not stored"            # a --ref that is not a stored session bef
 NO_CLOSE = "no close at ex"           # no adjusted close or close at the ex-date or the session before: at night
 #                                       the action waits for it (the reviewer, 12-23: apart from EXTREME)
 NOT_FLAT = "factor not flat near ex"   # the payout's step at the ex-date, with another step near it (unit U-B1g)
+SPLIT_UNSHOWN = "split not shown in the closes"   # a split's write the closes contradict, or cannot tell
+#                                                   and the history does not carry (unit U-B1b)
 SPLIT_DIFFERS = "split step not as listed"   # a split's stored step neither flat nor as listed, or as listed
 #                                             near the ex-date and not at it (unit U-B1b)
 # Notes a night's record carries with an applied payout.
@@ -143,11 +145,15 @@ class Carried:
     odd: tuple[date, float] | None = None
 
 
-def carried(rows: pd.DataFrame, ex: date, v: float, divs: dict[date, list[float | None]]) -> Carried:
+def carried(rows: pd.DataFrame, ex: date, v: float, divs: dict[date, list[float | None]],
+            splits: dict[date, float] | None = None) -> Carried:
     """G5, the one test of whether the stored rows carry a payout of `v` ex `ex`: mca dividend's "already applied"
     and the nightly guard's, and the test that ends a carried hold (unit U-B1g; the planner, 12-23: one function, no
     second copy). `rows`: the name's stored rows, sorted, `date` as a date, with a stored row and a close before
     `ex`. `divs`: the listed payouts read; a step on a session with a payout listed on it is that payout's own.
+    `splits`: the listed splits read, {ex-date: the split's ratio}; a step on a split's own session is the split's
+    only when split_carried finds that split already applied there (the reviewer's B, 12-23: a payout within NEAR
+    sessions after a split is otherwise held for ever), so an odd row beside a split still refuses.
 
     A step counts only above its row's rounding tolerance: stored factors move by a few 1e-5 to 2e-4 from day to day
     through rounding alone (KRE, XLRE, FXI; the reviewer, 12-23), and at the ex-date such noise, well under the
@@ -168,6 +174,8 @@ def carried(rows: pd.DataFrame, ex: date, v: float, divs: dict[date, list[float 
         for i in range(max(i_ex - NEAR, 1), min(i_ex + NEAR, len(dates) - 1) + 1):
             got = _stored_step(adj, close, i)
             if i == i_ex or got is None or abs(got[0]) <= got[1] or abs(got[0]) < SAME_SIZE * step:
+                continue
+            if dates[i] in (splits or {}) and _split_there(rows, dates[i], splits[dates[i]], divs):
                 continue
             # A listed payout of its own on that session explains that step, but only one in a payout's direction:
             # a cash payout's step is 1 - q = v / c, always positive, and an odd row beside the ex-date always
@@ -238,10 +246,75 @@ def split_carried(rows: pd.DataFrame, ex: date, ratio: float | None, pay: float 
         return SplitCarried(None, q, want)
     return SplitCarried(SPLIT_DIFFERS, q, want)
 
+
+def _split_there(rows: pd.DataFrame, d: date, ratio: float, divs: dict[date, list[float | None]]) -> bool:
+    """Whether the stored factor carries the split ex `d` of `ratio` (with any payout listed on `d`) there."""
+    dates = list(rows["date"])
+    i = dates.index(d)
+    c = float(rows.at[i - 1, "close"]) if i > 0 else float("nan")
+    if not (math.isfinite(c) and c > 0):
+        return False
+    xs = [x for x in divs.get(d, []) if x is not None]
+    whole = basis.implied_ratio([{"ex": d, "kind": "split", "amount": ratio}]
+                                + [{"ex": d, "kind": "dividend", "amount": x} for x in xs], {d: c})
+    return split_carried(rows, d, whole, sum(xs) / c).verdict == ALREADY
+
+
+@dataclass
+class ExReturns:
+    """The ex-date's return stored (r_old), after a write (r_new) and on the raw closes (r_raw), by the code's own
+    formula (Panel.returns: simple, no fill), and the scale of the SCALE_DAYS stored one-day returns before it (n of
+    them): the payout path's G3 and the split path's test read it, each with its own rule (the planner, 12-23)."""
+    r_old: float
+    r_new: float
+    r_raw: float
+    n: int
+    med: float = float("nan")
+    scale: float = float("nan")
+
+    @property
+    def judged(self) -> bool:
+        return self.n >= SCALE_DAYS and math.isfinite(self.scale) and self.scale > 0
+
+    def z(self, r: float) -> float:
+        return (r - self.med) / self.scale if self.judged and math.isfinite(r) else float("nan")
+
+
+def ex_returns(adj: np.ndarray, close: np.ndarray, i_ex: int, new_prev: float, new_ex: float) -> ExReturns:
+    """ExReturns at session i_ex, the write leaving adjusted closes new_prev on the session before and new_ex on it."""
+    old = pd.Series(adj).pct_change(fill_method=None).to_numpy()
+    prior = old[:i_ex][np.isfinite(old[:i_ex])][-SCALE_DAYS:]
+    x = ExReturns(old[i_ex], new_ex / new_prev - 1.0, close[i_ex] / close[i_ex - 1] - 1.0, len(prior))
+    if len(prior) >= SCALE_DAYS:
+        x.med, x.scale = robust_center_scale(prior)
+    return x
+
+
+SHOWN, CONTRADICTED, UNSURE = "shown", "contradicted", "unsure"
+
+
+def split_shown(x: ExReturns) -> str:
+    """What the closes say of a listed split's write (the planner and the reviewer, 12-23: a split is never written
+    on the list alone). With a scale: SHOWN when the raw return is beyond Z_STEP scales and the one after the write
+    is not; CONTRADICTED when the one after the write is beyond Z_STEP and more extreme than the raw; else UNSURE.
+    With none (fewer than SCALE_DAYS returns, or no usable scale): CONTRADICTED when the return after the write is
+    larger in size than the raw one, else UNSURE. UNSURE is written only when the provider's history carries the
+    split's step (split_found); CONTRADICTED never. A return that cannot be computed is UNSURE."""
+    if x.judged:
+        zr, zn = x.z(x.r_raw), x.z(x.r_new)
+        if abs(zr) > Z_STEP and abs(zn) <= Z_STEP:
+            return SHOWN
+        if abs(zn) > Z_STEP and abs(zn) > abs(zr):
+            return CONTRADICTED
+        return UNSURE
+    if abs(x.r_new) > abs(x.r_raw):
+        return CONTRADICTED
+    return UNSURE
+
 def plan(ticker: str, rows: pd.DataFrame, ex: date, on_ex: list[float], divs: dict[date, list[float | None]],
          factor_at, *, splits: pd.DataFrame | None, amount: float | None = None, ref: date | None = None,
          night: bool = False, require_r: bool = False, also: list[tuple[date, float]] | None = None,
-         out=print) -> Plan:
+         split_steps: dict[date, float] | None = None, out=print) -> Plan:
     """The gates and the arithmetic of mca dividend and of the nightly guard, every line printed through `out`;
     nothing is read or written here. `rows`: the name's stored rows, sorted, `date` as a date, with a stored row
     before `ex` and a close on it (the caller checks). `on_ex`: the listed amounts ex `ex`. `divs`: every listed
@@ -258,7 +331,9 @@ def plan(ticker: str, rows: pd.DataFrame, ex: date, on_ex: list[float], divs: di
     `also` (night only): later payouts due for the name tonight, (ex-date, amount), not yet in the stored rows. The
     provider's factor at an R before them carries them too, so the expected factor at R is the product of every
     one's 1 / f, and they are not "payouts the stored closes do not carry" (the planner and the reviewer, 12-23:
-    several payouts due at once are applied oldest to newest and written once, or all refused)."""
+    several payouts due at once are applied oldest to newest and written once, or all refused).
+
+    `split_steps` (night only): the listed splits, {ex-date: ratio}, for carried() (the reviewer's B, 12-23)."""
     from .data.http import SourceError
 
     src, src_adj = ("history", "history") if night else ("bulk file", "bulk-file")
@@ -308,7 +383,7 @@ def plan(ticker: str, rows: pd.DataFrame, ex: date, on_ex: list[float], divs: di
 
     # G5: already applied (carried(), the one test), a date dispute or an amount dispute (nothing is kept but the
     # stored factor).
-    g = carried(rows, ex, v, divs)
+    g = carried(rows, ex, v, divs, split_steps)
     at_ex = g.at_ex
     if g.verdict == NOT_FLAT:
         there = ("with a payout listed there but against a payout's direction" if g.odd[0] in divs
@@ -352,24 +427,23 @@ def plan(ticker: str, rows: pd.DataFrame, ex: date, on_ex: list[float], divs: di
         return refused(WITHIN)
 
     # G3: the ex-date's return, by the code's own formula (Panel.returns: simple, no fill), against its scale.
-    old = pd.Series(adj).pct_change(fill_method=None).to_numpy()
-    prior = old[:i_ex][np.isfinite(old[:i_ex])][-SCALE_DAYS:]
     new_adj = adj.copy()
     before = np.arange(len(adj)) < i_ex
     has = np.isfinite(adj) & (adj > 0)
     new_adj[before & has] = adj[before & has] * f
-    r_old, r_new = old[i_ex], new_adj[i_ex] / new_adj[i_ex - 1] - 1.0
-    r_raw = close[i_ex] / close[i_ex - 1] - 1.0
+    old = pd.Series(adj).pct_change(fill_method=None).to_numpy()
+    xr = ex_returns(adj, close, i_ex, new_adj[i_ex - 1], new_adj[i_ex])
+    r_old, r_new, r_raw = xr.r_old, xr.r_new, xr.r_raw
     judged = True
-    if len(prior) < SCALE_DAYS:
+    if xr.n < SCALE_DAYS:
         if not night:
-            out(f"{ticker}: refused: {len(prior)} stored one-day returns before {ex}, fewer than {SCALE_DAYS}, so the "
+            out(f"{ticker}: refused: {xr.n} stored one-day returns before {ex}, fewer than {SCALE_DAYS}, so the "
                 "ex-date's return cannot be judged; nothing was written")
             return refused(NO_SCALE)
-        out(f"  {len(prior)} stored one-day returns before {ex}, fewer than {SCALE_DAYS}: no large-step test")
+        out(f"  {xr.n} stored one-day returns before {ex}, fewer than {SCALE_DAYS}: no large-step test")
         judged = False
     else:
-        med, scale = robust_center_scale(prior)
+        med, scale = xr.med, xr.scale
         if not (math.isfinite(scale) and scale > 0):
             if not night:
                 out(f"{ticker}: refused: the {SCALE_DAYS} stored one-day returns before {ex} give no usable scale "
@@ -379,7 +453,7 @@ def plan(ticker: str, rows: pd.DataFrame, ex: date, on_ex: list[float], divs: di
                 "large-step test")
             judged = False
     if judged:
-        z = lambda r: (r - med) / scale if math.isfinite(r) and scale and math.isfinite(scale) else float("nan")
+        z = xr.z
         out(f"  c {c:g} on {dates[i_ex - 1]}; f {f:.6f}; step {step:.4%}, {step / scale:.1f} scales (scale "
             f"{scale:.3e}, median {med:.2e}, {SCALE_DAYS} returns before {ex})")
         out(f"  ex-date return: stored {_pct(r_old)} (z {z(r_old):+.2f}); raw {_pct(r_raw)} (z {z(r_raw):+.2f}); "
