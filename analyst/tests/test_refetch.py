@@ -2147,3 +2147,194 @@ def test_names_whose_late_row_is_stored_do_not_count_against_the_cap(tmp_path, m
     monkeypatch.setattr(eodhd, "history", history)
     rows, got = jobs.late_closes(S, store, day, lambda *_: None)
     assert asked == ["B.US"] and got == {"B": str(prev)}
+
+
+# ---------------------------------------------------------------- U-B2a: the one compare, recorded only
+
+
+def _corrected(h, k, by):
+    """The history with its raw close on DAYS[k] moved by `by` (dollars), its factor kept: a provider's revision."""
+    h = h.copy()
+    at = pd.to_datetime(h["date"]) == pd.Timestamp(DAYS[k])
+    f = h.loc[at, "adj_close"] / h.loc[at, "close"]
+    h.loc[at, "close"] = h.loc[at, "close"] + by
+    h.loc[at, "adj_close"] = h.loc[at, "close"] * f
+    return h
+
+
+def _frame_of(closes, factor=None, days=DAYS):
+    factor = factor or [1.0] * len(closes)
+    return pd.DataFrame({"date": days[:len(closes)], "close": closes,
+                         "adj_close": [round(c * x, 6) for c, x in zip(closes, factor, strict=True)]})
+
+
+def _scale_of(frame, n):
+    from mca.stats.robust import robust_center_scale
+    r = pd.Series(frame["adj_close"]).pct_change(fill_method=None).dropna().to_numpy()
+    return robust_center_scale(r[-n:])[1]
+
+
+@pytest.mark.parametrize("n", [59, 60, 252, 400])
+def test_the_bound_follows_the_scale_the_checks_score_with_from_60_returns(n):
+    """The planner (16:42Z, the reviewer's point): min(1e-3, 0.2 x the robust scale of the last 252 stored one-day
+    returns, as robust.score takes it, from 60 returns on); with 59 or fewer, 1e-3 alone."""
+    assert (refetch.PRICE_BOUND, refetch.PRICE_SCALE_SHARE, refetch.PRICE_CENT) == (1e-3, 0.2, 0.01)
+    assert (refetch.PRICE_SCALE_DAYS, refetch.PRICE_SCALE_MIN) == (252, 60)
+    calm = _frame_of(_walk(n + 1, 100.0, 4e-4, 3))
+    got = refetch.price_bound(calm, DAYS[n])
+    if n < 60:
+        assert got == 1e-3
+    else:
+        want = 0.2 * _scale_of(calm, min(n, 252))
+        assert want < 1e-3 and got == pytest.approx(want, rel=1e-12)
+        if n > 252:                                                     # the last 252 only, not all of them
+            assert got != pytest.approx(0.2 * _scale_of(calm, n), rel=1e-9)
+
+
+def test_the_bound_is_a_tenth_of_a_percent_for_a_volatile_name_or_one_with_no_scale():
+    assert refetch.price_bound(_frame_of(_walk(401, 100.0, 2e-2, 3)), DAYS[400]) == 1e-3
+    assert refetch.price_bound(_frame_of([50.0] * 401), DAYS[400]) == 1e-3                       # no usable scale
+    calm = _frame_of(_walk(401, 100.0, 4e-4, 3))
+    assert refetch.price_bound(calm, DAYS[40]) == 1e-3            # the scale is taken from rows up to the date only
+
+
+def test_within_the_bound_is_its_share_of_the_close_or_one_cent():
+    assert refetch.within_bound(155.50, 155.57, 1e-3)            # XBI on 12-22, +0.045% (the planner's run)
+    assert refetch.within_bound(155.50, 155.6555, 1e-3)          # exactly at the bound
+    assert not refetch.within_bound(155.50, 155.66, 1e-3)
+    assert refetch.within_bound(5.00, 5.01, 8e-5)                # one cent is always within it
+    assert refetch.within_bound(5.01, 5.00, 8e-5)
+    assert not refetch.within_bound(5.00, 5.02, 8e-5)
+    assert 82.04 - 82.03 > 0.01 and refetch.within_bound(82.03, 82.04, 1e-5)   # one cent exactly, float residue
+    assert refetch.within_bound(82.04, 82.03, 1e-5) and not refetch.within_bound(82.03, 82.0401, 1e-5)
+
+
+@pytest.mark.parametrize("stored, provider", [(48.095, 48.10), (48.10, 48.095), (51.315, 51.32), (51.32, 51.315)])
+def test_a_half_cent_given_to_the_cent_is_no_difference_either_way_round(stored, provider):
+    """The planner (16:42Z): a later read rounding a stored half cent (CSX, FAST) is not a revision: not listed,
+    not counted, not printed."""
+    assert refetch.rounding_only(stored, provider)
+    closes = _walk(401, 40.0, 4e-3, 1)
+    closes[399] = stored
+    prov = list(closes)
+    prov[399] = provider
+    book = refetch.Book(DAYS[400])
+    lines = []
+    book.compared_tonight("CSX", refetch.compare(_frame_of(closes), _frame_of(prov), DAYS[400], set()), False,
+                          lines.append)
+    assert book.record() == {} and lines == []
+    assert book.counts()["rows_within"] == 0 and book.counts()["names_compared"] == 1
+
+
+def test_a_cent_beyond_the_half_cent_is_a_correction():
+    assert not refetch.rounding_only(48.095, 48.11) and not refetch.rounding_only(48.10, 48.11)
+    # Rounding only, not basis.step_tolerance's 1e-4 floor: three cents on 497.30 (6e-5) is a revision.
+    assert not refetch.rounding_only(497.30, 497.33) and 0.03 / 497.30 < basis.STEP_FLOOR
+
+
+@pytest.mark.parametrize("by, within", [(0.02, True), (1.0, False)])
+def test_a_corrected_raw_close_is_recorded_with_the_bound_and_nothing_is_written_for_it(w, by, within):
+    closes, f, h = _name(w)
+    h = _corrected(h, 399, by)
+    bound = refetch.price_bound(refetch.dividend.stored_rows(w.store, "FUND"), DAYS[400])
+    assert 2e-4 < bound < 1e-3                  # 0.2 x this name's scale; $0.02 on $35 is within it, $1 is not
+    book, lines, _ = _night(w, "FUND", 400, [_div(400, 0.30)], h)
+    rec = book.record()
+    (c,) = rec["price_corrections"]["FUND"]
+    assert c == {"date": str(DAYS[399]), "stored": closes[399], "provider": pytest.approx(closes[399] + by),
+                 "change": pytest.approx(by / closes[399], abs=1e-8), "within": within}, lines
+    assert rec["price_counts"] == {"names_compared": 1, "names_within": int(within), "rows_within": int(within),
+                                   "names_over": int(not within), "rows_over": int(not within)}
+    assert pd.to_numeric(w.rows("FUND")["close"]).tolist() == closes          # no raw close written
+    assert np.allclose(w.adj("FUND")[:400], np.array(closes[:400]) * f, rtol=2e-6, atol=0)   # the payout applied
+    assert any(x.startswith(f"  FUND {DAYS[399]}: the history's raw close ") and x.endswith(
+        f"{'within' if within else 'over'} the bound ({bound:.2e}, one cent allowed); recorded") for x in lines)
+    assert book.count_line() == ("  price corrections in re-fetched histories: "
+                                 + ("1 within the bound on 1 of 1 name compared (100%); 0 over it on 0 (0%)"
+                                    if within else
+                                    "0 within the bound on 0 of 1 name compared (0%); 1 over it on 1 (100%)"))
+
+
+def test_a_night_with_no_correction_keeps_its_record_and_prints_its_count(w):
+    closes, f, h = _name(w)
+    book, lines, _ = _night(w, "FUND", 400, [_div(400, 0.30)], h)
+    assert book.record() == {}, lines
+    assert book.count_line() == ("  price corrections in re-fetched histories: 0 within the bound on 0 of 1 name "
+                                 "compared (0%); 0 over it on 0 (0%)")
+    assert refetch.Book(DAYS[400]).count_line() == ("  price corrections in re-fetched histories: no history "
+                                                    "compared tonight")
+
+
+def test_the_night_count_line_is_printed_with_the_record(w):
+    closes, f, h = _name(w)
+    book, _, _ = _night(w, "FUND", 400, [_div(400, 0.30)], _corrected(h, 398, 0.02))
+    lines, gaps = [], {}
+    jobs._basis_record(book, {}, gaps, lines.append)
+    assert lines[0] == ("  price corrections in re-fetched histories: 1 within the bound on 1 of 1 name compared "
+                        "(100%); 0 over it on 0 (0%)")
+    assert gaps["basis"]["price_corrections"]["FUND"][0]["date"] == str(DAYS[398])
+
+
+def test_a_board_only_fund_is_counted_and_never_in_the_pack(w):
+    closes, f, h = _name(w)
+    book, lines, _ = _night(w, "FUND", 400, [_div(400, 0.30)], _corrected(h, 399, 0.02), fund=True)
+    assert "price_corrections" not in book.record() and "price_counts" not in book.record(), lines
+    assert book.counts() == {"names_compared": 1, "names_within": 1, "rows_within": 1, "names_over": 0,
+                             "rows_over": 0}
+
+
+def test_a_split_written_in_full_keeps_its_corrections_for_a_second_entry(w):
+    closes, stored, h = _split(w)
+    h = _corrected(h, 395, 0.10)
+    first, lines, _ = _night(w, "SPL", 400, [SPLIT], h)
+    rec = first.record()
+    assert rec["applied"]["SPL"][str(DAYS[400])]["how"] == "history", lines           # the full write, as before
+    assert [c["date"] for c in rec["price_corrections"]["SPL"]] == [str(DAYS[395])]
+    assert w.rows("SPL")["close"].iloc[395] == pytest.approx(closes[395] + 0.10)       # written unbounded (U-B2b)
+    again, lines, _ = _night(w, "SPL", 400, [SPLIT], h, book=refetch.Book(DAYS[400], tonight=rec))
+    assert again.record()["price_corrections"] == rec["price_corrections"], lines
+
+
+def test_a_split_the_provider_carries_in_its_raw_closes_is_no_correction():
+    """Raw closes the provider split-adjusts are off the stored ones by the split's ratio before it: the stretch's
+    median, not a correction on every date (factor_steps' rule)."""
+    closes = _walk(401, 80.0, 4e-3, 7)
+    stored = _frame_of(closes[:400] + [round(closes[400] / 2, 2)])
+    prov = _frame_of([round(c / 2, 6) for c in closes[:400]] + [round(closes[400] / 2, 2)])
+    got = refetch.compare(stored, prov, DAYS[400], {DAYS[400]}, {DAYS[400]})
+    assert got["corrections"] == []
+    prov.loc[prov["date"] == DAYS[300], ["close", "adj_close"]] += 0.01           # one cent: always within
+    got = refetch.compare(stored, prov, DAYS[400], {DAYS[400]}, {DAYS[400]})
+    assert [(c["date"], c["within"]) for c in got["corrections"]] == [(str(DAYS[300]), True)]
+
+
+@pytest.mark.parametrize("who", ["provider", "stored"])
+def test_a_moved_step_is_a_date_dispute_with_each_sides_date(who):
+    """The same payout stepping two sessions apart: the history's own factor steps at DAYS[398] while the list and
+    the stored rows say DAYS[400], or the stored rows step at DAYS[398] and the history at DAYS[400]."""
+    closes = _walk(401, 40.0, 4e-3, 1)
+    at = {"provider": (400, 398), "stored": (398, 400)}[who]
+    stored = _frame_of(closes, [0.99 if j < at[0] else 1.0 for j in range(401)])
+    prov = _frame_of(closes, [0.99 if j < at[1] else 1.0 for j in range(401)])
+    got = refetch.compare(stored, prov, DAYS[400], {DAYS[400]})
+    assert [x["kind"] for x in got["steps"]] == ["moved step"]
+    (d,) = got["disputes"]
+    assert d == {"stored_date": str(DAYS[at[0]]), "provider_date": str(DAYS[at[1]]),
+                 "factor": got["steps"][0]["ratio"]}
+
+
+def test_the_counts_on_a_night_shaped_like_the_planners_run_are_ten_rows_on_eight_of_52_names():
+    """The planner's read-only run 51234736451 (12-23): 52 funds, 10 raw closes differ on 8 names, all on the last
+    two sessions, all within the bound (XBI +0.07 on 155.50 the largest). No count of them is a fault."""
+    book = refetch.Book(DAYS[400])
+    for n in range(52):
+        closes = _walk(401, 155.50 if n == 0 else 40.0 + n, 1e-2, 100 + n)
+        stored, prov = _frame_of(closes), _frame_of(closes)
+        for k in ((399, 400) if n < 2 else (400,) if n < 8 else ()):
+            by = 0.07 if n == 0 else 0.01
+            prov.loc[prov["date"] == DAYS[k], ["close", "adj_close"]] += by
+        book.compared_tonight(f"N{n:02d}", refetch.compare(stored, prov, DAYS[400], set()), False, lambda *_: None)
+    assert book.counts() == {"names_compared": 52, "names_within": 8, "rows_within": 10, "names_over": 0,
+                             "rows_over": 0}
+    assert book.count_line() == ("  price corrections in re-fetched histories: 10 within the bound on 8 of 52 names "
+                                 "compared (15%); 0 over it on 0 (0%)")

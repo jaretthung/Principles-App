@@ -744,6 +744,11 @@ def _rebase_past_day(s: Settings, store: Store, day: date, acts_by_day: dict[dat
                 # only on a date a list names. Otherwise none of the name's rows is written, and it is held.
                 stored_t = store.price_rows([t], "1900-01-01", str(day - timedelta(days=1)))
                 acts_t = listed.get(t, [])
+                # U-B2a's compare, before the history is written (recorded only; U-B2b bounds the write).
+                book.compared_tonight(t, refetch.compare(stored_t, h, day - timedelta(days=1),
+                                                         {a["ex"] for a in acts_t},
+                                                         {a["ex"] for a in acts_t if a["kind"] == "split"}),
+                                      t in board_only, log_fn)
                 bad = refetch.unexplained(stored_t, h, day - timedelta(days=1), {a["ex"] for a in acts_t},
                                           {a["ex"] for a in acts_t if a["kind"] == "split"})
                 if bad:
@@ -848,6 +853,9 @@ def _settle_name(s: Settings, store: Store, t: str, day: date, due: list[dict], 
     name, in the fund re-fetch record for a board-only fund (never in the pack: the planner's Q8)."""
     from . import refetch
 
+    # U-B2a's compare, on the rows as stored before tonight's settling writes any (recorded only).
+    book.compared_tonight(t, refetch.compare(refetch.dividend.stored_rows(store, t), h, day, {a["ex"] for a in due},
+                                             {a["ex"] for a in due if a["kind"] == "split"}), fund, log_fn)
     results = refetch.settle(s, store, t, day, due, h, book, log_fn)
     oks = []
     for a, o in results:            # a: every action of one ex-date (the reviewer's 2, 12-23)
@@ -909,6 +917,7 @@ def _settle_name(s: Settings, store: Store, t: str, day: date, due: list[dict], 
 
 def _basis_record(book, held_back: dict[str, str], gaps: dict, log_fn) -> None:
     book.reasons(held_back)
+    log_fn(book.count_line())
     if book.missing:
         n = sum(book.missing.values())
         log_fn(f"  history rows the store lacks, not inserted: {n} across {len(book.missing)} re-fetched "

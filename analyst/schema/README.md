@@ -655,7 +655,8 @@ from `../fixtures/` after reading it.
    payout path. A split the list now names on another date up to tonight, at
    any distance, that the stored factor does not carry, is judged at that
    date the same night, and the old hold does not end on that night, so the
-   split has its own outcome (applied, held or waiting) first. The list is
+   split has its own outcome (applied, held or waiting) first; a date on or
+   before the first stored date is not judged (nothing to scale before it). The list is
    read from 70 calendar days before the name's oldest held ex-date; a split
    dated before that is not seen. From night 10 the
    nightly line adds "for a decision by hand". When the stored factor is not flat near the
@@ -721,6 +722,23 @@ from `../fixtures/` after reading it.
      waited for (above).
    - `no_carry`: no saved pack in the 5 sessions before the day while an
      older one exists, so nothing was carried.
+   - `price_corrections`: per name, each raw close the re-fetched history
+     gives otherwise than the store, read on the rows as stored before
+     tonight's writes (`date`, `stored`, `provider`, `change`, `within`).
+     `within` is the bound: at most min(1e-3, 0.2 x the name's robust scale
+     of its last 252 stored one-day returns, the scale the checks score
+     with, from 60 returns on) of the stored close away, or one cent; a name
+     with fewer than 60 returns, or no usable scale, has 1e-3. Two closes
+     that differ only by rounding at their own decimals (48.095 against
+     48.10) are no difference and are not listed. Recorded
+     only: it holds nothing, and a history written in full (a run for a past
+     day, a split the history shows) carries it into the store as before.
+   - `price_counts`: with `price_corrections`, the night's names compared (a
+     board-only fund included) and the names and rows within and over the
+     bound. The run log prints the same counts every night, none included.
+   - `date_disputes`: per name, each `moved step` of `history_differs` as
+     `stored_date` and `provider_date`, the date each side's own factor steps
+     on (the other is the listed date nearest it), and `factor`.
    A second entry on the same night (it runs only when the first saved the
    day incomplete) keeps the first entry's record.
 

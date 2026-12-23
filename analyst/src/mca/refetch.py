@@ -41,6 +41,7 @@ import pandas as pd
 
 from . import basis, clock, dividend
 from .stats.quality import CONFIRM_PREFIX, PAYOUT_PREFIX, PAYOUT_PREFIXES
+from .stats.robust import robust_center_scale
 from .store import PRICE_COLS
 
 RESTATED = 1e-9                          # jobs.RESTATED: raw closes this close are the same close
@@ -55,6 +56,15 @@ CARRY_SESSIONS = 5                       # holds and pending actions come from t
 RETRY_SESSIONS = 10                      # a stale industry fund is retried while its span is at most this many sessions
 DIFFERS_NO_LIST = "history differs, no listed action"    # a stale fund's reason when no list explains it (D4)
 # Why an action waits (pending): tried again each night.
+# U-B2's bound on a corrected raw close (the planner and the reviewer, 12-23, 16:42Z): within it when the provider's
+# close is at most min(PRICE_BOUND, PRICE_SCALE_SHARE x the name's robust scale of one-day returns) from the stored
+# one, relatively, or at most PRICE_CENT. The scale is the one the checks score with (robust.score): the last
+# PRICE_SCALE_DAYS returns, from PRICE_SCALE_MIN on; with fewer, or no usable scale, PRICE_BOUND alone.
+PRICE_BOUND = 1e-3
+PRICE_SCALE_SHARE = 0.2
+PRICE_CENT = 0.01
+PRICE_SCALE_DAYS = 252    # robust.score's z_lookback
+PRICE_SCALE_MIN = 60      # robust.score's min_z_history
 WAIT_EX = "no close on the ex-date"
 WAIT_BEFORE = "no close on the session before the ex-date"
 WAIT_FETCH = "history not re-fetched"
@@ -110,6 +120,17 @@ def _frame(rows: pd.DataFrame, upto: date) -> pd.DataFrame:
     return d[["adj_close", "close"]].apply(pd.to_numeric, errors="coerce")
 
 
+def _raw_line(s: pd.DataFrame, h: pd.DataFrame, splits) -> tuple[list[date], pd.Series, pd.Series]:
+    """The dates both frames (_frame) have a usable price on, the history's raw close over the stored one on each,
+    and that ratio's median over its stretch between listed `splits` (1 where the raw closes agree)."""
+    both = [d for d in s.index.intersection(h.index)
+            if all(_num(x) is not None for x in (s.at[d, "adj_close"], s.at[d, "close"], h.at[d, "adj_close"],
+                                                  h.at[d, "close"]))]
+    raw = pd.Series([h.at[d, "close"] / s.at[d, "close"] for d in both], index=both, dtype=float)
+    stretch = pd.Series([sum(1 for x in splits if x <= d) for d in both], index=both)
+    return both, raw, raw.groupby(stretch).transform("median")
+
+
 def factor_steps(stored: pd.DataFrame, history: pd.DataFrame, upto: date, splits: set[date] | frozenset = frozenset()
                  ) -> tuple[list[date], list[tuple]]:
     """The steps of q = history factor / stored factor (factor = adj_close / close) across the dates both have, up
@@ -122,12 +143,7 @@ def factor_steps(stored: pd.DataFrame, history: pd.DataFrame, upto: date, splits
     `splits` (1, or a split's ratio where the provider's raw closes carry it), and a date off its stretch's median
     by more than the two closes' rounding is out of line."""
     s, h = _frame(stored, upto), _frame(history, upto)
-    both = [d for d in s.index.intersection(h.index)
-            if all(_num(x) is not None for x in (s.at[d, "adj_close"], s.at[d, "close"], h.at[d, "adj_close"],
-                                                  h.at[d, "close"]))]
-    raw = pd.Series([h.at[d, "close"] / s.at[d, "close"] for d in both], index=both, dtype=float)
-    stretch = pd.Series([sum(1 for x in splits if x <= d) for d in both], index=both)
-    med = raw.groupby(stretch).transform("median")
+    both, raw, med = _raw_line(s, h, splits)
     tol = pd.Series([max(RESTATED, basis.step_tolerance(h.at[d, "close"], s.at[d, "close"])) for d in both],
                     index=both, dtype=float)
     both = [d for d in both if abs(raw[d] / med[d] - 1.0) <= tol[d]]
@@ -202,6 +218,75 @@ def missing_rows(stored: pd.DataFrame, history: pd.DataFrame, before: date) -> i
     return len(h - s)
 
 
+def price_bound(stored: pd.DataFrame, upto: date) -> float:
+    """The relative bound on a corrected raw close: min(PRICE_BOUND, PRICE_SCALE_SHARE x the robust scale of the
+    name's stored one-day returns dated up to `upto`, the last PRICE_SCALE_DAYS of them), the scale the checks
+    score with (robust.score). With fewer than PRICE_SCALE_MIN returns, or no usable scale (a series that never
+    moves): PRICE_BOUND alone. One cent is allowed on top of it (within_bound). The one place the bound is set."""
+    r = _frame(stored, upto)["adj_close"].pct_change(fill_method=None).to_numpy(dtype=float)
+    r = r[np.isfinite(r)][-PRICE_SCALE_DAYS:]
+    if len(r) < PRICE_SCALE_MIN:
+        return PRICE_BOUND
+    sc = robust_center_scale(r)[1]
+    return min(PRICE_BOUND, PRICE_SCALE_SHARE * sc) if math.isfinite(sc) and sc > 0 else PRICE_BOUND
+
+
+def within_bound(stored_close: float, provider_close: float, bound: float) -> bool:
+    """Whether a corrected raw close is within the bound: at most `bound` of the stored close away, or one cent
+    (PRICE_CENT; 1e-9 of float residue allowed, so 155.51 against 155.50 is one cent)."""
+    return abs(provider_close - stored_close) <= max(bound * abs(stored_close), PRICE_CENT) + 1e-9
+
+
+def rounding_only(stored_close: float, provider_close: float) -> bool:
+    """Two raw closes that differ only by rounding, each at its own decimals (basis.tolerance, the rounding part of
+    basis.step_tolerance, without its floor): a later read that gives a stored half cent to the cent (CSX 48.095
+    against 48.10, the planner, 16:42Z) is no difference, either way round."""
+    a, b = float(stored_close), float(provider_close)
+    tol = basis.tolerance(a, b, basis.value_decimals(a, None), basis.value_decimals(b, None))
+    return abs(b / a - 1.0) <= tol
+
+
+def compare(stored: pd.DataFrame, history: pd.DataFrame, upto: date, listed: set[date] | frozenset,
+            splits: set[date] | frozenset = frozenset()) -> dict:
+    """U-B2a's one compare of a re-fetched history with the stored rows, dated up to `upto`. It is recorded only;
+    nothing is written from it (U-B2b bounds the writes).
+    - corrections: every date both have whose history raw close over the stored one is off its stretch's median
+      (_raw_line) by more than RESTATED, relatively, and by more than rounding (rounding_only): {date, stored,
+      provider, change, within}, `within` by
+      price_bound and within_bound. Recorded, not judged here.
+    - disputes: each moved step (unexplained) as {stored_date, provider_date, factor}: the date each side's own
+      factor steps on, the other being the listed date nearest to it.
+    - steps: unexplained's entries, as the cross-check records them.
+    `bound` is the name's relative bound."""
+    s, h = _frame(stored, upto), _frame(history, upto)
+    both, raw, med = _raw_line(s, h, splits)
+    bound = price_bound(stored, upto)
+    out = []
+    for d in both:
+        if abs(raw[d] / med[d] - 1.0) > RESTATED:
+            want = float(s.at[d, "close"] * med[d])
+            got = float(h.at[d, "close"])
+            if rounding_only(want, got):
+                continue
+            out.append({"date": str(d), "stored": round(want, 6), "provider": round(got, 6),
+                        "change": round(got / want - 1.0, 8), "within": within_bound(want, got, bound)})
+    steps = unexplained(stored, history, upto, set(listed), splits)
+    disputes = []
+    moved = [x for x in steps if x["kind"] == "moved step"]
+    fb = factor_steps(stored, history, upto, splits)[0] if moved else []
+    near = [fb.index(x) for x in listed if x in fb]
+    for x in moved if near else []:
+        i = x["rows"]
+        a, b = fb[i - 1], fb[i]
+        j = fb[min(near, key=lambda k: (abs(k - i), k))]
+        q = (h.at[b, "adj_close"] / h.at[b, "close"]) / (h.at[a, "adj_close"] / h.at[a, "close"])
+        own = abs(q - 1.0) > dividend.step_tolerance(h.at[a, "adj_close"], h.at[a, "close"], h.at[b, "adj_close"],
+                                                     h.at[b, "close"])
+        disputes.append({"stored_date": str(j if own else b), "provider_date": str(b if own else j),
+                         "factor": x["ratio"]})
+    return {"bound": bound, "corrections": out, "disputes": disputes, "steps": steps}
+
+
 def _history_at(history: pd.DataFrame):
     h = history.copy()
     h["date"] = pd.to_datetime(h["date"]).dt.date
@@ -238,7 +323,9 @@ class Book:
     carried (ticker, ex-date) stood, ("held", KIND) or ("pending", why), so a night that cannot settle it records it
     as it was; `recheck` the date-dispute holds no amount can end, tried against tonight's history; `relist` the
     carried split holds, judged again tonight from the name's own split list; `withdrawn` {actions, since, nights,
-    moved_to} the split holds that ended tonight because the list no longer names them (the planner, 12-23)."""
+    moved_to} the split holds that ended tonight because the list no longer names them (the planner, 12-23).
+    U-B2a's compare (refetch.compare): `corrections` and `disputes` per pack name; `compared` {ticker: its
+    corrections} for every name whose history was compared tonight, a board-only fund included, for the counts."""
     day: date
     held: dict = field(default_factory=dict)
     pending: dict = field(default_factory=dict)
@@ -256,6 +343,9 @@ class Book:
     recheck: dict = field(default_factory=dict)      # {ticker: {ex-date: the hold}}
     relist: dict = field(default_factory=dict)       # {(ticker, ex-date): a carried split hold}, judged again
     withdrawn: dict = field(default_factory=dict)    # {ticker: {ex-date: a split hold its listing gone ended}}
+    corrections: dict = field(default_factory=dict)  # {ticker: [price corrections]} (U-B2a), pack names only
+    disputes: dict = field(default_factory=dict)     # {ticker: [date disputes]} (U-B2a), pack names only
+    compared: dict = field(default_factory=dict)     # {ticker: [price corrections]}, every name compared tonight
 
     def first_night(self, t: str, ex: date) -> str:
         return self.since.get((t, str(ex)), str(self.day))
@@ -310,6 +400,43 @@ class Book:
         e = self.stored_tonight("applied", t, ex)
         return float(e.get("factor") or 1.0) if isinstance(e, dict) else 1.0
 
+    def compared_tonight(self, t: str, got: dict, fund: bool, log_fn) -> None:
+        """One name's compare (refetch.compare), recorded: its corrections and disputes for a pack name, and its
+        corrections in the night's counts for any name. A later entry tonight that finds none keeps the earlier
+        entry's (a full write by it leaves the stored rows as the history)."""
+        cs, ds = list(got["corrections"]), list(got["disputes"])
+        if not fund:
+            cs = cs or list(self.stored_tonight("price_corrections", t) or [])
+            ds = ds or list(self.stored_tonight("date_disputes", t) or [])
+            if cs:
+                self.corrections[t] = cs
+            if ds:
+                self.disputes[t] = ds
+        self.compared[t] = cs
+        for c in got["corrections"]:
+            log_fn(f"  {t} {c['date']}: the history's raw close {c['provider']:g} against the stored {c['stored']:g} "
+                   f"({c['change']:+.4%}), {'within' if c['within'] else 'over'} the bound ({got['bound']:.2e}, one "
+                   "cent allowed); recorded")
+
+    def counts(self) -> dict:
+        """The night's price-correction counts (U-B2a; the planner's Q1, 16:32Z): names compared, and the rows and
+        names within and over the bound."""
+        within = {t: sum(c["within"] for c in cs) for t, cs in self.compared.items()}
+        over = {t: sum(not c["within"] for c in cs) for t, cs in self.compared.items()}
+        return {"names_compared": len(self.compared), "names_within": sum(1 for n in within.values() if n),
+                "rows_within": sum(within.values()), "names_over": sum(1 for n in over.values() if n),
+                "rows_over": sum(over.values())}
+
+    def count_line(self) -> str:
+        """The run log's price-correction line, printed every night."""
+        k = self.counts()
+        m = k["names_compared"]
+        if not m:
+            return "  price corrections in re-fetched histories: no history compared tonight"
+        return (f"  price corrections in re-fetched histories: {k['rows_within']} within the bound on "
+                f"{k['names_within']} of {m} name{'s' if m != 1 else ''} compared ({k['names_within'] / m:.0%}); "
+                f"{k['rows_over']} over it on {k['names_over']} ({k['names_over'] / m:.0%})")
+
     def reasons(self, held_back: dict[str, str]) -> None:
         """Each held name's reason: its oldest hold; with none, its oldest action pending ex on or before tonight
         (the planner's D2). A name held back for another reason keeps that reason."""
@@ -330,7 +457,8 @@ class Book:
         """completeness.basis: only the keys with an entry, so a night with nothing to record keeps its pack as it
         was (the planner's M1: nothing is carried but the holds and the pending actions)."""
         out = {"within_rounding": self.within, "applied": self.applied, "history_differs": self.differs,
-               "held": self.held, "pending": self.pending, "missing_rows": self.missing, "withdrawn": self.withdrawn}
+               "held": self.held, "pending": self.pending, "missing_rows": self.missing, "withdrawn": self.withdrawn,
+               "price_corrections": self.corrections, "date_disputes": self.disputes}
         rec = {k: {t: (dict(sorted(v.items())) if isinstance(v, dict) else v) for t, v in sorted(x.items()) if v}
                for k, x in out.items()}
         rec = {k: v for k, v in rec.items() if v}
@@ -338,6 +466,8 @@ class Book:
                 for t in sorted(set(self.late_rows) | set(self.tonight.get("late_rows") or {}))}
         if late:     # a second entry finds the rows stored and keeps the first entry's list (as for `applied`)
             rec["late_rows"] = late
+        if self.corrections:    # the night's counts, kept with the corrections they count (U-B2a)
+            rec["price_counts"] = self.counts()
         if self.no_carry:
             rec["no_carry"] = self.no_carry
         return rec

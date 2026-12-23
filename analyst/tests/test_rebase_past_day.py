@@ -155,6 +155,43 @@ def test_a_dividend_after_the_day_is_re_based_and_the_days_return_is_true(tmp_pa
             raise AssertionError(f"{c.get('id')} was timed across two bases")
 
 
+@pytest.mark.usefixtures("fake_sources")
+def test_a_past_days_re_fetch_records_a_corrected_raw_close_in_the_pack_and_writes_as_before(tmp_path, panel,
+                                                                                            monkeypatch):
+    """U-B2a, the whole night: a run for a past day re-fetches SPY for a payout after the day, and the provider has
+    revised one older raw close by a cent. The compare runs on the rows as stored before the history is written,
+    so the day's pack records the correction, within the bound; the history is then written in full as before
+    (U-B2b bounds that write)."""
+    day, ex, t = panel.dates[-4].date(), panel.dates[-2].date(), "SPY"
+    fixed = panel.dates[-12]
+    s, store = _booted(tmp_path, monkeypatch)
+    _world(monkeypatch, panel, t, ex, 0.98)
+    inner = eodhd.history
+
+    def history(sym, key, start=None, end=None):
+        h = inner(sym, key, start, end)
+        if end is None and sym.rsplit(".", 1)[0] == t and fixed in h.index:
+            h = h.copy()
+            f = h.at[fixed, "adj_close"] / h.at[fixed, "close"]
+            h.at[fixed, "close"] = h.at[fixed, "close"] + 0.01
+            h.at[fixed, "adj_close"] = h.at[fixed, "close"] * f
+        return h
+
+    monkeypatch.setattr(eodhd, "history", history)
+    was = float(_rows(store, t).set_index("date").loc[fixed, "close"])
+    logged = []
+    assert jobs.run_daily(s, store, day, None, log_fn=logged.append) == 0
+    basis = json.loads(_pack_bytes(tmp_path, day))["completeness"]["basis"]
+    (c,) = basis["price_corrections"][t]
+    assert c["date"] == str(fixed.date()) and c["within"] is True and c["stored"] == pytest.approx(was)
+    assert c["provider"] == pytest.approx(was + 0.01)
+    assert basis["price_counts"] == {"names_compared": 1, "names_within": 1, "rows_within": 1, "names_over": 0,
+                                     "rows_over": 0}
+    assert ("  price corrections in re-fetched histories: 1 within the bound on 1 of 1 name compared (100%); "
+            "0 over it on 0 (0%)") in logged
+    assert float(_rows(store, t).set_index("date").loc[fixed, "close"]) == pytest.approx(was + 0.01)
+
+
 @pytest.mark.parametrize("fail", [False, True])
 @pytest.mark.usefixtures("fake_sources")
 def test_a_split_after_the_day_is_re_based_or_held_back_with_its_rows_unchanged(tmp_path, panel,
