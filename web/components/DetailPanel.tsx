@@ -41,8 +41,6 @@ export function DetailPanel({
     if (d.open) d.close();
     d.showModal();
     for (const s of d.getAnimations()) if (slide === undefined) s.finish(); else if (slide !== null) s.currentTime = slide;
-    // Otherwise the heading, not the first link: a reader starts at the top.
-    (theirs ?? document.getElementById("panel-title"))?.focus({ preventScroll: true });
     // An address with a place in it opens there. A sheet already scrolled is left as it is: on a full load the browser
     // has scrolled it to the place itself before this runs, and the reader may have scrolled on from there. Only a
     // sheet still at its top (opened here, or before the browser got to the place) is taken to it. If the page's code
@@ -50,12 +48,21 @@ export function DetailPanel({
     // Known limit: a reader who scrolled back to the very top before the code ran is taken to the place.
     const hash = location.hash.slice(1);
     if (hash && at === 0) document.getElementById(decodeURIComponent(hash))?.scrollIntoView();
-    // WebKit (Safari) scrolls to what took the focus all the same, preventScroll or not, a moment after this has run: the
-    // sheet is sent back to its top. The next frame puts it back, before it is painted. Only from the very top, so a
-    // reader still scrolling is never pulled back.
-    const kept = d.scrollTop;
-    if (kept > 0) requestAnimationFrame(() => { if (d.scrollTop === 0) d.scrollTop = kept; });
+    // Otherwise the heading takes the focus, not the first link: a reader starts at the top.
+    const focus = () => (theirs ?? document.getElementById("panel-title"))?.focus({ preventScroll: true });
+    // showModal gave the first link the focus, and WebKit (Safari) then queues a scroll to whatever holds the focus when
+    // that runs, preventScroll or not. If that were the heading, a scrolled sheet would go back to its top. So there the
+    // heading waits for the queue: the scroll finds the first link, which is always in view, and moves nothing.
+    // Putting the scroll back in the next animation frame is not enough: that frame can come after the sheet has been
+    // painted at its top (it sat there for about 160 ms in local WebKit runs).
+    let later: ReturnType<typeof setTimeout> | undefined;
+    if (theirs || d.scrollTop === 0) focus();
+    else {
+      const given = document.activeElement;
+      later = setTimeout(() => { if (document.activeElement === given) focus(); }, 0);
+    }
     return () => {
+      clearTimeout(later);
       // Back to the tile that opened it, once the page shows without the panel.
       if (!returnTo) return;
       requestAnimationFrame(() => {
