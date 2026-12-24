@@ -210,11 +210,12 @@ def late_payouts(s, t: str, stored: pd.DataFrame, history: pd.DataFrame, upto: d
     """U-B2c (the planner, 23:01Z): `steps` (unexplained's entries) with each "factor differs" step the name's own
     dividend list names, which the stored factor lacks, as kind LATE_PAYOUT with its amount: the list names a
     payout ex that session (a list date on a day with no session counts for the next session), and the step's
-    ratio is 1 / (1 - amount / the stored close of the session before), within the step's tolerance. Recorded,
-    not repaired (U-C applies it); nothing is written or held differently. The list is read once, only for a name
-    with such a step; a failed read leaves every step as it is."""
+    ratio is 1 / (1 - amount / the stored close of the session before, whether or not the history agrees with
+    that close), within the step's tolerance. Recorded, not repaired (U-C applies it); nothing is written or held
+    differently. The list is read once, only for a name with such a step; a read that fails, or a reply that is
+    not the usual rows, leaves every step as it is: a label on a record never stops the night's save (the
+    reviewer, 2026-12-24)."""
     from .data import eodhd
-    from .data.http import SourceError
     from .jobs import symbol
 
     odd = [date.fromisoformat(x["date"]) for x in steps if x.get("kind") == "factor differs"]
@@ -223,23 +224,26 @@ def late_payouts(s, t: str, stored: pd.DataFrame, history: pd.DataFrame, upto: d
     try:
         listed = dividend.listed_dividends(eodhd.dividends(symbol(t), s.eodhd_key,
                                                            min(odd) - timedelta(days=dividend.LIST_DAYS)))
-    except SourceError as e:
-        log_fn(f"  {t}: its own dividend list was not read ({e}); a step of its factor no list names stays as it is")
+    except Exception as e:  # noqa: BLE001 - a malformed reply raises more than SourceError; only a label is lost
+        log_fn(f"  {t}: its own dividend list was not read ({type(e).__name__}: {e}); a step of its factor no list "
+               "names stays as it is")
         return steps
     both, found = factor_steps(stored, history, upto, splits)
-    at = {d: (i, r, tol) for i, d, r, tol in found}
+    at = {d: (r, tol) for _, d, r, tol in found}
     paid: dict[date, float] = {}
     for d, vs in listed.items():
         day = d if clock.is_trading_day(d) else next((x for x in both if x > d), None)
         if day is not None and all(v is not None for v in vs):
             paid[day] = paid.get(day, 0.0) + sum(vs)
+    closes = _frame(stored, upto)["close"]
+    closes = closes[[_num(x) is not None for x in closes]]
     out = []
     for x in steps:
         d = date.fromisoformat(x["date"]) if x.get("kind") == "factor differs" else None
-        if d in paid and d in at and at[d][0] > 0:
-            i, r, tol = at[d]
-            c = float(_frame(stored, upto).at[both[i - 1], "close"])
-            v = paid[d]
+        before = closes[closes.index < d] if d in paid and d in at else closes[:0]
+        if len(before):
+            r, tol = at[d]
+            c, v = float(before.iloc[-1]), paid[d]
             if 0 < v < c and abs(r * (1.0 - v / c) - 1.0) <= tol:
                 x = dict(x, kind=LATE_PAYOUT, amount=round(v, 6))
         out.append(x)

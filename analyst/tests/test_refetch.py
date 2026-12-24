@@ -16,6 +16,8 @@ from mca import basis, clock, dividend, industries, jobs, refetch
 from mca.data import eodhd
 from mca.store import CacheStore, prices_long
 
+REAL_DIVIDENDS = eodhd.dividends     # read at import: fake_sources and Nights replace it in a test
+
 S = SimpleNamespace(eodhd_key="k")
 DAYS = [d.date() for d in pd.bdate_range("2025-06-02", periods=420)]
 AT = {d: i for i, d in enumerate(DAYS)}
@@ -3143,14 +3145,69 @@ def test_a_failed_read_of_the_own_list_leaves_the_step_as_it_is(w, monkeypatch):
     monkeypatch.setattr(eodhd, "dividends", lambda *a, **k: (_ for _ in ()).throw(SourceError("dividends: 503")))
     book, lines, _ = _night(w, "LATE", 400, [], h)
     assert [x["kind"] for x in book.record()["history_differs"]["LATE"]] == ["factor differs"]
-    assert ("  LATE: its own dividend list was not read (dividends: 503); a step of its factor no list names stays "
-            "as it is") in lines
+    assert ("  LATE: its own dividend list was not read (SourceError: dividends: 503); a step of its factor no list "
+            "names stays as it is") in lines
+
+
+@pytest.mark.parametrize("off", [0.98, 1.02])
+def test_a_late_payout_is_sized_on_the_stored_close_before_it_even_when_the_history_disputes_that_close(w, off):
+    """The reviewer's 2 (2026-12-24): the history's own close of the session before is 2% off, so the two sides'
+    last agreed date is a session earlier; the payout (10%) is still sized on the stored close before its ex-date.
+    k: the session after the walk's largest move, so that the two closes size the payout apart."""
+    closes = _walk(401, 50.0, 4e-3, 21)       # LATE's, as _late_world stores them
+    k = max(range(50, 350), key=lambda i: abs(closes[i - 1] / closes[i - 2] - 1.0))
+    h, v, _ = _late_world(w, k=k, share=0.10)
+    h = h.copy()
+    h.loc[h.index[k - 1], ["close", "adj_close"]] *= off
+    w.listed = {"div": [(DAYS[k], v)]}
+    book, lines, _ = _night(w, "LATE", 400, [], h)
+    assert [(x["kind"], x["date"], x.get("amount")) for x in book.record()["history_differs"]["LATE"]] == [
+        (refetch.LATE_PAYOUT, str(DAYS[k]), v)], lines
 
 
 def test_no_own_list_is_read_on_a_night_with_no_factor_step(w):
     _, _, hc = _late_world(w)
     book, lines, _ = _night(w, "CLEAN", 400, [], hc)
     assert w.calls == [] and "history_differs" not in book.record(), lines
+
+
+@pytest.mark.parametrize("reply", [{"message": "limit"}, [{"x": 1}], [{"date": "2024-01-05"}], "limit reached"],
+                         ids=["object", "no-date", "no-value", "string"])
+def test_a_malformed_own_list_never_costs_the_night(tmp_path, fake_sources, panel, monkeypatch, reply):
+    """The reviewer's 1 (2026-12-24), through run_daily with the real eodhd.dividends: a pack name's history steps
+    at an old date no list names, and its own list answers 200 with something other than the usual rows. The day is
+    saved, the step stays "factor differs", and the log names the error."""
+    n = Nights(tmp_path, panel, monkeypatch, adjusts=True)
+    d0 = n.days[1]
+    n.payout(d0, 0.01)
+    old = [d.date() for d in panel.dates][-30]
+    inner = eodhd.history
+
+    def history(sym, key, start=None, end=None):
+        h = inner(sym, key, start, end)
+        if sym.split(".")[0] == n.t and end is None and len(h):
+            h = h.copy()
+            h.loc[h.index < pd.Timestamp(old), "adj_close"] *= 0.99
+        return h
+
+    asked = []
+
+    def get(path, key, **params):
+        asked.append(path)
+        return reply
+
+    nights = eodhd.dividends
+
+    def dividends(symbol, key, start=None):      # the settle's own reads (from just before d0) answer as usual
+        return (REAL_DIVIDENDS if start is not None and start <= old else nights)(symbol, key, start)
+
+    monkeypatch.setattr(eodhd, "_get", get)
+    monkeypatch.setattr(eodhd, "dividends", dividends)
+    monkeypatch.setattr(eodhd, "history", history)
+    pack, logs = n.run(d0)
+    assert [x["kind"] for x in _basis(pack)["history_differs"][n.t]] == ["factor differs"], logs[-12:]
+    assert asked == [f"div/{jobs.symbol(n.t)}"]
+    assert any(x.startswith(f"  {n.t}: its own dividend list was not read (") for x in logs), logs
 
 
 def test_a_past_day_run_records_a_late_payout_and_holds_the_name_as_before(tmp_path, fake_sources, panel,
