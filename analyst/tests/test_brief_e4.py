@@ -465,7 +465,7 @@ def test_the_manual_revalidate_task_never_gets_the_model_key():
 
     wf = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "manual.yml").read_text()
     assert ("gkg, revalidate, retime, boards, library-versions, first-prints-freeze-check, firstprints, "
-            "industry-history, probe-industries, macro-history]"
+            "industry-history, probe-industries, macro-history, morning]"
             in wf)
     key = next(line for line in wf.splitlines() if "ANTHROPIC_API_KEY:" in line)
     assert "revalidate" not in key and "inputs.task == 'write' && inputs.send" in key

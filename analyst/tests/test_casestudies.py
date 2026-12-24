@@ -283,9 +283,11 @@ def test_the_manual_cases_task_gets_the_key_only_with_the_send_box_and_the_switc
     wf = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "manual.yml").read_text()
     assert "alfred, cases, earnprobe, earnbackfill, gkg" in wf
     key = next(line.strip() for line in wf.splitlines() if line.strip().startswith("ANTHROPIC_API_KEY:"))
-    # Exactly two ways to the key: write with the box, or cases with the box while MCA_CASES is "on".
+    # Exactly three ways to the key: write with the box, cases with the box while MCA_CASES is "on", or morning
+    # with the box.
     assert key == ("ANTHROPIC_API_KEY: ${{ ((inputs.task == 'write' && inputs.send) || (inputs.task == 'cases' && "
-                   "inputs.send && vars.MCA_CASES == 'on')) && secrets.ANTHROPIC_API_KEY || '' }}")
+                   "inputs.send && vars.MCA_CASES == 'on') || (inputs.task == 'morning' && inputs.send)) && "
+                   "secrets.ANTHROPIC_API_KEY || '' }}")
     assert "MCA_CASES: ${{ inputs.task == 'cases' && vars.MCA_CASES || '' }}" in wf
 
 
@@ -407,8 +409,8 @@ def test_both_cases_steps_see_the_writer_switch():
     wf = Path(__file__).resolve().parents[2] / ".github" / "workflows"
     # A write task gets the switch only with the send box ticked: `write <day> --nightly --force` re-writes a stored
     # code-written brief by hand; without the box no key reaches the job and nothing is sent.
-    assert ("MCA_WRITER: ${{ (inputs.task == 'cases' || (inputs.task == 'write' && inputs.send)) && vars.MCA_WRITER "
-            "|| '' }}") in (wf / "manual.yml").read_text()
+    assert ("MCA_WRITER: ${{ (inputs.task == 'cases' || inputs.task == 'morning' || (inputs.task == 'write' && "
+            "inputs.send)) && vars.MCA_WRITER || '' }}") in (wf / "manual.yml").read_text()
     daily = (wf / "daily.yml").read_text()
     step = daily[daily.index("- name: Research past cases"):daily.index("- name: Score views")]
     assert "MCA_WRITER: ${{ vars.MCA_WRITER }}" in step

@@ -253,3 +253,20 @@ def morning_eds():
     root = Path(__file__).resolve().parents[2]
     packs = {b["date"]: b["data_pack"] for b in json.loads((root / "web/fixtures/briefs.json").read_text())["briefs"]}
     return {e["date"]: copy.deepcopy(e) for e in sample.editions(packs)["editions"]}
+
+
+def test_the_manual_morning_task_gets_the_key_and_the_override_only_with_their_boxes():
+    from pathlib import Path
+
+    wf = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "manual.yml").read_text()
+    env = {line.strip().split(":", 1)[0]: line.strip().split(":", 1)[1].strip() for line in wf.splitlines()
+           if line.strip().startswith(("ANTHROPIC_API_KEY:", "MCA_WRITER_SEND:", "MCA_MORNING:", "MCA_SECOND_PAID:"))}
+    assert "(inputs.task == 'morning' && inputs.send)" in env["ANTHROPIC_API_KEY"]
+    assert env["MCA_WRITER_SEND"] == "${{ (inputs.task == 'write' || inputs.task == 'morning') && inputs.send && '1' || '' }}"
+    assert env["MCA_MORNING"] == "${{ inputs.task == 'morning' && vars.MCA_MORNING || '' }}"
+    assert env["MCA_SECOND_PAID"] == ("${{ inputs.task == 'morning' && inputs.send && inputs.second_paid && '1' "
+                                      "|| '' }}")
+    box = wf[wf.index("      second_paid:"):wf.index("# Shared with daily.yml")]
+    assert "type: boolean" in box and "default: false" in box
+    assert "morning.yml" not in wf and not (Path(__file__).resolve().parents[2] / ".github" / "workflows" /
+                                            "morning.yml").exists()
