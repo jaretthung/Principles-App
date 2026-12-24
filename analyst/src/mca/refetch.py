@@ -224,10 +224,17 @@ def late_payouts(s, t: str, stored: pd.DataFrame, history: pd.DataFrame, upto: d
     try:
         listed = dividend.listed_dividends(eodhd.dividends(symbol(t), s.eodhd_key,
                                                            min(odd) - timedelta(days=dividend.LIST_DAYS)))
+        return _label_late(stored, history, upto, steps, splits, listed)
     except Exception as e:  # noqa: BLE001 - a malformed reply raises more than SourceError; only a label is lost
         log_fn(f"  {t}: its own dividend list was not read ({type(e).__name__}: {e}); a step of its factor no list "
                "names stays as it is")
         return steps
+
+
+def _label_late(stored: pd.DataFrame, history: pd.DataFrame, upto: date, steps: list[dict],
+                splits: set[date] | frozenset, listed: dict[date, list]) -> list[dict]:
+    """late_payouts' labelling, given the name's own list; `steps` itself is never changed. Called only inside
+    late_payouts' try: a reply that reads but holds an odd value (a null date, say) is refused there too."""
     both, found = factor_steps(stored, history, upto, splits)
     at = {d: (r, tol) for _, d, r, tol in found}
     paid: dict[date, float] = {}

@@ -3171,8 +3171,9 @@ def test_no_own_list_is_read_on_a_night_with_no_factor_step(w):
     assert w.calls == [] and "history_differs" not in book.record(), lines
 
 
-@pytest.mark.parametrize("reply", [{"message": "limit"}, [{"x": 1}], [{"date": "2024-01-05"}], "limit reached"],
-                         ids=["object", "no-date", "no-value", "string"])
+@pytest.mark.parametrize("reply", [{"message": "limit"}, [{"x": 1}], [{"date": "2024-01-05"}], "limit reached",
+                                   [{"date": None, "value": 1}]],
+                         ids=["object", "no-date", "no-value", "string", "null-date"])
 def test_a_malformed_own_list_never_costs_the_night(tmp_path, fake_sources, panel, monkeypatch, reply):
     """The reviewer's 1 (2026-12-24), through run_daily with the real eodhd.dividends: a pack name's history steps
     at an old date no list names, and its own list answers 200 with something other than the usual rows. The day is
