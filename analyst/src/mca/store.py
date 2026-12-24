@@ -113,8 +113,18 @@ class Store(Protocol):
     # counts in every guard (month_spend_parts).
     def has_morning_tables(self) -> bool: ...
     def morning_spend(self, now=None) -> float: ...
+    def events_between(self, start, end) -> pd.DataFrame: ...
+    def morning_state(self, day) -> dict: ...
+    def record_morning_usage(self, row: dict) -> str: ...
+    def save_morning(self, day, render: dict, draft: dict | None, basis_date, basis_pack_hash: str | None) -> bool: ...
     def has_chat_tables(self) -> bool: ...
     def chat_spend(self, now=None) -> float: ...
+
+
+def morning_keeps(stored_status: str | None, stored_by: str | None, new_by: str) -> bool:
+    """Whether a stored edition is kept against a new one, in the write itself (both stores): a withheld edition
+    always, and a model edition against code's."""
+    return stored_status == "withheld" or (stored_by == "model" and new_by == "code")
 
 
 def effective_usage(entries) -> list[dict]:
@@ -152,6 +162,14 @@ def total_spend(ledger_total: float, ledger_research: float, tables: float) -> f
     research cost found in the research tables beyond what the ledger already counts (a row whose ledger
     entry was lost still counts). Never less than either source."""
     return round(ledger_total + max(0.0, tables - ledger_research), 6)
+
+
+class MorningLockHeld(RuntimeError):
+    """A paid morning run already holds this date: the reservation insert met the lock (migration 1600's unique
+    index morning_one_paid). Nothing may be sent."""
+
+
+MORNING_KINDS = ("reserved", "settled", "released", "code")
 
 
 def morning_effective(rows) -> list[dict]:
@@ -830,6 +848,11 @@ class CacheStore:
         p = self.root / "library" / name
         return json.loads(p.read_text()) if p.exists() else default
 
+    def _mput(self, name: str, value) -> None:
+        p = self.root / "morning" / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(value, indent=1, default=str))
+
     def _put(self, name: str, value) -> None:
         p = self.root / "library" / name
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -962,11 +985,22 @@ class CacheStore:
     def total_month_spend(self, now=None) -> float:
         return month_spend_parts(self, now)["total"]
 
-    # The morning briefing: morning/usage.json stands in for morning_usage (the writers come with the morning
-    # pipeline); the owner's chat: an optional chat/usage.json of rows in chat_usage's shape (id, at, kind,
-    # reservation, cost_usd) stands in for it, for tests. Both count in every guard (month_spend_parts).
+    # The morning briefing: two JSON files stand in for morning_briefs and morning_usage, with migration 1600's
+    # rules on morning_usage kept here too (the tests run the same runs against both stores). The owner's chat: an
+    # optional chat/usage.json of rows in chat_usage's shape (id, at, kind, reservation, cost_usd) stands in for it,
+    # for tests. Both count in every guard (month_spend_parts).
     def has_morning_tables(self) -> bool:
         return True
+
+    def events_between(self, start, end) -> pd.DataFrame:
+        """Every stored calendar row dated from `start` to `end` (New York dates, inclusive), less each name's
+        listing-day earnings rows (listing_cut)."""
+        ev = self._read("events", ["id", *EVENT_COLS])
+        if ev.empty:
+            return ev
+        d = pd.to_datetime(ev["date"]).dt.normalize()
+        ev = ev[((d >= pd.Timestamp(start).normalize()) & (d <= pd.Timestamp(end).normalize())).to_numpy()]
+        return without_listing_rows(ev, self.listing_cut()).reset_index(drop=True)
 
     def _mjson(self, name: str, default):
         p = self.root / "morning" / name
@@ -974,6 +1008,65 @@ class CacheStore:
 
     def _morning_usage(self) -> list[dict]:
         return self._mjson("usage.json", [])
+
+    def record_morning_usage(self, row: dict) -> str:
+        """Insert one morning_usage row; its id. gen is the store's: for a reservation, the date's released
+        tries (a second_paid reservation's release does not count); for a settle or release, its reservation's.
+        Raises MorningLockHeld when a reservation meets the lock, ValueError for any other rule migration 1600
+        refuses."""
+        import uuid
+
+        rows = self._morning_usage()
+        kind, day = row["kind"], pd.Timestamp(row["date"]).date().isoformat()
+        cost, second = float(row.get("cost_usd") or 0), bool(row.get("second_paid"))
+        if kind not in MORNING_KINDS or cost < 0:
+            raise ValueError(f"morning_usage: kind {kind!r}, cost {cost}")
+        by_id = {r["id"]: r for r in rows}
+        if kind in ("settled", "released"):
+            res = by_id.get(row.get("reservation"))
+            if res is None or res["kind"] != "reserved" or res["date"] != day:
+                raise ValueError(f"morning_usage: a {kind} row must close a reserved row of the same date")
+            if any(r.get("reservation") == res["id"] for r in rows):
+                raise ValueError("morning_usage: a reservation is closed once")
+            gen = res["gen"]
+        else:
+            if row.get("reservation") is not None:
+                raise ValueError(f"morning_usage: a {kind} row names no reservation")
+            gen = sum(1 for r in rows if r["date"] == day and r["kind"] == "released"
+                      and not by_id[r["reservation"]]["second_paid"]) if kind == "reserved" else 0
+        if (kind in ("released", "code") and cost != 0) or (second and kind != "reserved"):
+            raise ValueError(f"morning_usage: a {kind} row costs 0 and is never second_paid")
+        if kind == "reserved" and not second and any(r["date"] == day and r["gen"] == gen and r["kind"] == "reserved"
+                                                     and not r["second_paid"] for r in rows):
+            raise MorningLockHeld(f"a paid morning run already holds {day}")
+        rid = str(uuid.uuid4())
+        rows.append({"id": rid, "date": day, "at": pd.Timestamp(row.get("at") or pd.Timestamp.now(tz="UTC")).isoformat(),
+                     "kind": kind, "gen": gen, "second_paid": second, "reservation": row.get("reservation"),
+                     "cost_usd": round(cost, 6), "entry": clean(row.get("entry") or {})})
+        self._mput("usage.json", rows)
+        return rid
+
+    def morning_state(self, day) -> dict:
+        """{edition: {status, written_by, reason, render, saved_at} or None, usage: the date's rows in order}."""
+        d = pd.Timestamp(day).date().isoformat()
+        return {"edition": self._mjson("briefs.json", {}).get(d),
+                "usage": [r for r in self._morning_usage() if r["date"] == d]}
+
+    def save_morning(self, day, render: dict, draft: dict | None, basis_date, basis_pack_hash: str | None) -> bool:
+        """Upsert the date's edition (one per date); its columns mirror the render, as migration 1600 checks.
+        False, writing nothing, when the stored edition is kept (morning_keeps)."""
+        d = pd.Timestamp(day).date().isoformat()
+        eds = self._mjson("briefs.json", {})
+        cur = eds.get(d)
+        if cur and morning_keeps(cur.get("status"), cur.get("written_by"), render["written_by"]):
+            return False
+        eds[d] = {"date": d, "status": render["status"], "written_by": render["written_by"],
+                  "reason": (render.get("fallback") or {}).get("reason"), "version": render["version"],
+                  "basis_date": pd.Timestamp(basis_date).date().isoformat(), "basis_pack_hash": basis_pack_hash,
+                  "render": clean(render), "draft": clean(draft) if draft is not None else None,
+                  "saved_at": pd.Timestamp.now(tz="UTC").isoformat()}
+        self._mput("briefs.json", eds)
+        return True
 
     def morning_spend(self, now=None) -> float:
         return morning_month(self._morning_usage(), now)
@@ -1704,6 +1797,14 @@ class PgStore:
     def has_morning_tables(self) -> bool:
         return self._spend_table("morning_briefs") and self._spend_table("morning_usage")
 
+    def events_between(self, start, end) -> pd.DataFrame:
+        """Every stored calendar row dated from `start` to `end` (inclusive), less each name's listing-day
+        earnings rows (listing_cut)."""
+        ev = self._frame(f"select id, {', '.join(EVENT_COLS)} from calendar_events where date between %s and %s",
+                         (pd.Timestamp(start).date(), pd.Timestamp(end).date()))
+        self.conn.rollback()
+        return without_listing_rows(ev, self.listing_cut()).reset_index(drop=True)
+
     _MORNING_USAGE = "id, date, at, kind, gen, second_paid, reservation, cost_usd, entry"
 
     def _usage_rows(self, where: str = "", args=()) -> list[dict]:
@@ -1714,6 +1815,77 @@ class PgStore:
                  "reservation": str(r) if r is not None else None, "cost_usd": float(c),
                  "entry": e if isinstance(e, dict) else json.loads(e)}
                 for i, d, a, k, g, sp, r, c, e in rows]
+
+    def record_morning_usage(self, row: dict) -> str:
+        """Insert one morning_usage row in its own transaction; its id. gen is computed in the insert itself, so
+        the trigger agrees with it: a reservation's is the date's released tries, a settle's or release's its
+        reservation's, a code row's 0. A reservation that meets the lock raises MorningLockHeld."""
+        import psycopg
+
+        kind, day = row["kind"], pd.Timestamp(row["date"]).date()
+        if kind == "reserved":
+            gen = ("(select count(*) from morning_usage u join morning_usage res on res.id = u.reservation "
+                   "where u.date = %(date)s and u.kind = 'released' and not res.second_paid)")
+        elif kind in ("settled", "released"):
+            gen = "(select gen from morning_usage where id = %(reservation)s)"
+        else:
+            gen = "0"
+        args = {"date": day, "kind": kind, "second_paid": bool(row.get("second_paid")),
+                "reservation": row.get("reservation"), "cost_usd": round(float(row.get("cost_usd") or 0), 6),
+                "entry": json.dumps(clean(row.get("entry") or {})),
+                "at": pd.Timestamp(row.get("at") or pd.Timestamp.now(tz="UTC")).floor("us").to_pydatetime()}
+        try:
+            with self.conn.cursor() as cur:
+                cur.execute("insert into morning_usage (date, at, kind, gen, second_paid, reservation, cost_usd, entry) "
+                            f"values (%(date)s, %(at)s, %(kind)s, coalesce({gen}, 0), %(second_paid)s, %(reservation)s, "
+                            "%(cost_usd)s, %(entry)s::jsonb) returning id", args)
+                rid = cur.fetchone()[0]
+            self.conn.commit()
+        except psycopg.errors.UniqueViolation as e:
+            self.conn.rollback()
+            if "morning_one_paid" in str(e):
+                raise MorningLockHeld(f"a paid morning run already holds {day}") from e
+            raise
+        except Exception:
+            self.conn.rollback()
+            raise
+        return str(rid)
+
+    def morning_state(self, day) -> dict:
+        """{edition: {status, written_by, reason, render, saved_at} or None, usage: the date's rows in order}."""
+        d = pd.Timestamp(day).date()
+        ed = self._query("select status, written_by, reason, render, saved_at from morning_briefs where date = %s", (d,))
+        edition = None
+        if ed:
+            st, wb, rs, r, at = ed[0]
+            edition = {"status": st, "written_by": wb, "reason": rs,
+                       "render": r if isinstance(r, dict) else json.loads(r), "saved_at": at.isoformat()}
+        return {"edition": edition, "usage": self._usage_rows("where date = %s", (d,))}
+
+    def save_morning(self, day, render: dict, draft: dict | None, basis_date, basis_pack_hash: str | None) -> bool:
+        """Upsert the date's edition in one statement; its columns are the render's own fields (migration 1600's
+        mirror checks refuse any disagreement). The update's own condition keeps a withheld edition, and a model
+        edition against code's (morning_keeps), as the row stands at the write, not as a run read it before its
+        calls: False when it kept the stored edition."""
+        args = (pd.Timestamp(day).date(), render["status"], render["written_by"],
+                (render.get("fallback") or {}).get("reason"), render["version"], pd.Timestamp(basis_date).date(),
+                basis_pack_hash, json.dumps(clean(render)), json.dumps(clean(draft)) if draft is not None else None)
+        try:
+            with self.conn.cursor() as cur:
+                cur.execute("insert into morning_briefs (date, status, written_by, reason, version, basis_date, "
+                            "basis_pack_hash, render, draft) values (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb) "
+                            "on conflict (date) do update set status = excluded.status, written_by = excluded.written_by, "
+                            "reason = excluded.reason, version = excluded.version, basis_date = excluded.basis_date, "
+                            "basis_pack_hash = excluded.basis_pack_hash, render = excluded.render, "
+                            "draft = excluded.draft, saved_at = now() "
+                            "where morning_briefs.status <> 'withheld' "
+                            "and not (morning_briefs.written_by = 'model' and excluded.written_by = 'code')", args)
+                n = cur.rowcount
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+        return n == 1
 
     def morning_spend(self, now=None) -> float:
         """This UTC month's morning spend (morning_month); 0 before migration 1600 is applied."""

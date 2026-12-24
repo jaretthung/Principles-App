@@ -148,6 +148,35 @@ def decide(now: datetime, event: str, schedule: str | None = None, run_date: str
     return Decision(go, final, args if go else [], message, ["--late-final"] if late else [], day)
 
 
+# The morning briefing (mca morning): a scheduled run goes only between 04:30 and 09:29 New York, so a schedule
+# that arrives hours late does nothing; a run by hand always goes. morning.yml, which will call this, lands later
+# in its own unit (the planner's (d)); manual.yml's `morning` option does not pass through a gate.
+MORNING_FIRST, MORNING_LAST = time(4, 30), time(9, 29)
+
+
+def decide_morning(now: datetime, event: str, run_date: str | None = None) -> Decision:
+    """`now` in any zone; `event`: the GitHub event name. The edition's date is `run_date`, else New York's today."""
+    run_date = (run_date or "").strip() or None
+    if run_date is not None:
+        if not _DATE.fullmatch(run_date):
+            raise ValueError(f"date must be YYYY-MM-DD, not {run_date!r}")
+        date.fromisoformat(run_date)
+    ny = now.astimezone(NEW_YORK)
+    at = ny.time().replace(second=0, microsecond=0)
+    if event == "workflow_dispatch":
+        go, message = True, "A run by hand: writing the morning edition."
+    elif event == "schedule":
+        go = MORNING_FIRST <= at <= MORNING_LAST
+        message = (f"New York time {at:%H:%M}: writing the morning edition." if go else
+                   f"New York time {at:%H:%M} is outside {MORNING_FIRST:%H:%M}-{MORNING_LAST:%H:%M}: a morning "
+                   "edition is not written this late or this early, and nothing is done.")
+    else:
+        go, message = False, f"Event {event!r} does not write the morning edition."
+    day = (run_date or ny.date().isoformat()) if go else ""
+    args = ["morning", "--date", day, "--send"] if go else []
+    return Decision(go, True, args, message, [], day)
+
+
 def _due_day(now: datetime, schedule: str | None) -> str:
     try:
         return due(now, schedule or "").astimezone(NEW_YORK).date().isoformat()

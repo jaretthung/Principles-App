@@ -304,6 +304,9 @@ def _check(r: dict, need, bad: list[str]) -> None:
             for seg in p:
                 if not isinstance(seg, dict) or not isinstance(seg.get("text"), str):
                     bad.append(f"{where}: a segment is {{text, ...}}")
+                elif "[?]" in seg["text"]:
+                    # brief.render marks a reference it could not resolve with [?]; the page never prints one
+                    bad.append(f"{where}: a segment holds [?], an unresolved reference")
                 elif "ref" in seg or "format" in seg or "value" in seg or "path" in seg:
                     good = (seg.get("format") == "source" and seg.get("path") == "source" and type(seg.get("value")) is int
                             and 1 <= seg["value"] <= len(sources) and seg.get("ref") == f"{{{{source:{seg['value']}}}}}"

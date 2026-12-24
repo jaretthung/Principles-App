@@ -839,6 +839,75 @@ def _month_total_line(store) -> float:
     return p["total"]
 
 
+SECOND_PAID_SWITCH = "MCA_SECOND_PAID"   # set to 1 only by manual.yml's second_paid box (with send, task morning)
+
+
+def cmd_morning(a, s) -> int:
+    """The morning edition (mca.morning.run). Without --send a dry run: the two requests, the estimate and the
+    plan written to --reports; nothing sent, nothing saved. --send writes and saves the date's edition (paid at
+    most once a date unless --second-paid); it needs MCA_WRITER_SEND=1, which only manual.yml's send box sets."""
+    import os
+
+    import pandas as pd
+
+    from .clock import EASTERN
+    from .morning import leads as L
+    from .morning import run as M
+
+    now = pd.Timestamp.now(tz="UTC")
+    day = a.date or now.tz_convert(EASTERN).date().isoformat()
+    store = _store(s)
+    rep = Path(a.reports)
+    rep.mkdir(parents=True, exist_ok=True)
+
+    def leads_fn(cut, at):
+        return L.fetch(s, cut, at, say=print)
+
+    if not a.send:
+        out = M.dry_run(store, day, rep, now=now, leads_fn=leads_fn)
+        print(f"{day}: dry run, nothing sent; {out['searches']} searches, estimate ${out['estimate_usd']['low']:.2f}"
+              f"-${out['estimate_usd']['high']:.2f}; " + ("would send" if out["plan"]["send"] else
+                                                           f"would not send: {out['plan']['note']}"))
+        for f in out["files"]:
+            print(f"  {f}")
+        return 0
+    if os.environ.get(SEND_SWITCH) != "1":
+        print(f"--send needs {SEND_SWITCH}=1, which only the manual workflow's `send` input sets. Nothing sent.")
+        return 2
+    if a.second_paid and os.environ.get(SECOND_PAID_SWITCH) != "1":
+        print(f"--second-paid needs {SECOND_PAID_SWITCH}=1, which only the manual workflow's second_paid box sets. "
+              "Nothing sent.")
+        return 2
+
+    def client():
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            raise RuntimeError("ANTHROPIC_API_KEY is empty in the morning step")
+        import anthropic
+
+        return anthropic.Anthropic(max_retries=2)   # reads the key itself; never printed
+
+    out = M.run(store, day, client, force=a.force, second_paid=a.second_paid, now=now, leads_fn=leads_fn)
+    (rep / f"morning-{day}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False, default=str) + "\n")
+    line = f"{day}: {out['action']}" + (f" ({out['note']})" if out.get("note") else "")
+    if out.get("reason"):
+        line += f": written by code ({out['reason']})"
+    if out.get("usage"):
+        line += f"; cost ${out['usage'].get('cost_usd', 0):.4f}"
+    print(line)
+    for x in out.get("removed") or []:
+        print(f"  removed {x['where']}: {x['why']}"[:400])
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+            f.write(line + "\n")
+    if out["action"] in ("blocked", "unsaved") or out.get("error"):
+        print(f"::error::the {day} morning edition needs a person: {line}" +
+              (f": {out['error']}" if out.get("error") else ""))
+        return 1
+    if out.get("reason") in ("failed", "unreachable") or not out.get("ok"):
+        print(f"::warning::{line}")
+    return 0
+
+
 def cmd_write(a, s):
     """The writer. --dry-run: build the two requests for each day, write them, and estimate the cost; nothing
     is sent. --send: one day's calls (cmd_write_send)."""
@@ -2033,6 +2102,16 @@ def main(argv: list[str] | None = None) -> int:
     wr.add_argument("--model", default="claude-opus-5-5", choices=["claude-opus-5-5", "claude-sonnet-5-5"])
     wr.add_argument("--reports", default="reports")
     wr.set_defaults(fn=cmd_write)
+    mo = sub.add_parser("morning", help="the morning edition: a dry run (the requests and the estimate; nothing sent "
+                                        "or saved) unless --send (paid at most once a date)")
+    mo.add_argument("--date", help="the edition's date, YYYY-MM-DD (default: today in New York)")
+    mo.add_argument("--send", action="store_true", help=f"write and save it; needs {SEND_SWITCH}=1 (manual workflow)")
+    mo.add_argument("--force", action="store_true", help="write again over a stored model edition (never a withheld "
+                                                          "one); does not lift the one-paid-edition lock")
+    mo.add_argument("--second-paid", action="store_true",
+                    help=f"a second paid edition for the date; needs {SECOND_PAID_SWITCH}=1 (manual second_paid box)")
+    mo.add_argument("--reports", default="reports")
+    mo.set_defaults(fn=cmd_morning)
     ep = sub.add_parser("evalpacks", help="the evaluation days' packs, rebuilt in memory from stored data, to "
                                           "reports/evalpacks/ (read-only on the store)")
     ep.add_argument("dates", nargs="*", help="YYYY-MM-DD (default: the fixed evaluation days)")

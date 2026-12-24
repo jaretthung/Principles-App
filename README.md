@@ -191,11 +191,45 @@ through the migration's functions, which refuse any other caller.
   a row. During an API incident, held requests add up: four held 5xx
   requests use $1.82 of the $2.00 day, and the owner can close them by hand.
 - **Known limit (guard-lock).** Chat reservations serialise on one advisory
-  lock, but the nightly job (and the morning job, once it lands) checks the
-  guard in Python without it. A chat reservation and a job's reservation in
-  the same moment can pass the $90 guard by at most one chat estimate
-  ($0.50) plus one high estimate of the other run ($6.00 nightly, $1.50
-  morning). A later unit makes the jobs take the lock too.
+  lock, but the nightly and morning jobs check the guard in Python without
+  it. A chat reservation and a job's reservation in the same moment can pass
+  the $90 guard by at most one chat estimate ($0.50) plus one high estimate
+  of the other run ($6.00 nightly, $1.50 morning). A later unit makes the
+  jobs take the lock too.
+
+## The morning briefing
+
+`mca morning --date D` is a dry run: it writes the two request bodies, the
+cost estimate and the plan to `reports/`, and sends and saves nothing.
+`--send` writes and saves the date's edition. It runs only with
+`MCA_WRITER_SEND=1` set, and needs migration 20261209001600 applied.
+
+- **Switches.** `MCA_MORNING=off` writes a free edition by code. The writer
+  switch `MCA_WRITER` must be `on` for the model to write.
+- **The month's spend.** A run that cannot read it stops and fails: nothing
+  is reserved, written or sent.
+- **One paid edition a date.** The reservation row in `morning_usage` is the
+  lock. `--force` lets a run replace a stored model edition, but it does not
+  lift the lock: once a paid run for the date has settled, replacing its
+  edition also needs `--second-paid` with `MCA_SECOND_PAID=1` set. A
+  withheld edition is never replaced by a run, even one that was already
+  running when the edition was withheld.
+- **How a run closes its reservation.** *Released* ($0, frees the date for a
+  retry) only when no call's stream opened: the client could not be made, or
+  the API refused the request before it streamed. *Settled* at the recorded
+  spend (even $0, which still holds the date) when every call that opened
+  returned its final message, whether the run then printed the model's
+  edition, fell to code's, or kept a stored edition. *Left open* when any
+  call opened a stream and never finished, even if earlier calls were
+  recorded: it may have been billed for an amount the run cannot know. The
+  run then saves code's edition (unless a model or withheld edition is
+  stored), and fails with one line saying the reservation is open.
+- **Closing a reservation a run left open** (it died mid-call): insert one
+  `morning_usage` row naming it, with the same date and gen. Make it
+  'settled' with what the provider's console shows was billed, or 'released'
+  (cost 0) only when nothing was billed, which frees the date. Never update
+  or delete a row. Until it is closed, that date gets no paid edition except
+  by a hand second_paid run.
 
 ## Next: Phase 2
 
