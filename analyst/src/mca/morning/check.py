@@ -4,7 +4,7 @@ passages, and can only remove (brief/verify.py's pattern, copied, not edited).
 Every opener, what_happened, why and quick-hit sentence that passed draft.validate is one item: its text without
 markers, and the passages the research call cited from the pages it cites (code-captured cited_text, never the
 research notes or the draft's own words). A story's headline is an item too: it cites nothing, so its passages are
-those of the pages its what_happened cites. An item not "supported" is removed, and with a headline its story.
+all those its what_happened sentences were given. An item not "supported" is removed, and with a headline its story.
 `reading` and `channel` are our own words and are not read. A failed call fails closed: every
 item is removed, so the edition falls to code (reason failed) rather than print sentences nobody checked.
 """
@@ -34,6 +34,8 @@ figures and the same direction.
 - contradicted: they state something else: the opposite, a different figure or subject, or what someone hoped, \
 feared or expected rather than what happened.
 - not_stated: they do not settle it either way.
+An id ending in .headline is a story's short headline: judge the claim it makes. Leaving out detail is no reason \
+against it; adding to what the passages state, or making it stronger, is.
 When unsure, do not answer supported. Answer every id you are given, once."""
 
 SCHEMA: dict[str, Any] = {
@@ -50,14 +52,17 @@ def items(draft: dict, info: dict[int, dict]) -> list[dict]:
     """[{id (the sentence's path), text, passages}] for every sentence the check reads."""
     out = []
 
-    def add(at: str, t: str, cited: str | None = None) -> None:
-        ps = [p[:PASSAGE_CHARS] for n in cites(cited or t) if n in info for p in info[n]["passages"]]
-        out.append({"id": at, "text": plain(t), "passages": ps[:PASSAGES_PER_ITEM]})
+    def passages(t: str) -> list[str]:
+        return [p[:PASSAGE_CHARS] for n in cites(t) if n in info for p in info[n]["passages"]][:PASSAGES_PER_ITEM]
+
+    def add(at: str, t: str) -> None:
+        out.append({"id": at, "text": plain(t), "passages": passages(t)})
 
     for i, t in enumerate(draft.get("opener") or []):
         add(f"opener[{i}]", t)
     for k, s in enumerate(draft.get("stories") or []):
-        add(f"stories[{k}].headline", s["headline"], " ".join(s["what_happened"]))
+        out.append({"id": f"stories[{k}].headline", "text": plain(s["headline"]),
+                    "passages": list(dict.fromkeys(p for t in s["what_happened"] for p in passages(t)))})
         for f in ("what_happened", "why"):
             for i, t in enumerate(s.get(f) or []):
                 add(f"stories[{k}].{f}[{i}]", t)

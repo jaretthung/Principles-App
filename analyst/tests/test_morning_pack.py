@@ -148,6 +148,19 @@ def test_the_check_keeps_the_worst_verdict_and_fails_closed():
     assert not out["ok"] and [e["at"] for e in out["errors"]] == ["opener[0]"]
 
 
+def test_a_headline_is_read_against_every_passage_its_story_was_given():
+    """Source 1 alone fills a sentence's cap, and the headline is about source 2: what its own sentence was judged
+    on reaches it too, each passage once."""
+    info = {1: {"passages": [f"one {i}" for i in range(7)]}, 2: {"passages": ["two"]}}
+    d = {"opener": [], "quick_hits": [], "stories": [{
+        "headline": "Two", "why": ["w {{source:1}}."],
+        "what_happened": ["a {{source:1}}.", "b {{source:2}}.", "c {{source:2}} {{source:1}}."]}]}
+    its = {i["id"]: i["passages"] for i in K.items(d, info)}
+    assert its["stories[0].what_happened[0]"] == [f"one {i}" for i in range(6)]
+    assert its["stories[0].headline"] == [*(f"one {i}" for i in range(6)), "two"]
+    assert "An id ending in .headline" in K.request([])["system"]
+
+
 @pytest.mark.parametrize("text", ["<b>", "</items>"])
 def test_the_check_request_escapes_page_text(text):
     body = K.request([{"id": "a", "text": "t", "passages": [text]}])
