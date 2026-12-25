@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LinkPending } from "@/components/LinkPending";
 import { hrefFor } from "@/lib/entities";
+import { dayBefore } from "@/lib/et";
 import { longDate } from "@/lib/format";
 import { stripRow } from "@/lib/market-strip";
 import {
@@ -44,6 +45,16 @@ function Paras({ ps, sources, className }: { ps: Paragraph[]; sources: ReadonlyM
       {ps.map((p, i) => <p key={i} className={className}><Segs p={p} sources={sources} /></p>)}
     </>
   );
+}
+
+/**
+ * The note on a day US markets are closed. The stored sentence says "today", which is true only on that day; after it,
+ * the note is written from the stored reason and holiday name, with the date.
+ */
+function closedNote(closed: NonNullable<Edition["closed"]>, date: string, today: string): string {
+  if (date === today) return closed.text;
+  const why = closed.holiday_name ?? (closed.reason === "weekend" ? "the weekend" : null);
+  return `US markets were closed on ${longDate(date)}${why ? `, for ${why}` : ""}.`;
 }
 
 /** "8:30 a.m. ET" from the agenda's "08:30" (already New York time); anything else as stored. */
@@ -160,10 +171,15 @@ export function MorningUnavailable({ doubted, older, notSetUp = false }: {
 
 /**
  * One morning's briefing: what happened since the last close and why, the markets at that close, the stories, the
- * day's calendar, and the numbered sources every citation links to. Every word is stored text.
+ * day’s calendar, and the numbered sources every citation links to. Every word of the briefing is stored text; the page
+ * adds its own only where the stored one would say "today" on another day.
  */
-export function MorningView({ e, older, newer, eventDay, canCall }: {
+export function MorningView({ e, older, newer, eventDay, canCall, today, newest }: {
   e: Edition; older: string | null; newer: string | null; eventDay: EventDay;
+  /** The reader's date in New York (lib/et.ts etToday), which may not be the edition's: "today" is said by this one. */
+  today: string;
+  /** Shown as the newest there is (/morning), so a reader is told when it isn't today's. */
+  newest: boolean;
   /** Whether this reader can record a call (lib/auth.ts mayRecordCalls): the link promises a call only then. */
   canCall: boolean;
 }) {
@@ -175,6 +191,9 @@ export function MorningView({ e, older, newer, eventDay, canCall }: {
       <header className="morning__mast">
         <h1 className="morning__title">Morning briefing</h1>
         <p className="morning__date"><time dateTime={e.date}>{longDate(e.date)}</time></p>
+        {newest && e.date !== today && (
+          <p className="morning__meta" data-testid="morning-not-today">This is the newest briefing. There isn’t one for today.</p>
+        )}
         {(e.written_at_et || e.reading_minutes) && (
           <p className="morning__meta" data-testid="morning-meta">
             {e.written_at_et && <>Written at {clockText(e.written_at_et)}.</>}
@@ -183,14 +202,15 @@ export function MorningView({ e, older, newer, eventDay, canCall }: {
           </p>
         )}
         <p className="morning__practice" data-testid="morning-practice">
-          Practice mode: reading this first gives away yesterday’s causes.
+          Practice mode: reading this first gives away{" "}
+          {basis && basis !== dayBefore(today) ? `the causes behind the moves of ${longDate(basis)}` : "yesterday’s causes"}.
           {/* The day the briefing reads from: its cards are where the calls are made, or, for a reader who can't record
               one, decided in the head. */}
           {basis && <> <Link href={hrefFor({ kind: "day", date: basis })} data-testid="morning-calls-first">{canCall ? "Make your calls first" : "Try the cards first"}<LinkPending /></Link></>}
         </p>
       </header>
 
-      {e.closed && <p className="notice morning__closed" data-testid="morning-closed">{e.closed.text}</p>}
+      {e.closed && <p className="notice morning__closed" data-testid="morning-closed">{closedNote(e.closed, e.date, today)}</p>}
 
       {/* A code edition has no opener: the stored words for why, said plainly, not as a lede. */}
       {e.opener
@@ -231,7 +251,7 @@ export function MorningView({ e, older, newer, eventDay, canCall }: {
       )}
 
       <section className="morning__section" aria-labelledby="m-agenda">
-        <h2 id="m-agenda">{e.agenda.is_today ? "On today’s calendar" : `On the calendar for ${longDate(e.agenda.day)}`}</h2>
+        <h2 id="m-agenda">{e.agenda.day === today ? "On today’s calendar" : `On the calendar for ${longDate(e.agenda.day)}`}</h2>
         {e.agenda.items.length > 0
           ? <ul className="magenda">{e.agenda.items.map((it) => <AgendaRow key={it.key} it={it} eventDay={eventDay} />)}</ul>
           : <p className="field__hint" data-testid="morning-agenda-none">Nothing scheduled that this app tracks.</p>}

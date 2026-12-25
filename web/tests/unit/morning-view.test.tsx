@@ -15,8 +15,11 @@ const edition = (r: Raw = raw()): Edition => {
   if ("withheld" in read) throw new Error(read.withheld);
   return read.edition;
 };
-const html = (e: Edition, ids: string[] = [], canCall = false) =>
-  renderToStaticMarkup(<MorningView e={e} older={null} newer={null} eventDay={eventDayOf(e.agenda.day, ids)} canCall={canCall} />);
+/** Read on its own day unless `on` says otherwise; `newest`: as /morning shows it, not /morning/<date>. */
+const html = (e: Edition, ids: string[] = [], canCall = false, on: { today?: string; newest?: boolean } = {}) =>
+  renderToStaticMarkup(
+    <MorningView e={e} older={null} newer={null} eventDay={eventDayOf(e.agenda.day, ids)} canCall={canCall} today={on.today ?? e.date} newest={on.newest ?? false} />,
+  );
 /** Each agenda item's markup, by its key. */
 const agendaItems = (h: string) => new Map([...h.matchAll(/<li class="magenda__item" id="[^"]+" data-testid="morning-agenda-item" data-key="([^"]+)">([\s\S]*?)<\/li>/g)].map((m) => [m[1]!, m[2]!]));
 
@@ -169,5 +172,67 @@ describe("a story keeps what was reported apart from the writer's reading", () =
     st.reading = null; st.chain = null;
     const out = html(edition(r));
     expect(story(String(st.key), out)).not.toContain(READING_LABEL);
+  });
+});
+
+// /morning shows the newest briefing there is, which is not always today's: before the day's is written, or when there
+// is none for the day. It must not read as today's then (the edition's own "today" is its own date, not the reader's).
+describe("a briefing read on another day than its own", () => {
+  const STALE = "This is the newest briefing. There isn’t one for today.";
+  const e = edition();
+  const closedRaw = () => clone((fixture.editions as unknown as Raw[]).find((x) => x.date === "2023-12-25")!);
+  const closed = edition(closedRaw());
+  const at = (x: Edition, today: string, newest = true) => textOf(html(x, [], false, { today, newest }));
+
+  it("the newest, on its own day: today's calendar, and no line about a missing one", () => {
+    const t = at(e, "2024-12-04");
+    expect(t).toContain("On today’s calendar");
+    expect(t).not.toContain(STALE);
+  });
+
+  it("the newest, a day later: the line says so, and the calendar goes by its date", () => {
+    const t = at(e, "2024-12-05");
+    expect(t).toContain(STALE);
+    expect(t).toContain("On the calendar for Wednesday, December 4, 2024");
+    expect(t).not.toContain("On today’s calendar");
+  });
+
+  it("asked for by its date: no line about the newest, and the calendar goes by its date", () => {
+    const t = at(e, "2024-12-05", false);
+    expect(t).not.toContain(STALE);
+    expect(t).toContain("On the calendar for Wednesday, December 4, 2024");
+  });
+
+  it("a closed day's, on the trading day its calendar is for: that calendar is today's", () => {
+    const t = at(closed, "2023-12-26");
+    expect(t).toContain(STALE);
+    expect(t).toContain("On today’s calendar");
+  });
+
+  it("a holiday's note: as stored on the day, by its date after it", () => {
+    expect(at(closed, "2023-12-25")).toContain(closed.closed!.text);
+    const after = at(closed, "2023-12-26");
+    expect(after).toContain("US markets were closed on Monday, December 25, 2023, for Christmas Day.");
+    expect(after).not.toContain("closed today");
+  });
+
+  it("the practice line says yesterday only of the day before the reader's; otherwise it names the day the briefing reads from", () => {
+    const own = "Practice mode: reading this first gives away yesterday’s causes.";
+    expect(e.markets.basis_date).toBe("2024-12-03");
+    expect(at(e, "2024-12-04")).toContain(own);
+    const later = at(e, "2024-12-05");
+    expect(later).toContain("Practice mode: reading this first gives away the causes behind the moves of Tuesday, December 3, 2024.");
+    expect(later).not.toContain("yesterday’s causes");
+    // On its own day too, when the close it reads from is older than yesterday's (after a weekend, or one not saved yet).
+    expect(closed.markets.basis_date).toBe("2023-12-19");
+    expect(at(closed, "2023-12-25")).toContain("the causes behind the moves of Tuesday, December 19, 2023.");
+  });
+
+  it("a weekend's note the same; a reason this page doesn't know gives the date alone", () => {
+    const as = (c: Raw) => { const x = closedRaw(); x.closed = c; return at(edition(x), "2023-12-26"); };
+    expect(as({ reason: "weekend", holiday_name: null, text: "US markets are closed today for the weekend." }))
+      .toContain("US markets were closed on Monday, December 25, 2023, for the weekend.");
+    expect(as({ reason: "storm", holiday_name: null, text: "US markets are closed today for a storm." }))
+      .toContain("US markets were closed on Monday, December 25, 2023.");
   });
 });
