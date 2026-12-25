@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import ind from "@/fixtures/industries.json";
 import briefs from "@/fixtures/briefs.json";
+import { CARDS_WAIT_MS } from "@/lib/board-cards";
 import { CARD_REFS_SELECT, CARD_REF_SLOTS, cardRefsFromRow, cardRefsOfPack, type CardRef } from "@/lib/card-refs";
 import { longDate } from "@/lib/format";
 
@@ -76,6 +77,16 @@ describe("the industries page's card links", () => {
     }
   });
 
+  it("opened from another day's page: still the card on the board's own day", async () => {
+    const other = briefs.briefs.map((b) => b.date).find((d) => d !== date)!;
+    const html = await page(async () => [{ id: "volume-xlre", ticker: "XLRE" }], { fund: "XLRE", from: other });
+    const r = row(html, "XLRE");
+    expect(r).toContain('data-testid="fund-target"'); // the row that day's link asked for
+    expect(r).toContain(`href="/days/${date}?card=volume-xlre"`);
+    expect(r).toContain(`(XLRE, ${longDate(date)})`);
+    expect(html).not.toContain(`/days/${other}`);
+  });
+
   it("in every view of the returns, and nowhere else on the page", async () => {
     for (const view of ["", "rel", "unusual"]) {
       const html = await page(async () => [{ id: "volume-xlre", ticker: "XLRE" }], view ? { view } : {});
@@ -92,5 +103,27 @@ describe("the industries page's card links", () => {
     expect(warn).not.toHaveBeenCalled();
     expect(await page(async () => { throw new Error("canceling statement due to statement timeout"); })).toBe(none);
     expect(warn).toHaveBeenCalledTimes(1); // the reason goes to the server log only
+  });
+
+  it("a read that never answers holds the page one second, then it is the page without the links", async () => {
+    const none = await page(async () => []);
+    vi.useFakeTimers();
+    try {
+      let drawn: string | null = null;
+      const waiting = page(() => new Promise<CardRef[]>(() => {})).then((h) => { drawn = h; });
+      await vi.advanceTimersByTimeAsync(CARDS_WAIT_MS - 1);
+      expect(drawn).toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      await waiting;
+      expect(drawn).toBe(none);
+      expect(CARDS_WAIT_MS).toBe(1000);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+      // A read that answers leaves no timer behind.
+      await page(async () => []);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
