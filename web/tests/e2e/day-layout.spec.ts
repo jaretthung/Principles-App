@@ -128,7 +128,7 @@ test("an open card gives its figures before any cause: beside the market, up to 
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/days/2024-10-11?card=size-acn");
     const panel = page.getByTestId("detail-panel");
-    await expect(panel.getByTestId("card-is")).toHaveText("Company in Information Technology");
+    await expect(panel.getByTestId("card-is")).toHaveText("Company in IT Consulting & Other Services, Information Technology");
     // Practice mode is on and nothing has been shown: the figures are the day's facts, so they never wait.
     await expect(panel.getByTestId("why-gate").first()).toBeVisible();
     await expect(panel.getByTestId("facts-beside").getByRole("definition")).toHaveText(["+7.73%", "+2.58%", "+4.74%"]);

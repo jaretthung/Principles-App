@@ -24,7 +24,8 @@ import { Term } from "@/components/Term";
 import { WhyLink } from "@/components/WhyLink";
 import { caveatOf } from "@/lib/glossary";
 import { Beside, LatelyFacts, OtherMarkets } from "@/components/CardFacts";
-import { beside, cardSpans, whatItIs, type FactsPack } from "@/lib/card-facts";
+import { beside, cardSpans, type FactsPack } from "@/lib/card-facts";
+import { cardIs } from "@/lib/names";
 
 const SHOWN_MEMBERS = 8;
 
@@ -92,7 +93,7 @@ function reportedBy(card: WrittenCard, sources: WrittenSource[]): string | null 
  * tile reads as one control and never nests links.
  */
 export function CardTile({ card, rank, written, withheld = false, date, at, news, pack }: CardProps & { date: string; at?: string; pack?: FactsPack }) {
-  const what = pack ? whatItIs(card, pack) : null;
+  const is = pack ? cardIs(card, pack) : null;
   const spans = cardSpans(card, pack);
   const id = cardAnchor(card);
   const r = rarityOf(card);
@@ -109,7 +110,8 @@ export function CardTile({ card, rank, written, withheld = false, date, at, news
       <h3 id={`${id}-title`} className="tile__name">
         <Link className="tile__link" href={cardHref(date, card, at)} scroll={false} data-panel-link="">{name}</Link>
       </h3>
-      {what && <p className="tile__is" data-testid="tile-is">{what}</p>}
+      {is?.name && <p className="tile__called" data-testid="tile-called">{is.name}</p>}
+      {is?.what && <p className="tile__is" data-testid="tile-is">{is.what}</p>}
       {/* The writer's title may name the cause, so in practice mode, until this card is revealed, the tile
           shows the pack's own sentence instead (CSS: html[data-hide-why] .tile:not([data-revealed])). */}
       {written && <p className="card__takeaway card__takeaway--written" data-testid="card-takeaway">{plainText(written.card.title)}</p>}
@@ -197,7 +199,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   // The written cause checked again against the later timing: only beside a cause the reader can see.
   const fitAgain = written && retime?.outcome === "retimed" ? causeFitText(retime.cause_fit) : null;
 
-  const what = pack ? whatItIs(card, pack) : null;
+  const is = pack ? cardIs(card, pack) : null;
   const spans = cardSpans(card, pack);
   // Under the sentence for the move; what its size was measured against goes under how rare it was.
   const spansChange = spans?.change ? <p className="card__spans" data-testid="card-spans">{spans.change}</p> : null;
@@ -219,7 +221,9 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         <span className="chip">{card.label}</span>
       </div>
       <h2 id="panel-title" tabIndex={-1}>{name}</h2>
-      {what && <p className="card__is" data-testid="card-is">{what}</p>}
+      {is?.name && <p className="card__called" data-testid="card-called">{is.name}</p>}
+      {is?.what && <p className="card__is" data-testid="card-is">{is.what}</p>}
+      {is?.listedAs && <p className="card__is" data-testid="card-listed">Listed as {is.listedAs}</p>}
 
       <section className="card__numbers" aria-labelledby={`${id}-move`} data-testid="card-numbers">
         <h3 id={`${id}-move`}>The move</h3>

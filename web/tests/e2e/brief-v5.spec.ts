@@ -73,7 +73,7 @@ test("CPI's panel: the news first, the consensus quoted and linked, every verdic
   await expect(panel.getByTestId("event-consensus-note")).toBeVisible();
   await expect(panel.getByTestId("event-proxy-note")).toHaveCount(0);
   await expect(panel.getByTestId("event-step-basis")).toHaveCount(6);
-  await expect(panel.locator('[data-verdict="against"]')).toContainText("UUP moved −1.00%");
+  await expect(panel.locator('[data-verdict="against"]')).toContainText("US dollar (UUP) moved −1.00%");
   await expect(panel.locator('[data-verdict="against"]')).toContainText("went the other way (read against the consensus)");
   await expectNoA11yViolations(page);
   await expectNoSidewaysScroll(page);
