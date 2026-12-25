@@ -93,6 +93,20 @@ describe("the day page says it wherever it prints that change", () => {
     expect(notes(await day(packOf(yieldDay), { ref: "analogs" }), "feature-spans")).toEqual([TEN]);
   });
 
+  it("beside the 30-year yield, which has no Markets today row, from the pack's own count, and with no reason given", async () => {
+    const of = async (y30_spans?: unknown) => {
+      const pack = packOf(vixDay);
+      Object.assign(pack.macro_glance, { y30: 4.41, y30_change_bp: 5, ...(y30_spans === undefined ? {} : { y30_spans }) });
+      return day(pack, { ref: "glance" });
+    };
+    const two = await of(2);
+    expect(notes(two, "macro-spans")).toEqual([VIX, "This change covers 2 sessions."]);
+    expect(two).toMatch(/<dt>30-year<\/dt><dd class="num">4\.41% \(\+5 bp\)<span class="macro__spans" data-testid="macro-spans">This change covers 2 sessions\.</);
+    expect(notes(await of(3), "macro-spans")).toEqual([VIX, "This change covers 3 sessions."]);
+    // One session, not recorded, or not a count: nothing is said.
+    for (const none of [1, undefined, null, "2", 1.5]) expect(notes(await of(none), "macro-spans"), String(none)).toEqual([VIX]);
+  });
+
   it("but not beside a matched condition when the row holds an earlier day's change", async () => {
     const pack = packOf(vixDay);
     Object.assign(row(pack, "VIX"), { stale: true, observed: "2024-11-29" });

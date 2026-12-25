@@ -5,7 +5,7 @@ import { FundLink } from "@/components/FundLink";
 import { curveNoteText } from "@/lib/provenance";
 import { section, type Section } from "./Ctx";
 import { Term } from "@/components/Term";
-import { spansOf } from "@/lib/spans";
+import { countedSpans, spansOf } from "@/lib/spans";
 
 const YIELDS = [["y2", "2-year", "DGS2"], ["y10", "10-year", "DGS10"], ["y30", "30-year", null]] as const;
 
@@ -16,7 +16,8 @@ export function Glance({ rows, macro, date, funds = new Set(), rowOf = () => und
   rowOf?: (id: string) => unknown;
 }): Section {
   const spans = (id: string | null) => {
-    const said = id ? spansOf(rowOf(id))?.change : null;
+    // The 30-year yield has no row of its own: the pack counts its change's sessions beside the yield.
+    const said = id ? spansOf(rowOf(id))?.change : countedSpans(macro.y30_spans);
     return said ? <span className="macro__spans" data-testid="macro-spans">{said}</span> : null;
   };
   const h = commonHistory(rows);

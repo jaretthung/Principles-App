@@ -23,6 +23,11 @@ export function spansOf(o: unknown): Spans | null {
   return out.change || out.size ? out : null;
 }
 
+/** The same for a change the pack only counts the sessions of (the 30-year yield): no reason is stored, so none is given. */
+export function countedSpans(n: unknown): string | null {
+  return typeof n === "number" && Number.isInteger(n) && n > 1 ? `This change covers ${n} sessions.` : null;
+}
+
 /** The pack's own Markets today row by its id, whatever state it is in; none on a day stored before `display`. */
 export function glanceRow(pack: object, id: string): Record<string, unknown> | undefined {
   const rows = rec(rec(rec(pack).display).glance).rows;
