@@ -1874,7 +1874,10 @@ html[data-hide-why] dialog.detail:has(.call__form :is(input, select, textarea):f
 .across { display: inline-flex; align-items: center; min-height: 24px; white-space: nowrap; }
 
 /* ---------- Your call ---------- */
-.detail-card > .call { margin-top: var(--space-5); }
+/* In the panel the call stands in a box of its own (the bar's "Record your call" goes to it): the same air above it as
+   any block of the card's story, and below it, before "Why it moved". */
+.detail-card > .card__call,
+.detail-card > .card__call + .why-gate > .why-gate__body { margin-top: var(--space-5); }
 .call {
   border: 1px solid var(--rule-strong);
   border-radius: 6px;
