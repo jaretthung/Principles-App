@@ -75,7 +75,7 @@ test("in practice mode a card's cause and its place in the day wait, on the tile
 
   await page.goto("/days/2023-12-19?card=own-way-smh");
   const panel = page.getByTestId("detail-panel");
-  await expect(panel.getByTestId("card-move")).toBeVisible();
+  await expect(panel.getByTestId("facts-beside")).toBeVisible();
   await expect(panel.getByTestId("card-answer")).toBeHidden();
   await expect(panel.getByRole("link", { name: "Read why it moved" })).toHaveCount(0);
 
@@ -121,6 +121,24 @@ test("in practice mode a tile says what happened in the pack's words, and holds 
   await expect(first.getByTestId("cause-line")).toBeHidden();
   await expect(first.getByTestId("tile-sources")).toBeHidden();
   await expectNoA11yViolations(page);
+});
+
+test("an open card gives its figures before any cause: beside the market, up to this day, and other markets", async ({ page }) => {
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/days/2024-10-11?card=size-acn");
+    const panel = page.getByTestId("detail-panel");
+    await expect(panel.getByTestId("card-is")).toHaveText("Company in Information Technology");
+    // Practice mode is on and nothing has been shown: the figures are the day's facts, so they never wait.
+    await expect(panel.getByTestId("why-gate").first()).toBeVisible();
+    await expect(panel.getByTestId("facts-beside").getByRole("definition")).toHaveText(["+7.73%", "+2.58%", "+4.74%"]);
+    await expect(panel.getByTestId("facts-lately").getByRole("definition")).toHaveText(["+9.4%", "+7.4%", "+13.1%", "+51.7%"]);
+    await expect(panel.getByTestId("facts-lately").getByRole("img", { name: /^The last 3 months, each day’s close against Jul 16, 2024/ })).toBeVisible();
+    await expect(panel.getByTestId("facts-others")).toContainText("That alone doesn’t show that one moved the other.");
+    const wide = await panel.evaluate((el) => [el, ...el.querySelectorAll(".facts, .facts-line")].filter((e) => e.scrollWidth > e.clientWidth + 1).length);
+    expect(wide, `wider than the panel at ${width}`).toBe(0);
+    await expectNoA11yViolations(page);
+  }
 });
 
 test("a tile opens its card in a panel with its own URL; Escape closes it and focus returns to the tile", async ({ page }) => {
@@ -335,7 +353,33 @@ test("on a phone the tiles are compact rows one under another, nothing runs past
   for (let i = 1; i < n; i++) await page.keyboard.press("Tab");
   await expect(links.nth(n - 1)).toBeFocused();
   await expect(links.nth(n - 1)).toBeInViewport();
-  await expectNoA11yViolations(page);
+  // Wherever the last Tab leaves the page, the section bar can stand over a tile's name. The size rule counts only the
+  // name's own box there, not the whole tile its link covers, so a tile's link is measured by what a finger hits: the
+  // largest square in which every point answers with it. Every other target, and every other rule, is axe's.
+  const tapped = await links.evaluateAll((as) => as.map((a) => {
+    const r = a.closest("article")!.getBoundingClientRect(), cols = Math.floor(r.width / 2), rows = Math.floor(r.height / 2);
+    const bars = [...document.querySelectorAll("nav")].filter((n) => /sticky|fixed/.test(getComputedStyle(n).position)).map((n) => n.getBoundingClientRect());
+    const from = Math.max(0, ...bars.filter((b) => b.top <= 0).map((b) => b.bottom)), to = Math.min(innerHeight, ...bars.filter((b) => b.bottom >= innerHeight).map((b) => b.top));
+    let above: number[] = Array(cols).fill(0), side = 0;
+    for (let y = 0; y < rows; y++) {
+      const row: number[] = [];
+      for (let x = 0; x < cols; x++) {
+        const hit = document.elementFromPoint(r.left + x * 2 + 1, r.top + y * 2 + 1) === a;
+        row[x] = hit ? 1 + (x ? Math.min(row[x - 1]!, above[x]!, above[x - 1]!) : 0) : 0;
+        side = Math.max(side, row[x]! * 2);
+      }
+      above = row;
+    }
+    return { name: a.textContent, inView: Math.min(r.bottom, to) - Math.max(r.top, from), side };
+  }));
+  const seen = tapped.filter((t) => t.inView >= 24);
+  expect(seen.length).toBeGreaterThan(2);
+  expect(seen.filter((t) => t.side < 24)).toEqual([]);
+  const found = [
+    ...(await new AxeBuilder({ page }).withTags(A11Y_TAGS).disableRules(["target-size"]).analyze()).violations,
+    ...(await new AxeBuilder({ page }).withRules(["target-size"]).exclude("a.tile__link").analyze()).violations,
+  ];
+  expect(found.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 });
 
 test("the count against chance, the story and the markets are never behind a click", async ({ page }) => {

@@ -1,6 +1,6 @@
 import type { PastCase, PriceHistory as History } from "@/lib/types";
 import { delta, mediumDate } from "@/lib/format";
-import { PLOT, caseKey, historyPath, historyScale, markerCaseKey, priceText } from "@/lib/past-cases";
+import { PLOT, caseKey, historyPath, historyScale, markerCaseKey, ofLatest, shareText } from "@/lib/past-cases";
 
 /**
  * The instrument's whole stored history, weekly, with every earlier day it
@@ -15,13 +15,14 @@ export function PriceHistory({ history, ticker, items, headingId }: {
   items: PastCase[];
   headingId: string;
 }) {
-  const s = historyScale(history.dates, history.closes);
+  const closes = ofLatest(history.closes);
+  const s = historyScale(history.dates, closes);
   const at = new Map(history.dates.map((d, i) => [d, i] as const));
   const index = new Map(items.map((c, i) => [caseKey(c), i] as const));
   const marks = history.markers
     .map((m) => {
       const i = at.get(m.point);
-      const close = i === undefined ? undefined : history.closes[i];
+      const close = i === undefined ? undefined : closes[i];
       const key = markerCaseKey(m.case);
       return i === undefined || close === undefined ? null : { m, i, close, pick: key ? index.get(key) : undefined };
     })
@@ -30,20 +31,20 @@ export function PriceHistory({ history, ticker, items, headingId }: {
   const others = marks.filter((k) => k.pick === undefined);
   const first = history.dates[0];
   const last = history.dates.length - 1;
-  const lastClose = history.closes[last];
+  const lastClose = closes[last];
   const summaryId = `${headingId}-summary`;
   const fromYear = first ? first.slice(0, 4) : "";
 
   return (
     <figure className="pc-history" data-testid="price-history">
       <figcaption className="pc-history__title" id={headingId}>
-        {ticker} since {fromYear}, each week’s close adjusted for splits and dividends{s.log ? ", on a log scale so equal moves look equal" : ""}: every day it moved
+        {ticker} since {fromYear}, each week’s close as a percent of the latest{ticker === "VIX" ? "" : ", with dividends and splits counted"}{s.log ? ", on a log scale so equal moves look equal" : ""}: every day it moved
         about as far the same way is marked.
       </figcaption>
       <div className="pc-chart__plot pc-history__plot">
         <div className="pc-chart__y" aria-hidden="true">
           {s.ticks.map((t) => (
-            <span key={t} style={{ top: `${((s.y(t) / PLOT) * 100).toFixed(2)}%` }}>{priceText(t)}</span>
+            <span key={t} style={{ top: `${((s.y(t) / PLOT) * 100).toFixed(2)}%` }}>{shareText(t)}</span>
           ))}
         </div>
         <svg
@@ -51,7 +52,7 @@ export function PriceHistory({ history, ticker, items, headingId }: {
           role="img" aria-labelledby={`${headingId} ${summaryId}`} data-testid="price-history-chart"
         >
           {s.ticks.map((t) => <line key={t} className="pc-grid" x1={0} x2={PLOT} y1={s.y(t)} y2={s.y(t)} />)}
-          <path className="pc-history__line" d={historyPath(history.closes, s)} />
+          <path className="pc-history__line" d={historyPath(closes, s)} />
           {others.map(({ m, i, close }) => (
             <path key={`${m.date}-o`} className="pc-hmark" d={`M${s.x(i).toFixed(1)},${s.y(close).toFixed(1)}l0,0`}>
               <title>{`${mediumDate(m.date)}: ${delta(m.z, 1)} usual daily swings`}</title>

@@ -21,6 +21,8 @@ import { RETIMED_LABEL, causeFitText, etDateTime, neverServedText, timingText, t
 import { Term } from "@/components/Term";
 import { WhyLink } from "@/components/WhyLink";
 import { caveatOf } from "@/lib/glossary";
+import { Beside, LatelyFacts, OtherMarkets } from "@/components/CardFacts";
+import { beside, whatItIs, type FactsPack } from "@/lib/card-facts";
 
 const SHOWN_MEMBERS = 8;
 
@@ -56,8 +58,8 @@ function rarityOf(card: Card): Rarity {
 export const cardHref = (date: string, card: Card, at = hrefFor({ kind: "day", date })) => `${at}?card=${encodeURIComponent(cardId(card))}`;
 
 /** Name, the move as one figure, and how rare it was: the tile and the panel share these. */
-function Figures({ card, r }: { card: Card; r: Rarity }) {
-  const move = moveText(card.lead);
+function Figures({ card, r, rarityOnly = false }: { card: Card; r: Rarity; rarityOnly?: boolean }) {
+  const move = rarityOnly ? null : moveText(card.lead);
   const badge = rarityBadge(r, card.lead.n_history);
   if (!move && !badge) return null;
   return (
@@ -67,6 +69,9 @@ function Figures({ card, r }: { card: Card; r: Rarity }) {
     </p>
   );
 }
+
+/** A size card's sentence ("TXN fell 11.25%.") only repeats its figure, so it goes wherever the figure shows. */
+const figureSaysIt = (card: Card) => card.check === "size" && moveText(card.lead) !== null;
 
 /** Where the cause was reported, by publisher, as plain text: the tile's only link is its name. */
 function reportedBy(card: WrittenCard, sources: WrittenSource[]): string | null {
@@ -84,7 +89,8 @@ function reportedBy(card: WrittenCard, sources: WrittenSource[]): string | null 
  * area covers the tile; nothing else in the tile is interactive, so the
  * tile reads as one control and never nests links.
  */
-export function CardTile({ card, rank, written, withheld = false, date, at, news }: CardProps & { date: string; at?: string }) {
+export function CardTile({ card, rank, written, withheld = false, date, at, news, pack }: CardProps & { date: string; at?: string; pack?: FactsPack }) {
+  const what = pack ? whatItIs(card, pack) : null;
   const id = cardAnchor(card);
   const r = rarityOf(card);
   const name = cardName(card);
@@ -100,12 +106,15 @@ export function CardTile({ card, rank, written, withheld = false, date, at, news
       <h3 id={`${id}-title`} className="tile__name">
         <Link className="tile__link" href={cardHref(date, card, at)} scroll={false} data-panel-link="">{name}</Link>
       </h3>
+      {what && <p className="tile__is" data-testid="tile-is">{what}</p>}
       {/* The writer's title may name the cause, so in practice mode, until this card is revealed, the tile
           shows the pack's own sentence instead (CSS: html[data-hide-why] .tile:not([data-revealed])). */}
       {written && <p className="card__takeaway card__takeaway--written" data-testid="card-takeaway">{plainText(written.card.title)}</p>}
-      <p className={`card__takeaway${written ? " card__takeaway--pack" : ""}`} data-testid={written ? "card-takeaway-pack" : "card-takeaway"}>
-        {describe(card.lead, name)}
-      </p>
+      {!figureSaysIt(card) && (
+        <p className={`card__takeaway${written ? " card__takeaway--pack" : ""}`} data-testid={written ? "card-takeaway-pack" : "card-takeaway"}>
+          {describe(card.lead, name)}
+        </p>
+      )}
       <CauseLineView line={line} />
       {(from || relation) && (
         <p className="card__sources tile__from">
@@ -154,10 +163,12 @@ function RetimeNote({ retime }: { retime: Retime }) {
   );
 }
 
-export function CardDetail({ card, rank, status, written, withheld = false, date, at = hrefFor({ kind: "day", date }), call, caseParam, studies, news, retime }: CardProps & {
+export function CardDetail({ card, rank, status, written, withheld = false, date, at = hrefFor({ kind: "day", date }), pack, call, caseParam, studies, news, retime }: CardProps & {
   date: string;
   /** The path the day is shown at (see cardHref). */
   at?: string;
+  /** The day's pack: what the card is about, and the facts beside its move. */
+  pack?: FactsPack;
   call?: YourCallProps;
   /** ?case=: the past case chosen on the chart. */
   caseParam?: string | null;
@@ -179,10 +190,15 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   // The written cause checked again against the later timing: only beside a cause the reader can see.
   const fitAgain = written && retime?.outcome === "retimed" ? causeFitText(retime.cause_fit) : null;
 
+  const what = pack ? whatItIs(card, pack) : null;
+  const rows = pack ? beside(card, pack) : [];
+  // The row of moves already prints these checks' own figure; a volume or streak card's figure is another number.
+  const inRow = rows.length > 0 && ["size", "own_way", "broken_pair"].includes(card.check);
+  const said = figureSaysIt(card);
   const whyId = `${id}-why`;
   const callId = `${id}-call`;
   const line = causeLine(card, written?.card, withheld);
-  const between = Boolean(card.past_cases || card.similar_trigger || call);
+  const between = Boolean(pack || card.past_cases || card.similar_trigger || call);
   // A call can be saved here only on the live site, by the owner, about a single fund or stock.
   const canRecord = Boolean(call && call.enabled && !call.readerOnly && call.target.instruments.length > 0);
 
@@ -193,10 +209,12 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         <span className="chip">{card.label}</span>
       </div>
       <h2 id="panel-title" tabIndex={-1}>{name}</h2>
+      {what && <p className="card__is" data-testid="card-is">{what}</p>}
 
       <section className="card__numbers" aria-labelledby={`${id}-move`} data-testid="card-numbers">
         <h3 id={`${id}-move`}>The move</h3>
-        <Figures card={card} r={r} />
+        {rows.length > 0 && <Beside rows={rows} />}
+        <Figures card={card} r={r} rarityOnly={inRow} />
         {written ? (
           <>
             <p className="card__what card__what--written" data-testid="what-happened">
@@ -204,7 +222,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
             </p>
             {/* The writer's words can say why ("…after new export rules"), so in practice mode, until this card is
                 open, the pack's own sentence and rarity stand in, as on the tile (CSS: article[data-card-id]). */}
-            <p className="card__what card__what--pack" data-testid="what-happened-pack">{describe(lead, name)}</p>
+            {!said && <p className="card__what card__what--pack" data-testid="what-happened-pack">{describe(lead, name)}</p>}
             <p className="card__rarity">
               <span className="card__rarity--pack" data-testid="rarity-pack">{r.text}. </span>
               <span className="card__z">{robustZ} {z(lead.z)}.</span>{" "}
@@ -213,7 +231,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
           </>
         ) : (
           <>
-            <p className="card__what" data-testid="what-happened">{describe(lead, name)}</p>
+            {!said && <p className="card__what" data-testid="what-happened">{describe(lead, name)}</p>}
             <p className="card__rarity">
               {r.text}.{" "}
               <span className="card__z">{robustZ} {z(lead.z)}.</span>{" "}
@@ -237,6 +255,9 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
           </div>
         )}
       </section>
+
+      {pack && <LatelyFacts card={card} date={pack.date} name={name} id={id} />}
+      {pack && <OtherMarkets pack={pack} id={id} />}
 
       {/*
         History: the closest past days one by one, then what followed every

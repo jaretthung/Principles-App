@@ -460,8 +460,15 @@ export function historyPath(closes: number[], s: HistoryScale): string {
 /** A marker's case id ("TXN:2018-01-24") as the list's key ("TXN-2018-01-24"). */
 export const markerCaseKey = (id: string | null) => (id ? id.replace(":", "-") : null);
 
-/** "$1,234", "$12.5", "$0.85": a price tick. */
-export function priceText(v: number): string {
-  const digits = v >= 100 ? 0 : v >= 10 ? 1 : 2;
-  return `$${v.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: digits })}`;
+/**
+ * The closes as percents of the latest one (100 = now). They are adjusted for dividends and splits, so in dollars the
+ * early ones would be prices nobody paid. Empty when there is no positive latest close to measure against.
+ */
+export function ofLatest(closes: number[]): number[] {
+  const last = closes[closes.length - 1];
+  return typeof last === "number" && Number.isFinite(last) && last > 0 ? closes.map((v) => (v / last) * 100) : [];
 }
+
+/** "1,000%", "20%", "0.05%": a tick on the long chart. */
+export const shareText = (v: number): string =>
+  `${v.toLocaleString("en-US", v >= 1 ? { maximumFractionDigits: 1 } : { maximumSignificantDigits: 2 })}%`;
