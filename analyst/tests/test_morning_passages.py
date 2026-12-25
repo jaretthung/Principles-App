@@ -56,6 +56,14 @@ def test_the_opposite_meaning_is_in_what_the_check_reads(draft, seen):
 FILL = " The committee will meet again in two weeks and has said little about its plans."
 
 
+@pytest.mark.parametrize("gap", ["\n", "\n\n"])
+def test_a_correction_in_a_paragraph_of_its_own_is_shown(gap):
+    said = "Fed Governor Smith said on Tuesday that inflation was 2.9% in October."
+    page = P.Page(f"{MENU}{FILL}{FILL}{FILL}{gap}{said}{gap}That was wrong.{gap}Menu")
+    assert page.passages("Governor Smith said inflation was 2.9%.")[0].endswith("in October. That was wrong.")
+    assert "in October. That was wrong." in page.excerpt("Governor Smith on inflation")
+
+
 @pytest.mark.parametrize("after", ["That was wrong.", "It denied this.", "That was wrong"])
 def test_a_short_correction_on_the_same_line_is_shown(after):
     said = "Fed Governor Smith said on Tuesday that inflation was 2.9% in October."
@@ -99,12 +107,13 @@ OIL, YIELD = "Oil prices fell a little on Tuesday.", "The ten-year yield ended t
 
 
 def test_a_line_of_a_list_lends_nothing_to_the_next_line_and_running_prose_does():
-    """The reviewer's pair: an oil line directly above a yield line must not make the yield's figure oil's."""
+    """The reviewer's pair: an oil line directly above a yield line must not make the yield's figure oil's. The check
+    is shown the line, as it is shown a correction that stands alone."""
     draft = "Oil rose 2.9%."
     listed = P.Page(f"{PROSE}\n{OIL}\n{YIELD}\nGold was flat.")
     assert len(OIL.split()) < P.LONG_WORDS <= len(YIELD.split())
     assert not listed.states_figure(draft, FIG) and listed.states_figure("The yield was 2.9%.", FIG)
-    assert all("Oil prices" not in c for c in listed.passages("The yield was 2.9%.") if "ten-year" in c)
+    assert f"{OIL} {YIELD} Gold was flat." in listed.passages("The yield was 2.9%.")
     prose = P.Page("Oil prices fell a little on Tuesday as tankers arrived in the port. "
                    "The day's drop came to 2.9% by the time the market had closed. "
                    "Dealers said that they had seen it coming for more than a week.")

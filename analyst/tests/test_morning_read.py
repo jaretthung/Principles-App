@@ -187,8 +187,10 @@ def test_a_figure_the_page_does_not_give_never_reaches_the_check(errors):
     assert errors(d, {**BOTH, URL: _copy(MENU + FED + OIL)}) == [("quick_hits[0]", "number")]
 
 
-def test_a_short_correction_reaches_the_writer_and_the_check(tmp_path):
-    page = MENU + FED.replace("a little above the goal. ", "a little above the goal. That was wrong. ") + (
+@pytest.mark.parametrize("gap", [" ", "\n"])
+def test_a_short_correction_reaches_the_writer_and_the_check(tmp_path, gap):
+    """In the same paragraph or in one of its own."""
+    page = MENU + FED.replace("a little above the goal. ", f"a little above the goal.{gap}That was wrong.{gap}") + (
         " The dinner was held by a club of economists that meets there once a year.")
     c, f = _client(research_reply(), page_reply(page), page_reply(MENU + RATES), write_reply(draft()),
                    check_reply(SUPPORTED))

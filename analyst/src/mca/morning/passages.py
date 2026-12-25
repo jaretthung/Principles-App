@@ -6,8 +6,9 @@ of links, a cookie notice or the first lines of a paid article has no such stret
 
 Two sentences side by side are neighbours only when both are long and stand in one such run: in running text the next
 sentence goes on about the same thing; in a list the next line is about something else. That is the rule for what may
-lend a figure its subject. What is SHOWN, to the check and to the writer, also takes the sentence before and after on
-the same line of the page, however short: "That was wrong." must be seen.
+lend a figure its subject. What is SHOWN, to the check and to the writer, is the sentence before and after in the
+stretch, however short and on whatever line: many pages print one sentence a paragraph, and "That was wrong." must be
+seen. In a list this also shows the line next door, which still lends no figure.
 
 For a sentence, each prose sentence is scored by the figures, names and content words the two share (`Terms`); the
 best PER_PAGE of a page, ties by position, are taken with what stands before and after each, so that a "but" or a
@@ -197,10 +198,8 @@ class Page:
                 if j == i or (0 <= j < len(run) and run[i] is not None and run[i] == run[j])]
 
     def _around(self, k: int, i: int) -> list[int]:
-        """What is shown with a sentence: itself, its neighbours, and what stands before and after it on its line."""
-        st, near = self.stretches[k], self._near(k, i)
-        return [j for j in (i - 1, i, i + 1)
-                if j in near or (0 <= j < len(st) and self._same_line(st[min(i, j)], st[max(i, j)][0]))]
+        """What is shown with a sentence: itself and what stands before and after it in its stretch."""
+        return [j for j in (i - 1, i, i + 1) if 0 <= j < len(self.stretches[k])]
 
     def _raw(self, k: int, first: int, last: int) -> str:
         """Sentences `first` to `last` of a stretch as the page prints them, on one line."""
