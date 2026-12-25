@@ -111,6 +111,18 @@ test("a card's own address, then an event: Close shows the day, and one Back is 
   await expect(page).toHaveURL(`${BASE}/glossary`);
 });
 
+test("an event's own address, then a card: the day's line of releases, closed behind them, is still closed after Close", async ({ page }) => {
+  await open(page, MDT);
+  await show(page);
+  await panel(page).getByTestId("step-card").click();
+  await at(page, XLV);
+  await page.getByTestId("detail-close").click();
+  await onDay(page);
+  // The focus moves after the event's panel would have opened the line, so the line is read after it.
+  await expect(tile(page, "XLV")).toBeFocused();
+  await expect(page.getByTestId("releases")).not.toHaveAttribute("open");
+});
+
 test("Escape does as Close does, from either end", async ({ page }) => {
   await toAdi(page);
   await page.keyboard.press("Escape");
