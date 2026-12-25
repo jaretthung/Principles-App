@@ -224,6 +224,17 @@ workflow command or a new line (`analyst/src/mca/morning/runlog.py`).
   edition also needs `--second-paid` with `MCA_SECOND_PAID=1` set. A
   withheld edition is never replaced by a run, even one that was already
   running when the edition was withheld.
+- **Hiding a wrong edition.** `mca morning --withhold DATE` (Manual tasks:
+  `morning` with those arguments, the send box off) sets the stored edition
+  to withheld: the page stops showing it on its next load, nothing is
+  deleted, and no model is called. It fails when the date has no edition.
+  **The edition is hidden only when the run is green and prints the row read
+  back as `status withheld`.** Manual tasks waits while a Daily close runs,
+  and a waiting run can be replaced by a newer one without a word. The owner
+  can do the same at once with the statement at the top of migration
+  20261209001600. Only the owner shows an edition again, with
+  `update morning_briefs set status = 'ok', render = jsonb_set(render,
+  '{status}', '"ok"') where date = '...';`.
 - **How a run closes its reservation.** *Released* ($0, frees the date for a
   retry) only when no call's stream opened: the client could not be made, or
   the API refused the request before it streamed. *Settled* at the recorded

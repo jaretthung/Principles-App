@@ -159,11 +159,22 @@ def test_pg_save_keeps_a_hold_and_a_model_edition_against_codes(pg_url):
     assert s.save_morning(DAY, code, None, BASIS, None) is False
     assert s.morning_state(DAY)["edition"]["written_by"] == "model"
     assert s.save_morning(DAY, model, None, BASIS, None) is True            # model over model: --force's case
-    with s.conn.cursor() as cur:                                            # the runbook's one statement
-        cur.execute("update morning_briefs set status = 'withheld', render = jsonb_set(render, '{status}', "
-                    "'\"withheld\"') where date = %s", (DAY,))
-    s.conn.commit()
+    assert s.withhold_morning("2026-12-24") is False                        # another date: nothing is stored
+    with s.conn.cursor() as cur:
+        cur.execute("select to_jsonb(m) from morning_briefs m")
+        before = cur.fetchone()[0]
+        assert s.withhold_morning(DAY) is True and s.withhold_morning(DAY) is False
+        cur.execute("select to_jsonb(m) from morning_briefs m")
+        after = cur.fetchone()[0]
+    assert after == {**before, "status": "withheld", "render": {**before["render"], "status": "withheld"}}
     assert s.save_morning(DAY, model, None, BASIS, None) is False
     ed = s.morning_state(DAY)["edition"]
     assert ed["status"] == "withheld" and ed["render"]["status"] == "withheld" and ed["written_by"] == "model"
+    # The owner's way back, as the README gives it.
+    readme = " ".join((ROOT / "README.md").read_text().split())
+    sql = readme[readme.index("update morning_briefs set status = 'ok'"):].partition(";")[0]
+    with s.conn.cursor() as cur:
+        cur.execute(sql.replace("'...'", "%s"), (DAY,))
+    s.conn.commit()
+    assert s.morning_state(DAY)["edition"] == {**ed, "status": "ok", "render": model}
     s.close()

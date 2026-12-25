@@ -119,6 +119,7 @@ class Store(Protocol):
     def morning_state(self, day) -> dict: ...
     def record_morning_usage(self, row: dict) -> str: ...
     def save_morning(self, day, render: dict, draft: dict | None, basis_date, basis_pack_hash: str | None) -> bool: ...
+    def withhold_morning(self, day) -> bool: ...
     def has_chat_tables(self) -> bool: ...
     def chat_spend(self, now=None) -> float: ...
 
@@ -1247,6 +1248,18 @@ class CacheStore:
         self._mput("briefs.json", eds)
         return True
 
+    def withhold_morning(self, day) -> bool:
+        """Set the date's stored edition to withheld, in its row and its render alike, and change nothing else.
+        False, writing nothing, when none is stored or it is withheld already."""
+        d = pd.Timestamp(day).date().isoformat()
+        eds = self._mjson("briefs.json", {})
+        cur = eds.get(d)
+        if not cur or cur["status"] == "withheld":
+            return False
+        eds[d] = {**cur, "status": "withheld", "render": {**cur["render"], "status": "withheld"}}
+        self._mput("briefs.json", eds)
+        return True
+
     def morning_spend(self, now=None) -> float:
         return morning_month(self._morning_usage(), now)
 
@@ -2077,6 +2090,21 @@ class PgStore:
                             "draft = excluded.draft, saved_at = now() "
                             "where morning_briefs.status <> 'withheld' "
                             "and not (morning_briefs.written_by = 'model' and excluded.written_by = 'code')", args)
+                n = cur.rowcount
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+        return n == 1
+
+    def withhold_morning(self, day) -> bool:
+        """Set the date's stored edition to withheld: migration 1600's own statement, both fields in one update and
+        nothing else. False, writing nothing, when none is stored or it is withheld already."""
+        try:
+            with self.conn.cursor() as cur:
+                cur.execute("update morning_briefs set status = 'withheld', "
+                            "render = jsonb_set(render, '{status}', '\"withheld\"') "
+                            "where date = %s and status <> 'withheld'", (pd.Timestamp(day).date(),))
                 n = cur.rowcount
             self.conn.commit()
         except Exception:

@@ -859,11 +859,56 @@ def _month_total_line(store) -> float:
 SECOND_PAID_SWITCH = "MCA_SECOND_PAID"   # set to 1 only by manual.yml's second_paid box (with send, task morning)
 
 
+def _withhold_morning(a, s) -> int:
+    """`mca morning --withhold DATE`: hide the date's stored edition from the page. One update of its status; no model
+    or provider call, nothing deleted. It fails when there is nothing to hide, so no one believes a date is held
+    when it is not."""
+    from datetime import date
+
+    from .morning.run import render_hash
+    from .morning.runlog import plain
+
+    if a.date or a.send or a.force or a.second_paid or a.probe:
+        print("--withhold takes its own date and goes with none of --date, --send, --force, --second-paid and --probe. "
+              "Nothing changed.")
+        return 2
+    try:
+        day = date.fromisoformat(a.withhold).isoformat()
+    except ValueError:
+        print(plain(f"--withhold needs a date as YYYY-MM-DD, not {a.withhold!r}. Nothing changed."))
+        return 2
+    store = _store(s)
+
+    def row() -> dict | None:
+        ed = store.morning_state(day)["edition"] if store.has_morning_tables() else None
+        print(plain(f"{day}: " + (f"stored edition: status {ed['status']}, written by {ed['written_by']}, saved "
+                                  f"{ed['saved_at']}, {render_hash(ed['render'])}" if ed else "no edition is stored")))
+        return ed
+
+    before = row()
+    if not before:
+        print(f"::error::{day}: nothing to withhold. An edition saved later will be shown.")
+        return 1
+    if before["status"] == "withheld":
+        print(f"{day}: withheld already. Nothing changed.")
+        return 0
+    changed = store.withhold_morning(day)
+    after = row()
+    if not changed or not after or {after["status"], after["render"].get("status")} != {"withheld"}:
+        print(f"::error::{day}: this press did not withhold it as it should. A person must look now.")
+        return 1
+    print(f"{day}: withheld. The page no longer shows it, and no run replaces it.")
+    return 0
+
+
 def cmd_morning(a, s) -> int:
     """The morning edition (mca.morning.run). Without --send a dry run: the two requests, the estimate and the
     plan written to --reports; nothing sent, nothing saved. --send writes and saves the date's edition (paid at
     most once a date unless --second-paid); it needs MCA_WRITER_SEND=1, which only manual.yml's send box sets.
-    --probe writes no edition (mca.morning.probe): free without the send box, paid with it."""
+    --probe writes no edition (mca.morning.probe): free without the send box, paid with it. --withhold DATE hides a
+    stored edition (_withhold_morning)."""
+    if a.withhold is not None:
+        return _withhold_morning(a, s)
     import os
 
     import pandas as pd
@@ -2187,6 +2232,10 @@ def main(argv: list[str] | None = None) -> int:
                     help="no edition: one small research call and the reading of the pages it found, printed as counts "
                          f"and shapes. Free (the estimate only) unless {SEND_SWITCH}=1; needs --date, a day with no "
                          "trading, which its cost is booked under")
+    mo.add_argument("--withhold", metavar="DATE",
+                    help="hide the stored edition of DATE from the page: one change of its status, no model call, "
+                         "nothing deleted; alone on the line. It is done only when the run is green and prints the "
+                         "row read back as withheld: a waiting run can be replaced by a newer one")
     mo.add_argument("--reports", default="reports")
     mo.set_defaults(fn=cmd_morning)
     ep = sub.add_parser("evalpacks", help="the evaluation days' packs, rebuilt in memory from stored data, to "
