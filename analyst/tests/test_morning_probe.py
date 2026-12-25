@@ -231,6 +231,8 @@ def test_a_refused_forced_call_costs_nothing_and_the_pages_are_asked_for_unforce
     unasked = _message([{"type": "text", "text": "I cannot."}])
     s, c, _, out = _go(tmp_path, [research(URLS[:4]), page(), unasked, page(), page()], client=_Api)
     assert ["tool_choice" in b for b in c.sent] == [False, True, False, False, False, False]
+    # unforced, the model would think, and thinking counts toward the call's small max_tokens
+    assert [b.get("thinking") for b in c.sent[1:]] == [None] + [{"type": "disabled"}] * 4
     assert [x["forced"] for x in out["rows"]] == [False] * 4
     assert [x["outcome"] for x in out["rows"]] == ["read", "not asked", "read", "read"]
     assert [x["kind"] for x in s.morning_state(SAT)["usage"]] == ["reserved", "settled"] and out["ok"]
@@ -264,8 +266,8 @@ def test_at_most_eight_pages_are_asked_for_and_an_unconfirmed_one_does_not_count
     assert out["summary"]["outcomes"] == {"type not confirmed": 2, "read": 8}
 
 
-def _row(outcome, public=False):
-    return {"outcome": outcome, "public_body": public, "first_three_begin": 0 if outcome == "read" else None}
+def _row(outcome, public=False, prose=True):
+    return {"outcome": outcome, "public_body": public, "first_three_begin": 0 if outcome == "read" and prose else None}
 
 
 @pytest.mark.parametrize("rows, line", [
@@ -273,9 +275,18 @@ def _row(outcome, public=False):
     ([_row("read")] * 2 + [_row("refused"), _row("too short")] + [_row("type not confirmed")] * 9, "met"),
     ([_row("read")] * 2 + [_row("refused")] * 3, "not met"),
     ([_row("read", True)] * 5 + [_row("read")], "not met"),
-    ([_row("read")] * 3 + [_row("not asked")] * 4, "inconclusive")])
+    ([_row("read")] * 3 + [_row("not asked")] * 4, "inconclusive"),
+    # a notice of 200 characters is read, and is no page that can support a sentence
+    ([_row("read")] * 2 + [_row("read", prose=False)] * 2, "met"),
+    ([_row("read")] * 2 + [_row("read", prose=False)] * 3, "not met"),
+    ([_row("read", True)] * 3 + [_row("read")] + [_row("read", prose=False)], "not met")])
 def test_the_line_for_going_on_counts_only_the_pages_tried(rows, line):
     assert probe.verdict(rows)["line_for_the_page_reads"] == line
+
+
+def test_both_counts_are_printed():
+    got = probe.verdict([_row("read")] * 2 + [_row("read", True)] + [_row("read", prose=False)] * 2)
+    assert (got["read"], got["readable_three_sentences_in_a_row"], got["readable_not_public_bodies"]) == (5, 3, 2)
 
 
 def test_the_cli_refuses_what_the_probe_does_not_take(tmp_path, monkeypatch, capsys):

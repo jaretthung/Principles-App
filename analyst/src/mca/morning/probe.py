@@ -120,16 +120,18 @@ TRIED = ("read", "refused", "too short", "not text")
 
 
 def verdict(rows: list[dict]) -> dict:
-    """The reviewer's line for going on: of the pages tried with the tool, at least half read, and at least two of
-    those not a public body's. A page whose type was not confirmed was not tried."""
+    """The reviewer's line for going on: of the pages tried with the tool, at least half readable, and at least two of
+    those not a public body's. Readable: read, and with three long sentences in a row, since a cookie notice or the
+    first lines of a paid article cannot support a sentence. A page whose type was not confirmed was not tried."""
     tried = [r for r in rows if r["outcome"] in TRIED]
     read = [r for r in tried if r["outcome"] == "read"]
-    other = sum(1 for r in read if not r["public_body"])
-    line = "met" if 2 * len(read) >= len(tried) and other >= 2 else "not met"
+    readable = [r for r in read if r["first_three_begin"] is not None]
+    other = sum(1 for r in readable if not r["public_body"])
+    line = "met" if 2 * len(readable) >= len(tried) and other >= 2 else "not met"
     if len(tried) < MIN_TRIED:
         line = "inconclusive"
-    return {"tried": len(tried), "read": len(read), "read_not_public_bodies": other,
-            "read_with_three_sentences_in_a_row": sum(1 for r in read if r["first_three_begin"] is not None),
+    return {"tried": len(tried), "read": len(read), "readable_three_sentences_in_a_row": len(readable),
+            "readable_not_public_bodies": other,
             "outcomes": dict(Counter(r["outcome"] for r in rows)), "line_for_the_page_reads": line}
 
 

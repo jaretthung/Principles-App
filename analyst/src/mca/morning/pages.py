@@ -153,8 +153,9 @@ def type_check(url: str, ask=_ask, resolve=_resolve, clock=time.monotonic) -> di
 # ---------------------------------------------------------------- the page through the tool
 
 def read_body(url: str, forced: bool = True) -> dict:
-    """One page's call. The address is in the user's message, which is what lets the tool open it. No thinking
-    setting: a forced call takes none."""
+    """One page's call. The address is in the user's message, which is what lets the tool open it. A forced
+    call starts with the call and does not think. An unforced one would (this model thinks unless told not to, and
+    thinking counts toward max_tokens) and could spend its room before asking for the page: thinking is off there."""
     body: dict[str, Any] = {
         "model": READ_MODEL, "max_tokens": READ_MAX_TOKENS, "stream": True,
         "system": [{"type": "text", "text": SYSTEM}],
@@ -163,6 +164,8 @@ def read_body(url: str, forced: bool = True) -> dict:
     }
     if forced:
         body["tool_choice"] = {"type": "tool", "name": "web_fetch"}
+    else:
+        body["thinking"] = {"type": "disabled"}
     return body
 
 
