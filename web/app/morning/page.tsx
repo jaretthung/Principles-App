@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cache } from "react";
 import { configOrError } from "@/lib/config";
+import { etToday } from "@/lib/et";
 import { longDate } from "@/lib/format";
 import { newestEdition, olderDate } from "@/lib/morning-read";
 import { eventDay } from "@/lib/morning-events";
@@ -25,5 +26,5 @@ export default async function Morning() {
   if (n.state === "doubted") return <MorningUnavailable doubted={n.date} older={await olderDate(n.date)} />;
   const e = n.edition;
   const [older, events] = await Promise.all([olderDate(e.date), eventDay(e.agenda.day)]);
-  return <MorningView e={e} older={older} newer={null} eventDay={events} canCall={await mayRecordCalls()} />;
+  return <MorningView e={e} older={older} newer={null} eventDay={events} canCall={await mayRecordCalls()} today={etToday(Date.now())} newest />;
 }

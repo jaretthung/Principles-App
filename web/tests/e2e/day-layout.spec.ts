@@ -94,6 +94,77 @@ test("a card's URL works on its own: refresh, share, and the browser's Back", as
   await expect(page.getByTestId("detail-panel")).toHaveCount(0);
 });
 
+// A card's own address, Next, then Close: the browser is back on the first card's entry at once, and the panel stays on
+// screen until the day's data has come. On a slow phone that is long enough for another tap.
+test.describe("while the day a Close asked for is still on its way", () => {
+  const DAY = "/days/2023-12-19";
+  /** The second card on screen, in a walk that began on the first card's own address, with /days before it. */
+  async function closing(page: Page) {
+    await page.goto(DAY);
+    const ids = await page.locator("article.tile a.tile__link").evaluateAll((a) => a.map((l) => new URL((l as HTMLAnchorElement).href).searchParams.get("card")!));
+    await page.goto("/days");
+    await page.goto(`${DAY}?card=${ids[0]}`);
+    await expect(page.locator("#panel-title")).toBeFocused(); // the page's code has run
+    await page.getByTestId("panel-next").click();
+    await expect(page).toHaveURL(new RegExp(`\\?card=${ids[1]}$`));
+    await expect(page.locator("#panel-title")).toBeFocused();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    await page.route((u) => u.pathname === DAY && u.searchParams.has("_rsc") && !u.searchParams.has("card"), async (r) => {
+      await gate;
+      await r.continue().catch(() => {}); // a request the page has since dropped
+    });
+    /**
+     * Close's own step has been taken, and the day is not there yet: the panel is still in the page. Not always in
+     * sight: at an Escape with no tap since the last one, Chromium hides the panel itself, without asking the page.
+     */
+    const waiting = async () => {
+      await expect(page).toHaveURL(new RegExp(`\\?card=${ids[0]}$`));
+      await expect(page.getByTestId("detail-panel")).toHaveCount(1);
+    };
+    /** The day shows, on the tile of the card closed, and Back after it leaves the cards behind. */
+    const endsOnTheDay = async () => {
+      release();
+      await expect(page).toHaveURL(new RegExp(`${DAY}$`));
+      await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+      await expect(page.locator(`#card-${ids[1]} a.tile__link`)).toBeFocused();
+      await page.goBack();
+      await expect(page).toHaveURL(/\/days$/);
+    };
+    return { ids, waiting, endsOnTheDay };
+  }
+
+  const ways: [string, (page: Page) => Promise<void>][] = [
+    ["a tap on Close", (page) => page.getByTestId("detail-close").click()],
+    ["Escape", (page) => page.keyboard.press("Escape")],
+  ];
+  for (const [name, close] of ways) {
+    test(`${name} again, and again, still ends on the day`, async ({ page }) => {
+      const { waiting, endsOnTheDay } = await closing(page);
+      for (let i = 0; i < 3; i++) { await close(page); await waiting(); }
+      await endsOnTheDay();
+    });
+  }
+
+  test("two Closes in one go are one", async ({ page }) => {
+    const { waiting, endsOnTheDay } = await closing(page);
+    await page.getByTestId("detail-close").evaluate((a: HTMLElement) => { a.click(); a.click(); });
+    await waiting();
+    await endsOnTheDay();
+  });
+
+  test("Forward is the reader's, back to the card they closed, and Close there ends on the day", async ({ page }) => {
+    const { ids, waiting, endsOnTheDay } = await closing(page);
+    await page.getByTestId("detail-close").click();
+    await waiting();
+    await page.goForward();
+    await expect(page).toHaveURL(new RegExp(`\\?card=${ids[1]}$`));
+    await page.getByTestId("detail-close").click();
+    await waiting();
+    await endsOnTheDay();
+  });
+});
+
 test.describe("without JavaScript", () => {
   // Reduced motion: without JavaScript, Playwright's "stable" check never settles on the
   // panel's slide-in (a real browser settles in 200 ms), and this also covers the no-slide path.

@@ -13,6 +13,7 @@ import { signOutAction } from "./sign-in/actions";
 import { HIDE_WHY_SCRIPT } from "@/lib/hide-why";
 import { TERM_FALLBACK_SCRIPT } from "@/lib/glossary";
 import { RevealMarks } from "@/components/WhyGate";
+import { PanelPassing } from "@/components/PanelPassing";
 import { AccountLine } from "@/components/AccountLine";
 import { SearchLink } from "@/components/SearchLink";
 
@@ -57,6 +58,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <a className="skip-link" href="#main">Skip to content</a>
         {/* Marks what this browser has opened on each card, card line and day as it mounts (practice mode). */}
         <RevealMarks />
+        {/* Here, not on the pages with panels: it has to listen before the router does. */}
+        <PanelPassing />
         <header className="site-header">
           <div className="site-header__inner">
             <Link className="site-name" href="/">Market Close Analyst<LinkPending /></Link>

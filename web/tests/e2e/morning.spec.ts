@@ -94,6 +94,11 @@ test("the newest briefing: the opener, the markets at the close it shows, each s
   // The chain is a sequence: an ordered list, named, cause first.
   const chain = page.locator(`[data-story="${READING.key}"]`).getByRole("list", { name: "How it reaches prices" });
   await expect(chain.getByRole("listitem").first()).toContainText("Cause:");
+  await expect(chain.getByRole("listitem").last()).toHaveText(`Could affect: ${((READING.chain as Raw).moved as Raw[]).map((m) => stored(m.label, "moved.label")).join(", ")}`);
+  // All of it is the writer's reading, so it sits under that label, with the evening brief's dashed rule beside it.
+  await expect(reading.getByRole("list", { name: "How it reaches prices" })).toBeVisible();
+  await expect(reading).toHaveCSS("border-left-style", "dashed");
+  await expect(page.getByTestId("morning-reading")).toHaveCount(stories.length);
   await expect(page.getByTestId("morning-few")).toHaveCount(0);
   await fits(page, "newest");
   await noA11yViolations(page, "newest");
@@ -149,7 +154,8 @@ test("a story's watch goes to its line in the calendar; the principle and the da
 
 test("the calendar: today's items by their New York time, the expectation as code wrote it, the days after", async ({ page }) => {
   await page.goto("/morning");
-  await expect(page.getByRole("heading", { level: 2, name: "On today’s calendar" })).toBeVisible();
+  // The sample's newest edition is from 2024, so it is read on another day than its own: its date, never "today".
+  await expect(page.getByRole("heading", { level: 2, name: "On the calendar for Wednesday, December 4, 2024" })).toBeVisible();
   const items = page.getByTestId("morning-agenda-item");
   const raw = (MODEL.agenda as Raw).items as Raw[];
   await expect(items).toHaveCount(raw.length);
@@ -195,12 +201,25 @@ test("a briefing written by code: its words for why, the markets and their note,
 
 test("a closed day: the note, the few-stories line as stored, the next trading day's calendar", async ({ page }) => {
   await page.goto("/morning/2023-12-25");
-  await expect(page.getByTestId("morning-closed")).toHaveText(CLOSED_TEXT);
+  // Read on another day, so by its date: the stored note says "today" (CLOSED_TEXT), true only on the day itself.
+  expect(CLOSED_TEXT).toContain("closed today");
+  await expect(page.getByTestId("morning-closed")).toHaveText("US markets were closed on Monday, December 25, 2023, for Christmas Day.");
   await expect(page.getByTestId("morning-few")).toHaveText(FEW);
   await expect(page.getByRole("heading", { level: 2, name: "On the calendar for Tuesday, December 26, 2023" })).toBeVisible();
   await expect(page.getByTestId("morning-agenda-none")).toBeVisible();
   await fits(page, "closed");
   await noA11yViolations(page, "closed");
+});
+
+test("the newest briefing is not today's: /morning says so under its date; the same briefing by its date does not", async ({ page }) => {
+  await page.goto("/morning");
+  await expect(page.getByTestId("morning-not-today")).toHaveText("This is the newest briefing. There isn’t one for today.");
+  await expect(page.getByText("On today’s calendar")).toHaveCount(0);
+  await fits(page, "not today's");
+  await noA11yViolations(page, "not today's");
+  await page.goto("/morning/2024-12-04");
+  await expect(page.getByTestId("morning")).toBeVisible();
+  await expect(page.getByTestId("morning-not-today")).toHaveCount(0);
 });
 
 test("no briefing for a date, or a date that isn't one: not found", async ({ page }) => {

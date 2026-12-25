@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { configOrError } from "@/lib/config";
+import { etToday } from "@/lib/et";
 import { longDate } from "@/lib/format";
 import { getEdition, newerDate, isNotSetUp, olderDate } from "@/lib/morning-read";
 import { eventDay } from "@/lib/morning-events";
@@ -28,5 +29,5 @@ export default async function MorningOn({ params }: Props) {
   if (!e) notFound();
   if (isNotSetUp(e)) return <MorningUnavailable doubted={null} older={null} notSetUp />;
   const [older, newer, events] = await Promise.all([olderDate(e.date), newerDate(e.date), eventDay(e.agenda.day)]);
-  return <MorningView e={e} older={older} newer={newer} eventDay={events} canCall={await mayRecordCalls()} />;
+  return <MorningView e={e} older={older} newer={newer} eventDay={events} canCall={await mayRecordCalls()} today={etToday(Date.now())} newest={false} />;
 }

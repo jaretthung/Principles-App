@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { etToday } from "@/lib/et";
+import { dayBefore, etToday } from "@/lib/et";
 
 describe("etToday: the date in New York", () => {
   it("either side of midnight New York, in winter (UTC−5)", () => {
@@ -28,5 +28,11 @@ describe("etToday: the date in New York", () => {
 
   it("the market's date, not the server's: 9 p.m. New York is already tomorrow in UTC", () => {
     expect(etToday(Date.parse("2024-12-04T02:00:00Z"))).toBe("2024-12-03");
+  });
+});
+
+describe("dayBefore: the calendar day before", () => {
+  it("across a month, a leap day, a year and a clock change", () => {
+    expect(["2024-12-04", "2024-03-01", "2025-01-01", "2024-03-11"].map(dayBefore)).toEqual(["2024-12-03", "2024-02-29", "2024-12-31", "2024-03-10"]);
   });
 });

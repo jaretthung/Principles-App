@@ -1,0 +1,95 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OVER_LIMIT_MS, panelHistory } from "@/lib/panel-history";
+
+/** A browser's history, as far as lib/panel-history.ts uses it: entries with a state each, and a place among them. */
+let entries: unknown[], at: number;
+const go = vi.fn((n: number) => { at += n; });
+const push = (state: unknown = {}) => { entries = [...entries.slice(0, at + 1), state]; at++; };
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  entries = [{}]; at = 0;
+  go.mockClear();
+  vi.stubGlobal("history", {
+    get state() { return entries[at]; },
+    replaceState: (s: unknown) => { entries[at] = s; },
+    go,
+  });
+  panelHistory.reset();
+  // A card's own address loaded, then Next twice: depth 2 over an entry with a panel of its own.
+  panelHistory.settle(true);
+  for (let i = 0; i < 2; i++) { panelHistory.opened(); push(); panelHistory.settle(true); }
+});
+afterEach(() => { panelHistory.reset(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+describe("the one step Close keeps from the router", () => {
+  it("is its own, onto the walk's first entry, once", () => {
+    const showDay = vi.fn();
+    expect(panelHistory.closeRoot()).toBe(true);
+    panelHistory.closeOver(showDay);
+    expect(go).toHaveBeenCalledWith(-2);
+    expect(showDay).not.toHaveBeenCalled();
+    expect(panelHistory.passing()).toBe(true);
+    expect(showDay).toHaveBeenCalledTimes(1);
+    expect(panelHistory.passing()).toBe(false);
+    expect(showDay).toHaveBeenCalledTimes(1);
+  });
+
+  it("is never a Back or Forward with no Close before it, not even onto that entry", () => {
+    at = 0;
+    expect(panelHistory.passing()).toBe(false);
+    at = 1;
+    expect(panelHistory.passing()).toBe(false);
+  });
+
+  it("is not a move that lands on another card, which came in between", () => {
+    const showDay = vi.fn();
+    panelHistory.closeOver(showDay);
+    at = 1;
+    expect(panelHistory.passing()).toBe(false);
+    expect(showDay).not.toHaveBeenCalled();
+  });
+
+  it("is asked for once, however many Closes come before it is taken", () => {
+    const first = vi.fn(), second = vi.fn();
+    panelHistory.closeOver(first);
+    panelHistory.closeOver(second);
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(panelHistory.passing()).toBe(true);
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it("leaves nothing to go back over once taken, until the reader goes Forward to a card again", () => {
+    panelHistory.closeOver(vi.fn());
+    panelHistory.passing();
+    expect(panelHistory.depth()).toBe(0);
+    expect(panelHistory.closeRoot()).toBe(false);
+    at = 1;
+    panelHistory.traversed();
+    expect(panelHistory.depth()).toBe(1);
+    expect(panelHistory.closeRoot()).toBe(true);
+  });
+
+  it("is over after the limit, should the browser never take it", () => {
+    const showDay = vi.fn();
+    panelHistory.closeOver(showDay);
+    vi.advanceTimersByTime(OVER_LIMIT_MS - 1);
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(1);
+    expect(panelHistory.passing()).toBe(false);
+    expect(showDay).not.toHaveBeenCalled();
+    // And the next Close can ask again.
+    panelHistory.closeOver(showDay);
+    expect(go).toHaveBeenCalledTimes(2);
+  });
+
+  it("is over once the page with the panel is gone", () => {
+    const showDay = vi.fn();
+    panelHistory.closeOver(showDay);
+    panelHistory.reset();
+    expect(panelHistory.passing()).toBe(false);
+    expect(showDay).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
