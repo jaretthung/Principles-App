@@ -22,9 +22,11 @@ export function PanelLinks() {
     // panel link looks prevented. Here nothing has run yet, so there is nothing to check for.
     document.addEventListener("click", onClick, true);
     window.addEventListener("popstate", onPop);
+    window.addEventListener("pagehide", panelHistory.left);
     return () => {
       document.removeEventListener("click", onClick, true);
       window.removeEventListener("popstate", onPop);
+      window.removeEventListener("pagehide", panelHistory.left);
       // Leaving for a page without panels: a depth counted here means nothing there, or on the next page with panels.
       panelHistory.reset();
     };

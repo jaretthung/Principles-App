@@ -104,4 +104,14 @@ describe("the one step Close keeps from the router", () => {
     expect(showDay).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  // Kept whole by the browser and brought back (its back/forward cache), the page is as it was when it was left.
+  it("is over once the document is left, so Close works at once on a page brought back, as deep as before", () => {
+    panelHistory.closeBack();
+    panelHistory.left();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(panelHistory.depth()).toBe(2);
+    panelHistory.closeBack();
+    expect(go).toHaveBeenCalledTimes(2);
+  });
 });

@@ -138,6 +138,12 @@ export const panelHistory = {
     showDay();
     return true;
   },
+  /**
+   * The document itself is left, so Close's step is taken, though out of here: the card was a page load of its own. A
+   * browser that keeps the page as it was (its back/forward cache) and brings it back would still be waiting for that
+   * step, and Close would do nothing until the wait ran out.
+   */
+  left() { endStep(); },
   /** The page that keeps the count is gone: the next one starts afresh (its first settle reads its entry's stamp). */
   reset() { started = false; current = 0; rootOpen = false; pending = null; traversed = false; endStep(); },
 };
