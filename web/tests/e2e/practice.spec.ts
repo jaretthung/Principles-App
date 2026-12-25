@@ -52,8 +52,10 @@ test("with only the head script, Show the explanation still opens a card's why a
   await page.goto(`${DAY}?card=${id}`);
   const panel = page.getByTestId("detail-panel");
   await expect(panel.getByTestId("card-why")).toBeHidden();
+  await expect(panel.getByTestId("card-answer")).toBeHidden();
   await panel.getByTestId("why-show").click();
   await expect(panel.getByTestId("card-why")).toBeVisible();
+  await expect(panel.getByTestId("card-answer")).toBeVisible();
   await expect(panel.getByRole("heading", { level: 3, name: "Why it moved" })).toBeFocused();
   await expect(panel.getByTestId("why-gate-more")).toBeVisible();
   await expect(panel.getByTestId("why-bar")).toBeHidden();
@@ -121,6 +123,21 @@ test("with only the head script, the day's cause can be shown and practice mode 
   expect(errors).toEqual([]);
 });
 
+test("with only the head script, a card's link down to why it moved goes there in place", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mca.hideWhy", "0"));
+  const errors = await headScriptOnly(page);
+  await page.goto(`${DAY}?card=own-way-smh`);
+  const panel = page.getByTestId("detail-panel");
+  const entries = await page.evaluate(() => history.length);
+  await panel.getByTestId("why-jump").click();
+  const why = panel.getByRole("heading", { level: 3, name: "Why it moved" });
+  await expect(why).toBeFocused();
+  await expect(why).toBeInViewport();
+  expect(await page.evaluate(() => history.length)).toBe(entries);
+  await expect(page).toHaveURL(/\?card=own-way-smh$/);
+  expect(errors).toEqual([]);
+});
+
 test("once the page's code runs, it answers the buttons and the head script stands down", async ({ page }) => {
   await page.goto(DAY);
   await expect(page.locator("html")).toHaveAttribute("data-live", "");
@@ -145,5 +162,10 @@ test.describe("without JavaScript", () => {
     await expect(panel.getByTestId("why-gate-more")).toBeVisible();
     await expect(panel.getByTestId("practice-switch")).toBeHidden();
     await expect(panel.getByTestId("why-bar")).toBeHidden();
+    // The link down to it is a plain link to its place on the page. By key: before a click Playwright waits for the
+    // sheet to stop sliding, which it can't measure in a page without JavaScript.
+    await panel.getByTestId("why-jump").press("Enter");
+    await expect(page).toHaveURL(/#detail-[^#]*-why$/);
+    await expect(panel.getByRole("heading", { level: 3, name: "Why it moved" })).toBeInViewport();
   });
 });

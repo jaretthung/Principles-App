@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { WhyGate } from "./WhyGate";
 import { DAY_KEY } from "@/lib/hide-why";
 import {
-  CAUSE_TYPE_TEXT, FIT_WARNINGS, RELATION_TEXT, sourceDate, sourcesCited, writtenByCode,
+  CAUSE_TYPE_TEXT, FIT_WARNINGS, relationLabel, sourceDate, sourcesCited, writtenByCode,
   type Basis, type Cause, type Relation, type Rendered, type WrittenCard,
 } from "@/lib/written";
 import { mediumDate } from "@/lib/format";
@@ -154,7 +154,7 @@ function CauseBody({
   cause, sources, relation, timed = true,
 }: { cause: Cause; sources: Rendered["sources"]; relation?: Relation; timed?: boolean }) {
   const type = CAUSE_TYPE_TEXT[cause.cause_type];
-  const rel = relation ? RELATION_TEXT[relation] : null;
+  const rel = relationLabel(relation);
   const channelReported = cause.channel_sourced && has(cause.channel);
   const channelRead = !cause.channel_sourced && has(cause.channel);
   const reported = has(cause.reported) || channelReported;

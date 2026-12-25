@@ -873,6 +873,12 @@ td.n { text-align: right; white-space: nowrap; }
   color: var(--ink-2);
   padding-left: calc(var(--space-3) + 3px);
 }
+/* Beside where the cause was reported: how the card stands to the day's driver, on the same line where it fits. */
+.tile__from { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); }
+.tile__relation { font-weight: 600; }
+/* In the panel, under the move: the tile's cause line, and the link down to the whole explanation. */
+.card__numbers > .card__answer { margin-top: var(--space-4); }
+.card__answer-link { margin-top: var(--space-1); padding-left: calc(var(--space-3) + 3px); }
 /* A later note beside the card: dotted, so it reads as added after the brief, never as the brief's own words. */
 .card__later {
   max-width: 70ch;
@@ -1950,7 +1956,7 @@ html[data-hide-why] .tile:not([data-revealed]) .card__takeaway--pack { display: 
 /* In the panel: the writer's "The move" can name the cause too, so the pack's sentence and rarity stand in. */
 .card__what--pack,
 .card__rarity--pack { display: none; }
-html[data-hide-why] article[data-card-id]:not([data-revealed]) .card__what--written { display: none; }
+html[data-hide-why] article[data-card-id]:not([data-revealed]) :is(.card__what--written, .card__answer) { display: none; }
 html[data-hide-why] article[data-card-id]:not([data-revealed]) .card__what--pack { display: block; }
 html[data-hide-why] article[data-card-id]:not([data-revealed]) .card__rarity--pack { display: inline; }
 /* Parts of the page that wait with the day's story without a gate of their own (an event's sources cited only by

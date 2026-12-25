@@ -538,6 +538,10 @@ export const RELATION_TEXT: Record<Relation, string | null> = {
   no_day_driver: null,
 };
 
+/** The label for a card's stored place in the day, or null: no driver that day, or a value missing or not known. */
+export const relationLabel = (r: unknown): string | null =>
+  typeof r === "string" && Object.hasOwn(RELATION_TEXT, r) ? RELATION_TEXT[r as Relation] : null;
+
 /** "Written by code, without the model, because …", for a brief the nightly writer wrote without the model. */
 export function writtenByCode(r: Pick<Rendered, "written_by" | "fallback_reason">): string | null {
   if (r.written_by !== "code") return null;

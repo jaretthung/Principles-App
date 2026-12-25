@@ -97,6 +97,39 @@ describe("the practice-mode head script", () => {
   });
 });
 
+describe("a card's link down to why it moved, in the head script", () => {
+  const click = (over: Record<string, unknown> = {}, live = false) => {
+    const listeners: Record<string, (e: unknown) => void> = {};
+    const why = { focus: vi.fn(), scrollIntoView: vi.fn() };
+    const link = { hasAttribute: (k: string) => k === "data-why-jump", getAttribute: () => "the-why", closest: () => null };
+    const doc = {
+      documentElement: { setAttribute: () => {}, removeAttribute: () => {}, hasAttribute: (k: string) => live && k === "data-live" },
+      addEventListener: (type: string, f: (e: unknown) => void) => { listeners[type] = f; },
+      querySelectorAll: () => [], querySelector: () => null,
+      getElementById: (id: string) => (id === "the-why" ? why : null),
+    };
+    new Function("document", "localStorage", HIDE_WHY_SCRIPT)(doc, { getItem: () => "0", setItem: () => {} });
+    const e = { button: 0, target: { closest: () => link }, preventDefault: vi.fn(), stopImmediatePropagation: vi.fn(), ...over };
+    listeners.click!(e);
+    return { e, why };
+  };
+
+  it("goes there in place, the heading focused, and never as an entry in the history", () => {
+    const { e, why } = click();
+    expect(why.focus).toHaveBeenCalledOnce();
+    expect(why.scrollIntoView).toHaveBeenCalledOnce();
+    expect(e.preventDefault).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a click with a modifier key to the browser, and every click to the page's code once it runs", () => {
+    for (const { e, why } of [click({ ctrlKey: true }), click({ metaKey: true }), click({ shiftKey: true }), click({ altKey: true }), click({}, true)]) {
+      expect(why.focus).not.toHaveBeenCalled();
+      expect(e.preventDefault).not.toHaveBeenCalled();
+      expect(e.stopImmediatePropagation).not.toHaveBeenCalled();
+    }
+  });
+});
+
 // The derived day: the day's story opens on its own Show, or once every card of the day is open (called or shown).
 // A call opens only its own card. These run the head script against a page with a day, its gates and its count.
 function dayPage(stored: Record<string, string>, date: string, cards: string[]) {

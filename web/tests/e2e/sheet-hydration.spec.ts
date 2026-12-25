@@ -231,6 +231,8 @@ test("Next card tapped before the page's code runs, too: Close shows the day, an
   // The browser's own list of entries says how far back the day is. One without it starts afresh at this card, as for
   // any card's address, so the first card is still behind the day.
   const lists = await page.evaluate(() => "navigation" in window);
+  // In the run's log: which of the two outcomes below this browser was held to.
+  console.log(`${test.info().project.name}: the browser ${lists ? "lists" : "does not list"} its entries`);
   await expect.poll(() => depth(page)).toBe(lists ? 2 : 0);
   await page.getByTestId("detail-close").click();
   await expect(sheet(page)).toHaveCount(0);

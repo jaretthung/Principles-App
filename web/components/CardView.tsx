@@ -16,9 +16,10 @@ import { WrittenWhy } from "./WrittenBrief";
 import { YourCall, type YourCallProps } from "./YourCall";
 import { WhyGate } from "./WhyGate";
 import { NewsCitation, ProvisionalMark, citationOf, provisionalText } from "./NewsCoverage";
-import { sourcesCited, type WrittenCard, type WrittenSource } from "@/lib/written";
+import { relationLabel, sourcesCited, type WrittenCard, type WrittenSource } from "@/lib/written";
 import { RETIMED_LABEL, causeFitText, etDateTime, neverServedText, timingText, type Retime } from "@/lib/retime";
 import { Term } from "@/components/Term";
+import { WhyLink } from "@/components/WhyLink";
 import { caveatOf } from "@/lib/glossary";
 
 const SHOWN_MEMBERS = 8;
@@ -88,6 +89,7 @@ export function CardTile({ card, rank, written, withheld = false, date, at, news
   const r = rarityOf(card);
   const name = cardName(card);
   const line = causeLine(card, written?.card, withheld);
+  const relation = relationLabel(written?.card.relation_to_day);
   const from = written && line.kind !== "candidate" && line.kind !== "none" ? reportedBy(written.card, written.sources) : null;
   return (
     <article className="tile card" id={id} aria-labelledby={`${id}-title`} data-card-id={cardId(card)}>
@@ -105,7 +107,12 @@ export function CardTile({ card, rank, written, withheld = false, date, at, news
         {describe(card.lead, name)}
       </p>
       <CauseLineView line={line} />
-      {from && <p className="card__sources" data-testid="tile-sources">{from}</p>}
+      {(from || relation) && (
+        <p className="card__sources tile__from">
+          {from && <span data-testid="tile-sources">{from}</span>}{from && relation && " "}
+          {relation && <span className="tile__relation" data-testid="tile-relation">{relation}</span>}
+        </p>
+      )}
       {/* Plain text here: the tile's name is its one link. The panel links it. */}
       {card.check === "news_spike" && (citationOf(news) || provisionalText(news)) && (
         <p className="card__sources" data-testid="tile-news-citation">
@@ -127,6 +134,7 @@ export function CardTile({ card, rank, written, withheld = false, date, at, news
  *
  * In practice mode (on unless turned off) "Why it moved" and the evidence wait
  * behind the gate under the call until the reader records a call or shows them.
+ * Once they show, the tile's cause line stands under the move too, with a link down to "Why it moved".
  */
 /**
  * The card timed again from bars published after the brief (lib/retime.ts): a
@@ -173,6 +181,8 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
 
   const whyId = `${id}-why`;
   const callId = `${id}-call`;
+  const line = causeLine(card, written?.card, withheld);
+  const between = Boolean(card.past_cases || card.similar_trigger || call);
   // A call can be saved here only on the live site, by the owner, about a single fund or stock.
   const canRecord = Boolean(call && call.enabled && !call.readerOnly && call.target.instruments.length > 0);
 
@@ -218,6 +228,14 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
           </p>
         )}
         {retime && <RetimeNote retime={retime} />}
+        {/* The tile's cause line again, with the way down to the whole of it: what comes between can be screens long.
+            It waits with the explanation (CSS: article[data-card-id]). Nothing between, and it would only say twice. */}
+        {between && (
+          <div className="card__answer" data-testid="card-answer">
+            <CauseLineView line={line} />
+            {line.kind !== "none" && <p className="card__answer-link"><WhyLink to={whyId} /></p>}
+          </div>
+        )}
       </section>
 
       {/*

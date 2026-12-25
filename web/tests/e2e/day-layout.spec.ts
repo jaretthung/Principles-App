@@ -33,6 +33,83 @@ test("cards are tiles: name, move, rarity, gist and cause, and nothing more unti
   await expect(page.getByTestId("detail-panel")).toHaveCount(0);
 });
 
+test("an open card says its cause under the move; the link goes down to why, and Close still shows the day", async ({ page }) => {
+  await practiceOff(page);
+  await page.goto("/days/2023-12-19");
+  await expect(page.locator("html")).toHaveAttribute("data-live", "");
+  const tile = page.locator("article.tile").first();
+  const said = await tile.getByTestId("cause-line").textContent();
+  await tile.getByRole("link").click();
+  const panel = page.getByTestId("detail-panel");
+  await expect(panel.getByTestId("cause-line")).toHaveText(said!);
+  await expect(panel.getByTestId("cause-line")).toBeInViewport();
+  const why = panel.getByRole("heading", { level: 3, name: "Why it moved" });
+  await expect(why).not.toBeInViewport();
+  await settled(page);
+  await expectNoA11yViolations(page);
+
+  const entries = await page.evaluate(() => history.length);
+  await panel.getByRole("link", { name: "Read why it moved" }).click();
+  await expect(why).toBeFocused();
+  await expect(why).toBeInViewport();
+  expect(await page.evaluate(() => history.length)).toBe(entries);
+  await expect(page).toHaveURL(/\/days\/2023-12-19\?card=own-way-smh$/);
+
+  await panel.getByTestId("detail-close").click();
+  await expect(page).toHaveURL(/\/days\/2023-12-19$/);
+  await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+});
+
+test("in practice mode a card's cause and its place in the day wait, on the tile and in the panel, until it is shown", async ({ page }) => {
+  await page.goto("/days/2023-12-19");
+  const tile = page.locator("article.tile").first();
+  await expect(tile.getByTestId("card-move")).toBeVisible();
+  await expect(tile.getByTestId("tile-relation")).toBeHidden();
+  // Nothing gives away that there is a driver: not the link's name, nor a gap where the label waits.
+  await expect(tile.getByRole("link")).toHaveAccessibleName("SMH");
+  const heights = () => page.locator("article.tile").evaluateAll((all) => all.map((t) => t.getBoundingClientRect().height));
+  const held = await heights();
+  expect(await page.locator("article.tile .tile__from").count()).toBeGreaterThan(0);
+  await page.locator("article.tile .tile__from").evaluateAll((all) => all.forEach((p) => p.remove()));
+  expect(await heights()).toEqual(held);
+
+  await page.goto("/days/2023-12-19?card=own-way-smh");
+  const panel = page.getByTestId("detail-panel");
+  await expect(panel.getByTestId("card-move")).toBeVisible();
+  await expect(panel.getByTestId("card-answer")).toBeHidden();
+  await expect(panel.getByRole("link", { name: "Read why it moved" })).toHaveCount(0);
+
+  await panel.getByTestId("why-show").click();
+  await expect(panel.getByTestId("cause-line")).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Read why it moved" })).toBeVisible();
+  // Shown for good: also when the card, and the day, are opened again.
+  await page.reload();
+  await expect(panel.getByTestId("cause-line")).toBeVisible();
+  await page.goto("/days/2023-12-19");
+  await expect(tile.getByTestId("tile-relation")).toHaveText("Moved with the day’s driver");
+  await expect(page.locator("article.tile").nth(1).getByTestId("tile-relation")).toBeHidden();
+});
+
+test("the cause under the move, and the link down to it, come and go with the practice switch", async ({ page }) => {
+  for (const [path, kind] of [["/days/2023-12-19?card=own-way-smh", "reported"], ["/days/2024-12-03?card=volume-ktos", "reading"]] as const) {
+    await page.goto(path);
+    const panel = page.getByTestId("detail-panel");
+    const line = panel.getByTestId("cause-line");
+    const link = panel.getByRole("link", { name: "Read why it moved" });
+    const practice = panel.getByTestId("practice-switch");
+    await expect(line).toHaveAttribute("data-kind", kind);
+    await expect(practice).toHaveAttribute("aria-checked", "true");
+    await expect(line).toBeHidden();
+    await expect(link).toHaveCount(0);
+    await practice.click();
+    await expect(line).toBeVisible();
+    await expect(link).toBeVisible();
+    await practice.click();
+    await expect(line).toBeHidden();
+    await expect(link).toHaveCount(0);
+  }
+});
+
 test("in practice mode a tile says what happened in the pack's words, and holds its title and cause back", async ({ page }) => {
   await page.goto("/days/2023-12-19");
   const first = page.locator("article.tile").first();

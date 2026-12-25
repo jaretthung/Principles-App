@@ -78,6 +78,23 @@ for (const { because, base } of SERVERS) {
   });
 }
 
+// The line alone would say, before the reader has decided, that the card has no explanation: it waits like any other.
+test("under the move, that the explanation was held back waits for the reader too, and leads nowhere", async ({ page }) => {
+  const date = invalid.briefs[0]!.date;
+  const card = packs.briefs.find((x) => x.date === date)!.data_pack.cards
+    .find((c) => !(c as { cause_candidates?: { items?: unknown[] } }).cause_candidates?.items?.length)!;
+  const { base } = SERVERS.find((s) => s.because === invalid.briefs[0]!.withheld_because)!;
+  await page.goto(`${base}/days/${date}?card=${card.id}`);
+  const panel = page.getByTestId("detail-panel");
+  const line = panel.getByTestId("cause-line");
+  await expect(line).toHaveAttribute("data-kind", "none");
+  await expect(line).toBeHidden();
+  await panel.getByTestId("why-show").click();
+  await expect(line).toBeVisible();
+  await expect(line).toHaveText("Explanation held back");
+  await expect(panel.getByTestId("why-jump")).toHaveCount(0);
+});
+
 test("only the day with a withheld brief changes: other days have no written brief to withhold", async ({ page }) => {
   const other = packs.briefs.find((x) => !invalid.briefs.some((b) => b.date === x.date))!;
   await page.goto(`${SERVERS[0].base}/days/${other.date}`);
