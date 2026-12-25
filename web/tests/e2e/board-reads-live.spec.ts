@@ -188,7 +188,7 @@ test("the morning briefing's reads: /morning 2, a dated one 3, each with one lig
   expect(await count("/morning", (h) => expect(h).toContain('data-date="2024-12-04"'))).toEqual({ morning: 2, briefs: 1 });
   // The date's row, the dates either side; and the calendar's day.
   expect(await count("/morning/2024-10-15", (h) => expect(h).toContain('data-written-by="code"'))).toEqual({ morning: 3, briefs: 1 });
-  // The front door: the teaser's one read (date, status, version, opener), beside the day's own briefs reads.
+  // The front door: the teaser's one read (date, status, version, opener, written_by), beside the day's own briefs reads.
   const home = await count("/", (h) => expect(h).toContain('data-testid="morning-teaser"'));
   expect(home.morning, "home morning_briefs reads").toBe(1);
 });
@@ -203,10 +203,24 @@ test("a withheld briefing is never shown: its date is not found, and the newest 
 });
 
 /** For this sign-in only, the stand-in serves other morning_briefs rows (tests/e2e/mock-supabase.mjs). */
-async function morningScenario(page: Page, token: string, name: "calendar-has-brief" | "newest-doubted" | "table-missing" | "undefined-table" | "denied") {
+async function morningScenario(page: Page, token: string, name: "calendar-has-brief" | "newest-doubted" | "newest-by-code" | "table-missing" | "undefined-table" | "denied") {
   const r = await page.request.post(`${MOCK}/mock/morning-scenario?name=${name}`, { headers: { authorization: `Bearer ${token}` } });
   expect(r.status()).toBe(204);
 }
+
+test("the newest briefing written by code: the home page says what its page has, in the teaser's one read", async ({ page }) => {
+  await signIn(page, "/morning");
+  const token = await accessToken(page);
+  await morningScenario(page, token, "newest-by-code");
+  await quiet(page);
+  const before = await morningReads(page, token);
+  expect((await page.request.get("/")).ok()).toBe(true);
+  expect((await morningReads(page, token)).morning_briefs - before.morning_briefs).toBe(1);
+  await page.goto("/");
+  // It is not today's in New York, so by its date (each line's words: tests/unit/morning-teaser.test.tsx).
+  await expect(page.getByTestId("morning-teaser-ready")).toHaveText("The newest page is from Friday, December 6, 2024, with markets and the calendar only.");
+  await expect(page.getByTestId("morning-teaser-opener")).toHaveCount(0);
+});
 
 test("a calendar day whose brief has event explainers: a key it has links to its panel, open on arrival; any other key is plain", async ({ page }) => {
   await signIn(page, "/morning");

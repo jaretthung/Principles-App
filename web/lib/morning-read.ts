@@ -10,7 +10,8 @@ import "server-only";
  *   getEdition(date)     date, status, render of that date's ok row (editionRead: the same, as the page reads it)
  *   editionForTutor(d)   the same read for the tutor, with the render beside it
  *   olderDate / newerDate  one date each, the next ok row either side
- *   teaser()             date, status, render->>version and render->opener of the newest ok row, once per request
+ *   teaser()             date, status, render->>version, render->opener and render->>written_by of the newest ok row,
+ *                        once per request
  *
  * Before the table exists (until its migration is applied), a read is answered with one of two codes, depending on
  * the PostgREST version, both HTTP 404 (https://supabase.com/docs/guides/api/rest/postgrest-error-codes):
@@ -141,8 +142,11 @@ async function beside(date: string, side: "older" | "newer"): Promise<string | n
 export const olderDate = (date: string) => beside(date, "older");
 export const newerDate = (date: string) => beside(date, "newer");
 
-/** `opener`: the opener's first paragraph as plain text, its citations left out (the teaser lists no sources). */
-export interface Teaser { date: string; opener: string | null }
+/**
+ * `opener`: the opener's first paragraph as plain text, its citations left out (the teaser lists no sources).
+ * `codeOnly`: an edition written by code, in a version this page knows: markets and the calendar, no story.
+ */
+export interface Teaser { date: string; opener: string | null; codeOnly: boolean }
 
 /**
  * The home page's line about the newest briefing: its date, and its opener when it is in a version this page knows.
@@ -151,18 +155,18 @@ export interface Teaser { date: string; opener: string | null }
 export const teaser = cache(async (): Promise<Teaser | null> => {
   try {
     await requireReader();
-    let row: { date?: unknown; status?: unknown; version?: unknown; opener?: unknown } | undefined;
+    let row: { date?: unknown; status?: unknown; version?: unknown; opener?: unknown; written_by?: unknown } | undefined;
     if (dataSource() === "supabase") {
       const { data, error } = await (await db()).from("morning_briefs")
-        .select("date,status,version:render->>version,opener:render->opener")
+        .select("date,status,version:render->>version,opener:render->opener,written_by:render->>written_by")
         .eq("status", "ok").order("date", { ascending: false }).limit(1);
       if (tableMissing(error)) return null;
       if (error) throw new Error(error.message);
       row = (data as typeof row[] | null)?.[0];
     } else {
       const r = (await fixtureRows())[0];
-      const render = r?.render as { version?: unknown; opener?: unknown } | undefined;
-      row = r && { date: r.date, status: r.status, version: render?.version, opener: render?.opener };
+      const render = r?.render as { version?: unknown; opener?: unknown; written_by?: unknown } | undefined;
+      row = r && { date: r.date, status: r.status, version: render?.version, opener: render?.opener, written_by: render?.written_by };
     }
     if (!row || row.status !== "ok" || typeof row.date !== "string") return null;
     const date = row.date.slice(0, 10);
@@ -172,7 +176,7 @@ export const teaser = cache(async (): Promise<Teaser | null> => {
     if (!opener && row.opener !== null && row.opener !== undefined) {
       console.warn(`morning teaser ${date}: opener not shown (${row.version === MORNING_VERSION ? "a segment did not render" : `version ${String(row.version)}`})`);
     }
-    return { date, opener };
+    return { date, opener, codeOnly: row.version === MORNING_VERSION && row.written_by === "code" };
   } catch (e) {
     console.warn(`morning teaser not shown: ${(e as Error).message}`);
     return null;

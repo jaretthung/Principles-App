@@ -88,3 +88,17 @@ describe("fixtures", () => {
     expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/not set up/));
   });
 });
+
+describe("the home teaser knows an edition written by code", () => {
+  const row = (r: Record<string, unknown>) => { answer.value = { data: [{ date: "2024-10-15", status: "ok", version: "morning-render/1", opener: null, ...r }], error: null }; };
+  const codeOnly = async () => (await (await load()).teaser())?.codeOnly;
+
+  it("only by the stored word, in a version this page knows; absent or anything else is as before", async () => {
+    row({ written_by: "code" });
+    expect(await codeOnly()).toBe(true);
+    for (const r of [{}, { written_by: null }, { written_by: "model" }, { written_by: "someone" }, { written_by: "code", version: "morning-render/2" }]) {
+      row(r);
+      expect(await codeOnly(), JSON.stringify(r)).toBe(false);
+    }
+  });
+});

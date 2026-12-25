@@ -57,6 +57,36 @@ function closedNote(closed: NonNullable<Edition["closed"]>, date: string, today:
   return `US markets were closed on ${longDate(date)}${why ? `, for ${why}` : ""}.`;
 }
 
+/** Why an edition was written by code, by its stored reason (analyst/src/mca/morning/contract.py REASONS): on its own
+ *  day, and on any other. */
+const WHY_BY_CODE: ReadonlyMap<string, readonly [onTheDay: string, later: string]> = new Map([
+  ["morning_off", ["The morning briefing is switched off, so overnight news was not looked for.", "The morning briefing was switched off, so overnight news was not looked for."]],
+  ["writer_off", ["The writer is switched off, so overnight news was not looked for.", "The writer was switched off, so overnight news was not looked for."]],
+  ["unreachable", ["The writing model could not be reached this morning, so overnight news was not looked for.", "The writing model could not be reached that morning, so overnight news was not looked for."]],
+  ["guard", ["This morning’s spending limit was reached, so overnight news was not looked for.", "That morning’s spending limit was reached, so overnight news was not looked for."]],
+  ["failed", ["No story passed this morning’s checks, so none is shown.", "No story passed that morning’s checks, so none is shown."]],
+]);
+
+/**
+ * Why there are no stories, in an edition written by code. The stored sentences say "this morning", "yesterday's close"
+ * and "today's calendar", which hold only on that day, after a day with a close, with that day's own calendar: a holiday
+ * or a weekend breaks them on the day itself. Where they don't hold, the sentence is written from the stored reason and
+ * the two dates. A reason this page doesn't know keeps its stored words.
+ */
+function fallbackNote(e: Edition, today: string): string | undefined {
+  const basis = e.markets.basis_date, day = e.agenda.day, onTheDay = e.date === today;
+  const why = e.fallback && WHY_BY_CODE.get(e.fallback.reason);
+  if (!why || (onTheDay && basis === dayBefore(today) && day === today)) return e.fallback?.text;
+  const close = !basis ? "" : basis === dayBefore(today) ? "yesterday’s close and " : `the close of ${longDate(basis)}, and `;
+  const calendar = day === today ? "today’s calendar" : `the calendar for ${longDate(day)}`;
+  return `${why[onTheDay ? 0 : 1]} This edition was written by code from stored data: ${close}${calendar}.`;
+}
+
+/** The note that few stories passed the checks: as stored on its own day; after it, "this morning" is that morning. */
+const fewNote = (e: Edition, today: string): string | null =>
+  !e.few_stories_note || e.date === today ? e.few_stories_note
+    : `Only ${e.stories.length} ${e.stories.length === 1 ? "story" : "stories"} passed that morning’s checks.`;
+
 /** "8:30 a.m. ET" from the agenda's "08:30" (already New York time); anything else as stored. */
 export function clockText(t: string | null): string | null {
   if (!t) return null;
@@ -186,6 +216,8 @@ export function MorningView({ e, older, newer, eventDay, canCall, today, newest 
   const sources = new Map(e.sources.map((s) => [s.n, s]));
   const basis = e.markets.basis_date;
   const rows = basis ? e.markets.rows.map((r) => stripRow(r, basis)) : [];
+  // An edition written by code has markets and a calendar only: no cause to give away, so no practice line.
+  const tellsCauses = e.opener !== null || e.stories.length > 0 || e.quick_hits.length > 0;
   return (
     <article className="morning" data-testid="morning" data-date={e.date} data-written-by={e.written_by}>
       <header className="morning__mast">
@@ -201,21 +233,23 @@ export function MorningView({ e, older, newer, eventDay, canCall, today, newest 
             {e.reading_minutes && <>About {e.reading_minutes} minute{e.reading_minutes === 1 ? "" : "s"} to read.</>}
           </p>
         )}
-        <p className="morning__practice" data-testid="morning-practice">
-          Practice mode: reading this first gives away{" "}
-          {basis && basis !== dayBefore(today) ? `the causes behind the moves of ${longDate(basis)}` : "yesterday’s causes"}.
-          {/* The day the briefing reads from: its cards are where the calls are made, or, for a reader who can't record
-              one, decided in the head. */}
-          {basis && <> <Link href={hrefFor({ kind: "day", date: basis })} data-testid="morning-calls-first">{canCall ? "Make your calls first" : "Try the cards first"}<LinkPending /></Link></>}
-        </p>
+        {tellsCauses && (
+          <p className="morning__practice" data-testid="morning-practice">
+            Practice mode: reading this first gives away{" "}
+            {basis && basis !== dayBefore(today) ? `the causes behind the moves of ${longDate(basis)}` : "yesterday’s causes"}.
+            {/* The day the briefing reads from: its cards are where the calls are made, or, for a reader who can't record
+                one, decided in the head. */}
+            {basis && <> <Link href={hrefFor({ kind: "day", date: basis })} data-testid="morning-calls-first">{canCall ? "Make your calls first" : "Try the cards first"}<LinkPending /></Link></>}
+          </p>
+        )}
       </header>
 
       {e.closed && <p className="notice morning__closed" data-testid="morning-closed">{closedNote(e.closed, e.date, today)}</p>}
 
-      {/* A code edition has no opener: the stored words for why, said plainly, not as a lede. */}
+      {/* A code edition has no opener: the words for why, said plainly, not as a lede. */}
       {e.opener
         ? <div className="morning__lede" data-testid="morning-opener"><Paras ps={e.opener} sources={sources} /></div>
-        : <p className="morning__fallback" data-testid="morning-fallback">{e.fallback?.text}</p>}
+        : <p className="morning__fallback" data-testid="morning-fallback">{fallbackNote(e, today)}</p>}
 
       {rows.length > 0 && (
         <div className="morning__markets" data-testid="morning-markets">
@@ -230,7 +264,7 @@ export function MorningView({ e, older, newer, eventDay, canCall, today, newest 
       {e.stories.length > 0 && (
         <section className="morning__section" aria-labelledby="m-stories">
           <h2 id="m-stories">The stories</h2>
-          {e.few_stories_note && <p className="field__hint" data-testid="morning-few">{e.few_stories_note}</p>}
+          {e.few_stories_note && <p className="field__hint" data-testid="morning-few">{fewNote(e, today)}</p>}
           {e.stories.map((s) => <StoryView key={s.key} s={s} sources={sources} eventDay={eventDay} />)}
         </section>
       )}
