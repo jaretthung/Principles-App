@@ -60,6 +60,33 @@ test("a click on a case's line chooses it", async ({ page }) => {
   await expect(page).toHaveURL(/[?&]case=CPER-2024-04-26/);
 });
 
+test("a case chosen, the next card, then Back: the case the address names is the one shown", async ({ page }) => {
+  await page.goto("/days/2024-05-07?card=size-cper");
+  const cases = page.getByTestId("past-cases");
+  await expect(cases).toHaveAttribute("data-live", "");
+  const radio = cases.getByRole("radio", { name: /CPER Apr 26, 2024/ });
+  await expect(radio).not.toBeChecked();
+  await radio.click();
+  await expect(page).toHaveURL(/\?card=size-cper&case=CPER-2024-04-26$/);
+  await page.getByTestId("panel-next").click();
+  await expect(page).not.toHaveURL(/card=size-cper/);
+  await expect(cases.getByRole("radio", { name: /CPER Apr 26, 2024/ })).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\?card=size-cper&case=CPER-2024-04-26$/);
+  await expect(radio).toBeChecked();
+  await expect(page.getByTestId("case-detail").filter({ visible: true })).toHaveAttribute("data-case", "CPER-2024-04-26");
+});
+
+test("an address naming a case that isn't in the list shows the first choice, and is left as it is", async ({ page }) => {
+  await page.goto("/days/2024-05-07?card=size-cper");
+  const cases = page.getByTestId("past-cases");
+  const first = await cases.locator('input[name="case"]:checked').getAttribute("value");
+  await page.goto("/days/2024-05-07?card=size-cper&case=CPER-1999-01-01");
+  await expect(cases).toHaveAttribute("data-live", "");
+  await expect(cases.locator('input[name="case"]:checked')).toHaveValue(first!);
+  await expect(page).toHaveURL(/&case=CPER-1999-01-01$/);
+});
+
 test("the whole history marks every similar day; a case's marker, clicked, chooses that case", async ({ page }) => {
   await page.goto("/days/2024-05-07?card=size-cper");
   const cases = page.getByTestId("past-cases");
