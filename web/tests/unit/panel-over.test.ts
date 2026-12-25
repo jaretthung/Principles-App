@@ -50,6 +50,27 @@ describe("the one step Close keeps from the router", () => {
     expect(showDay).not.toHaveBeenCalled();
   });
 
+  it("is asked for once, however many Closes come before it is taken", () => {
+    const first = vi.fn(), second = vi.fn();
+    panelHistory.closeOver(first);
+    panelHistory.closeOver(second);
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(panelHistory.passing()).toBe(true);
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it("leaves nothing to go back over once taken, until the reader goes Forward to a card again", () => {
+    panelHistory.closeOver(vi.fn());
+    panelHistory.passing();
+    expect(panelHistory.depth()).toBe(0);
+    expect(panelHistory.closeRoot()).toBe(false);
+    at = 1;
+    panelHistory.traversed();
+    expect(panelHistory.depth()).toBe(1);
+    expect(panelHistory.closeRoot()).toBe(true);
+  });
+
   it("is over after the limit, should the browser never take it", () => {
     const showDay = vi.fn();
     panelHistory.closeOver(showDay);
@@ -58,6 +79,9 @@ describe("the one step Close keeps from the router", () => {
     vi.advanceTimersByTime(1);
     expect(panelHistory.passing()).toBe(false);
     expect(showDay).not.toHaveBeenCalled();
+    // And the next Close can ask again.
+    panelHistory.closeOver(showDay);
+    expect(go).toHaveBeenCalledTimes(2);
   });
 
   it("is over once the page with the panel is gone", () => {

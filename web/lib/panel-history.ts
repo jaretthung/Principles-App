@@ -37,8 +37,12 @@ const endOver = () => { over = null; clearTimeout(overEnds); };
 export const panelHistory = {
   /** A panel link was followed from here: the entry it pushes is one deeper. */
   opened() { pending = current + 1; },
-  /** The browser moved through its history (Back, Forward): the entry it lands on says its own depth. */
-  traversed() { traversed = true; },
+  /**
+   * The browser moved through its history (Back, Forward): the entry it lands on says its own depth, once its URL is on
+   * screen (settle). Forward from the entry Close has just stepped onto brings back the URL that never left the screen,
+   * so there is nothing to settle: that depth is taken here.
+   */
+  traversed() { traversed = true; if (current === 0) current = stored() ?? 0; },
   /** The URL on screen changed (or the page loaded): learn or stamp this entry's depth. */
   settle(panelOpen: boolean) {
     const s = stored();
@@ -68,7 +72,7 @@ export const panelHistory = {
    * focus went to that card's tile instead of the one the reader closed.
    */
   closeOver(showDay: () => void) {
-    endOver();
+    if (over) return; // asked for already, and on its way
     over = showDay;
     overEnds = setTimeout(endOver, OVER_LIMIT_MS);
     history.go(-current);
@@ -82,6 +86,9 @@ export const panelHistory = {
     if (!over || (stored() ?? 0) !== 0) return false;
     const showDay = over;
     endOver();
+    // On that entry now, though the panel stays on screen until the day's data has come: a Close from here has no step
+    // to take, only the day to ask for again. Counting the old depth, it went back past the day (a second tap did).
+    current = 0;
     showDay();
     return true;
   },
