@@ -36,12 +36,23 @@ function summarise(b: Brief): BriefSummary {
   };
 }
 
+/**
+ * MCA_PACK_SAMPLE=linked_day adds the one stored day whose cards and events meet both ways (web/fixtures/
+ * pack-2026-11-24.real.json: a card's candidate is one of the day's events, and an event's chain names a fund with its
+ * own card) as a stats-only day. Fixtures mode only, for tests/e2e/day-links.spec.ts.
+ */
+async function linkedDay(): Promise<{ date: string; pack_hash?: null; data_pack: Brief["data_pack"] }[]> {
+  if (process.env.MCA_PACK_SAMPLE?.trim() !== "linked_day") return [];
+  const pack = (await import("@/fixtures/pack-2026-11-24.real.json")).default as unknown as Brief["data_pack"];
+  return [{ date: pack.date, data_pack: pack }];
+}
+
 async function fixtureBriefs(): Promise<Brief[]> {
   const mod = await import("@/fixtures/briefs.json");
   const rows = (mod.default as unknown as { briefs: Brief[] }).briefs;
   // A sample row on a day the fixture list lacks (MCA_WRITTEN_SAMPLE=causes: the code-written day with no cards)
   // joins the list as a stats-only day; fixtureBrief swaps in its pack and brief.
-  const extra = (await sampleRows()).filter((r) => !rows.some((b) => b.date === r.date))
+  const extra = [...(await sampleRows()), ...(await linkedDay())].filter((r) => !rows.some((b) => b.date === r.date))
     .map((r): Brief => ({ date: r.date, status: "stats_only", pack_hash: r.pack_hash ?? null, data_pack: r.data_pack }));
   return [...rows, ...extra].sort((a, b) => b.date.localeCompare(a.date));
 }

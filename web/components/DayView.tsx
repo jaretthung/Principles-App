@@ -280,6 +280,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
             caseParam={one(sp.case)}
             studies={studies}
             retime={retime}
+            events={explainers?.items}
             call={{
               date,
               cardId: cardId(pack.cards[openCard]!),
@@ -301,7 +302,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
         <DetailPanel key={`event-${openEvent.id}`} closeHref={dayHref} returnTo={`event-${openEvent.id}`}
           label={`Event ${explainers.items.indexOf(openEvent) + 1} of ${explainers.items.length}`}>
           <EventDetail e={openEvent} section={explainers} reading={readings.get(openEvent.id)}
-            sources={shown ? written.brief.sources : []} date={date} dayCards={ids} canCall={canCall} />
+            sources={shown ? written.brief.sources : []} date={date} dayCards={ids} canCall={canCall} cards={pack.cards} at={at} />
         </DetailPanel>
       )}
       {openRef && (
