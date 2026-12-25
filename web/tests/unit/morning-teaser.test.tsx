@@ -13,6 +13,8 @@ const at = (day: string) => Date.parse(`${day}T12:00:00Z`);
 const html = async (t: Teaser | null, day = DATE) => { read.value = t; return renderToStaticMarkup(await MorningTeaser({ now: at(day) })); };
 const ready = (h: string) => { const m = h.match(/<p([^>]*)data-testid="morning-teaser-ready"[^>]*>([\s\S]*?)<\/p>/)!; return { attrs: m[1]!, text: textOf(m[2]!) }; };
 
+const link = (h: string) => textOf(h.match(/<a[^>]*data-testid="morning-teaser-link"[^>]*>([\s\S]*?)<\/a>/)![1]!);
+
 beforeEach(() => { read.value = null; });
 
 describe("the home page's line about the newest briefing", () => {
@@ -24,6 +26,8 @@ describe("the home page's line about the newest briefing", () => {
     // No opener takes its place, so it has no class that hides it with practice mode off.
     expect(ready(today).attrs).not.toContain("mteaser__ready");
     expect(today).toContain('href="/morning"');
+    // Nor does the link under it call the page a briefing.
+    expect(link(today)).toBe("Open the morning page for Tuesday, October 15, 2024");
     expect(ready(await html(t, "2024-10-16")).text).toBe("The newest page is from Tuesday, October 15, 2024, with markets and the calendar only.");
   });
 
@@ -32,6 +36,7 @@ describe("the home page's line about the newest briefing", () => {
       const t = { date: DATE, opener, codeOnly: false };
       expect(ready(await html(t)).text).toBe("This morning’s briefing is ready.");
       expect(ready(await html(t, "2024-10-16")).text).toBe("The newest briefing is from Tuesday, October 15, 2024.");
+      expect(link(await html(t))).toBe("Read the morning briefing for Tuesday, October 15, 2024");
     }
   });
 
