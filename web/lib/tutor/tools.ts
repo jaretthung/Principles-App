@@ -360,7 +360,7 @@ const none = z.object({ state: z.literal("none") }).strict();
 const withheld = z.object({ state: z.literal("withheld") }).strict();
 const market = z.object({
   id: z.string(), name: z.string(), level: s0, change: s0, z: n, quality: z.enum(["ok", "stale", "missing"]), as_of: s0,
-  spans: z.number().int().min(2).optional(), spans_reason: s0.optional(),
+  spans: z.number().int().min(2).optional(), spans_reason: s0.optional(), spans_caveat: s0.optional(),
 }).strict();
 const cause = z.union([
   none,

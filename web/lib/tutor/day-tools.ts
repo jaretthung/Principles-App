@@ -5,8 +5,9 @@
  *   withholds is "withheld" with no text, a cause that isn't stored is {state: "none"}, never a missing key (G1, M3).
  * - A qualifier the page puts beside a figure travels with it as an enum (G2): a Markets row from an earlier day is
  *   quality "stale" with its as_of date, one with no value "missing"; a change the pack says covers more than one
- *   session has that count and the stored reason (spans, spans_reason: on such a row only); a cause whose timing the
- *   page says was not confirmed is timing "not_confirmed". Nothing the page doesn't show is added.
+ *   session has that count and the two stored phrases the page prints (spans, spans_reason, spans_caveat: on such a
+ *   row only); a cause whose timing the page says was not confirmed is timing "not_confirmed". Nothing the page
+ *   doesn't show is added.
  * - Stored text is the renderer's own words, joined from its segments, with citation segments left out. No source,
  *   URL, publisher, title or gist, ever.
  * - Never the card's check or label, cause candidates, past cases, similar trigger, split, news, explainers,
@@ -65,9 +66,11 @@ export interface MarketOut {
   z: number | null;
   quality: "ok" | "stale" | "missing";
   as_of: string | null;
-  /** Sessions the change covers, only when more than one, and the pack's own words for why (null if it stored none). */
+  /** Only where the change covers more than one session: how many, and the pack's own words for why and, where there
+   *  is a z, for what its size was measured against (each null if it stored none). */
   spans?: number;
   spans_reason?: string | null;
+  spans_caveat?: string | null;
 }
 
 export function marketsOut(rows: unknown, asof: string): MarketOut[] | null {
@@ -77,15 +80,17 @@ export function marketsOut(rows: unknown, asof: string): MarketOut[] | null {
     const rec = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     if (r.missing !== null) return { id: r.id, name: r.short, level: null, change: null, z: null, quality: "missing", as_of: null };
     const spans = overOne(rec.spans);
+    const z = fin(rec.z);
     return {
       id: r.id,
       name: r.short,
       level: r.level,
       change: r.change,
-      z: fin(rec.z),
+      z,
       quality: r.stale ? "stale" : "ok",
       as_of: r.stale ? str(rec.observed, 10) : null,
       ...(spans === null ? {} : { spans, spans_reason: str(rec.spans_reason, 240) }),
+      ...(spans === null || z === null ? {} : { spans_caveat: str(rec.spans_caveat, 240) }),
     };
   });
 }

@@ -110,13 +110,28 @@ describe("get_day G2: the page's qualifiers travel with their figures", () => {
   const twoSessions = (name: string) => (JSON.parse(readFileSync(`fixtures/briefs-${name}-spans-synthetic.json`, "utf8")) as { briefs: Brief[] }).briefs[0]!;
   type Row = { id: string; change: string | null; z: number | null; quality: string; spans?: number; spans_reason?: string | null };
 
-  it("a change over more than one session carries the pack's count and its stored reason, and no other row says a word of it", () => {
-    const marked = (b: Brief) => (dayOut(b).markets as Row[]).filter((r) => "spans" in r || "spans_reason" in r);
+  const CAVEAT = "measured against a history of mostly one-session changes; this change covers 2 sessions";
+
+  it("a change over more than one session carries the pack's count, its stored reason and its stored caveat; every other row is as it was", () => {
+    const marked = (b: Brief) => (dayOut(b).markets as Row[]).filter((r) => Object.keys(r).some((k) => k.startsWith("spans")));
     expect(marked(twoSessions("vix"))).toEqual([
-      { id: "VIX", name: "VIX", level: "51.4", change: "+11.9 pts", z: 10.799, quality: "ok", as_of: null, spans: 2, spans_reason: "covers 2 sessions: no VIX close is stored for Dec 2" },
+      { id: "VIX", name: "VIX", level: "51.4", change: "+11.9 pts", z: 10.799, quality: "ok", as_of: null, spans: 2, spans_reason: "covers 2 sessions: no VIX close is stored for Dec 2", spans_caveat: CAVEAT },
     ]);
     const ten = "covers 2 sessions: no 10-year Treasury yield is stored for Dec 2";
     expect(marked(twoSessions("glance")).map((r) => [r.id, r.spans, r.spans_reason])).toEqual([["DGS10", 2, ten], ["2s10s", 2, ten]]);
+    // The unmarked rows hold the seven keys they always had, and a day the pack marks nothing on is the same bytes
+    // whether its rows count one session or, as before the mark existed, say nothing of it.
+    const rows = dayOut(twoSessions("vix")).markets as Row[];
+    for (const r of rows.filter((r) => r.id !== "VIX")) expect(Object.keys(r)).toEqual(["id", "name", "level", "change", "z", "quality", "as_of"]);
+    const plain = (over: Record<string, unknown>) => {
+      const b = structuredClone(twoSessions("vix"));
+      for (const r of (b.data_pack.display as { glance: { rows: Record<string, unknown>[] } }).glance.rows) {
+        for (const k of ["spans", "spans_reason", "spans_caveat"]) delete r[k];
+        Object.assign(r, over);
+      }
+      return JSON.stringify(dayOut(b));
+    };
+    expect(plain({ spans: 1, spans_reason: null, spans_caveat: null })).toBe(plain({}));
   });
 
   it("the stored reason goes whole, or as null where none is stored; an odd count marks nothing; a stale row keeps its mark, a missing one has no change to mark", () => {
@@ -129,9 +144,12 @@ describe("get_day G2: the page's qualifiers travel with their figures", () => {
     // The longest the analyst writes (display.py _what_is_missing), with several days named.
     const long = "covers 4 sessions: the 2-year and 10-year Treasury yields are not both stored for Nov 27, Nov 29 and Dec 2";
     expect(vix({ spans: 4, spans_reason: long })).toMatchObject({ spans: 4, spans_reason: long });
-    expect(vix({ spans_reason: undefined })).toMatchObject({ spans: 2, spans_reason: null });
+    expect(vix({ spans_reason: undefined, spans_caveat: "" })).toMatchObject({ spans: 2, spans_reason: null, spans_caveat: null });
+    // The caveat is about the size: with no z there is nothing for it to qualify.
+    expect(vix({ z: null })).toMatchObject({ z: null, spans: 2 });
+    expect(vix({ z: null })).not.toHaveProperty("spans_caveat");
     for (const spans of [1, 0, 1.5, "2", null, undefined]) expect(vix({ spans }), String(spans)).not.toHaveProperty("spans");
-    expect(vix({ stale: true, observed: "2024-11-29" })).toMatchObject({ quality: "stale", spans: 2 });
+    expect(vix({ stale: true, observed: "2024-11-29" })).toMatchObject({ quality: "stale", as_of: "2024-11-29", spans: 2 });
     expect(vix({ missing: "no close for the day" })).not.toHaveProperty("spans");
   });
 
@@ -140,15 +158,22 @@ describe("get_day G2: the page's qualifiers travel with their figures", () => {
       brief: async () => twoSessions("vix"),
       morning: async () => {
         const render = MODEL() as unknown as { markets: { rows: Record<string, unknown>[] } };
-        Object.assign(render.markets.rows.find((r) => r.id === "VIX")!, { spans: 2, spans_reason: "covers 2 sessions: no VIX close is stored for Dec 2" });
+        Object.assign(render.markets.rows.find((r) => r.id === "VIX")!, { spans: 2, spans_reason: "covers 2 sessions: no VIX close is stored for Dec 2", spans_caveat: CAVEAT });
         return { read: okRead(render), older: null, render };
       },
     } as unknown as ToolReaders;
     const run = makeRunTool(readers, { ownerRows: [], saves: 0 });
     for (const [name, input] of [["get_day", { date: "2024-12-03" }], ["get_morning", { date: "2024-12-04" }]] as const) {
       const got = await run({ id: "1", name, input } as never);
-      expect(got.content, name).toContain('"spans":2,"spans_reason":"covers 2 sessions: no VIX close is stored for Dec 2"');
+      expect(got.isError, name).toBeFalsy();
+      expect(got.content, name).toContain(`"spans":2,"spans_reason":"covers 2 sessions: no VIX close is stored for Dec 2","spans_caveat":"${CAVEAT}"`);
     }
+    // The words cost the day no card and no sector: it is well under the cap with them.
+    const day = await run({ id: "2", name: "get_day", input: { date: "2024-12-03" } });
+    const sent = JSON.parse(day.content) as DayOut;
+    expect(sent.omitted).toEqual({ cards: 0, sectors: 0 });
+    expect(sent.cards).toHaveLength(twoSessions("vix").data_pack.cards.length);
+    expect(day.content.length).toBeLessThan(TOOL_RESULT_MAX_CHARS);
   });
 
   it("a pack with no Markets rows says so", async () => {
