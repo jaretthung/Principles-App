@@ -168,6 +168,25 @@ def test_a_plain_sentence_is_kept_when_its_page_says_it_and_removed_when_no_page
     assert errors(d, BOTH) == [("quick_hits[0]", "no_passage")]
 
 
+OIL = (" Oil prices rose after a storm shut two export terminals on the coast. The terminals are planned to open again "
+       "when the wind has gone down.")
+
+
+def test_a_name_that_is_not_in_the_page_goes_to_the_check_and_its_no_removes_the_sentence(tmp_path):
+    d = draft(quick_hits=["Oil prices rose, said OPEC {{source:1}}."])
+    c, f = _client(research_reply(), page_reply(MENU + FED + OIL), page_reply(MENU + RATES), write_reply(d),
+                   check_reply({**SUPPORTED, "quick_hits[0]": "not_stated"}))
+    s = _store(tmp_path)
+    out = _go(s, f)
+    assert out["action"] == "model" and [r["where"] for r in out["removed"]] == ["quick_hits[0]"]
+    assert "OPEC" not in json.dumps(s.morning_state(DAY)["edition"]["render"])
+
+
+def test_a_figure_the_page_does_not_give_never_reaches_the_check(errors):
+    d = draft(quick_hits=["Oil prices rose 3.1% {{source:1}}."])
+    assert errors(d, {**BOTH, URL: _copy(MENU + FED + OIL)}) == [("quick_hits[0]", "number")]
+
+
 def test_a_short_correction_reaches_the_writer_and_the_check(tmp_path):
     page = MENU + FED.replace("a little above the goal. ", "a little above the goal. That was wrong. ") + (
         " The dinner was held by a club of economists that meets there once a year.")

@@ -135,11 +135,16 @@ def test_market_words_alone_make_no_passage(sentence):
     assert len(mine.market & eggs.market) >= 2 and not mine.same_subject(eggs) and page.passages(sentence) == []
 
 
-def test_a_name_or_a_figure_must_still_be_in_the_page():
-    """The two words are for a sentence that has neither."""
+def test_a_name_printed_in_another_form_does_not_hide_the_page():
+    """Finding is not judging: the check gets the passage and says whether the page says it (test_morning_read)."""
+    china = ("Chinese exports grew for a third month in a row in November. " + FILL + FILL)
+    assert P.Page(china).passages("Exports from China grew in November.")
+    assert P.Page(OILS).passages("Oil prices rose, said OPEC.")
+
+
+def test_a_figure_that_is_not_in_the_page_is_refused_by_its_own_rule():
     page = P.Page(OILS)
-    assert page.passages("Oil prices rose, said OPEC.") == [] and page.passages("Oil prices rose 2.9%.") == []
-    assert page.passages("Oil prices rose on Dec. 24.")               # its date is the figure rule's to refuse
+    assert page.passages("Oil prices rose 2.9%.") and not page.states_figure("Oil prices rose 2.9%.", FIG)
     assert not page.states_figure("Oil prices rose on Dec. 24.", next(iter(N.tokens("Dec. 24"))))
 
 

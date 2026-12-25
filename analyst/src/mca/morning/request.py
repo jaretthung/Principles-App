@@ -71,8 +71,8 @@ apply, by id. watch: the key of a calendar item today that it bears on, or "".
 - quick_hits: up to six one-sentence items, each citing exactly one source, never one published before the cut.
 
 Rules code checks, and removes any sentence that breaks them:
-- every sentence that cites a page names somebody or something that page's text names, or gives a figure it gives; \
-one with no name and no figure uses the page's own words for its subject (oil prices, factory orders);
+- every sentence that cites a page names somebody or something that page's text names, gives a figure it gives, or \
+uses the page's own words for its subject (oil prices, factory orders);
 - a figure is typed exactly as the text of a cited page published after the cut prints it (no rounding, the same \
 unit), about the same subject; dates as the page gives them; never a clock time (code prints times);
 - a sentence that cites a source reports it: words of our own reading (likely, suggests, seems, points to, \
