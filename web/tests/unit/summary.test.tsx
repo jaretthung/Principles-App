@@ -5,7 +5,7 @@ import rendered from "@/fixtures/rendered-briefs.json";
 import type { CandidateItem, Card, DataPack } from "@/lib/types";
 import { CANDIDATE_LABEL, candidateSentence, candidateText, causeLine, moveText, rarityBadge } from "@/lib/summary";
 import { rarity, MINUS } from "@/lib/format";
-import type { Rendered } from "@/lib/written";
+import { RELATION_TEXT, type Rendered, type WrittenCard } from "@/lib/written";
 import { CardDetail, CardTile } from "@/components/CardView";
 import { KeyNumbers } from "@/components/KeyNumbers";
 
@@ -148,7 +148,9 @@ describe("the cause line", () => {
     const tile = renderToStaticMarkup(<CardTile card={card} rank={1} status="stats_only" date="2023-12-19" />);
     expect(tile.match(/Same-day candidate, not confirmed:/g)).toHaveLength(1);
     const panel = renderToStaticMarkup(<CardDetail card={card} rank={1} status="stats_only" date="2023-12-19" />);
-    expect(panel.match(/Same-day candidate, not confirmed:/g)).toHaveLength(3);
+    // The list itself: the line under the move repeats the first one, as the tile does.
+    const list = panel.slice(panel.indexOf('data-testid="cause-candidates"'));
+    expect(list.match(/Same-day candidate, not confirmed:/g)).toHaveLength(3);
     expect(panel).toContain("2 more found, not listed.");
     expect(panel).not.toMatch(/\b(because|caused|driven by)\b/i);
     expect(panel).not.toContain('data-testid="peer-note"');
@@ -166,6 +168,67 @@ describe("the cause line", () => {
     for (const v of [null, [], [{ text: "x" }], "text", { items: [] }, { items: [{}] }, { items: "x" }, { items: [{ kind: "peer_move", label: LABEL }] }]) {
       expect(candidateText(withCands(v))).toBeNull();
     }
+  });
+});
+
+describe("the cause under the move, and the card's place in the day", () => {
+  const brief = (rendered as unknown as { briefs: { date: string; rendered: Rendered }[] }).briefs.find((b) => b.date === "2023-12-19")!.rendered;
+  const cards = cardsOf("2023-12-19");
+  const LINE = /<p class="card__cause[^>]*data-testid="cause-line".*?<\/p>/g;
+  const both = (card: Card, w?: WrittenCard, withheld = false) => {
+    const props = { card, rank: 1, status: "validated" as const, date: "2023-12-19", withheld, written: w && { card: w, sources: brief.sources } };
+    return { tile: renderToStaticMarkup(<CardTile {...props} />), panel: renderToStaticMarkup(<CardDetail {...props} />) };
+  };
+  const written = (over: object = {}): [Card, WrittenCard] => {
+    const w = brief.cards.find((c) => c.reported.length > 0)!;
+    return [cards.find((c) => c.id === w.id)!, { ...w, ...over } as WrittenCard];
+  };
+
+  it("the panel says the tile's own cause line, whole, once, above the history, with the way down to the explanation", () => {
+    for (const w of brief.cards) {
+      const { tile, panel } = both(cards.find((c) => c.id === w.id)!, w);
+      const line = tile.match(LINE)!;
+      expect(line).toHaveLength(1);
+      expect(panel.match(LINE)).toEqual(line);
+      const why = /<h3 id="([^"]+)" class="card__why-head"/.exec(panel)![1];
+      expect(panel).toContain(`<a href="#${why}" data-why-jump="${why}" data-testid="why-jump">Read why it moved</a>`);
+      expect(panel.indexOf('data-testid="card-answer"')).toBeLessThan(panel.indexOf('data-testid="card-history"'));
+    }
+  });
+
+  it("with no cause to read, the line says so and no link leads down to one", () => {
+    for (const [withheld, says] of [[false, "No explanation yet"], [true, "Explanation held back"]] as const) {
+      const { panel } = both(cards[0]!, undefined, withheld);
+      expect(panel.match(LINE)?.[0]).toContain(says);
+      expect(panel).not.toContain("why-jump");
+    }
+  });
+
+  it("with nothing between the move and the explanation, it is not said twice", () => {
+    const [card, w] = written();
+    const { panel } = both({ ...card, past_cases: undefined, similar_trigger: undefined } as unknown as Card, w);
+    expect(panel).toContain('data-testid="card-why"');
+    expect(panel).not.toContain("card-answer");
+  });
+
+  it("the tile says how the card stands to the day's driver in the words the panel uses", () => {
+    for (const relation of ["with_day", "against_day", "unrelated"] as const) {
+      const { tile, panel } = both(...written({ relation_to_day: relation }));
+      const said = /data-testid="tile-relation">([^<]+)</.exec(tile)![1];
+      expect(said).toBe(RELATION_TEXT[relation]);
+      expect(panel).toContain(`<li data-testid="relation-to-day">${said}</li>`);
+    }
+  });
+
+  it("no driver that day, or a value missing or not known: nothing, on the tile or in the panel", () => {
+    for (const relation of ["no_day_driver", undefined, null, "", "sideways", "toString", 1]) {
+      const { tile, panel } = both(...written({ relation_to_day: relation }));
+      expect(tile).not.toContain("tile-relation");
+      expect(tile).toContain("tile-sources");
+      expect(panel).not.toContain("relation-to-day");
+    }
+    // Neither a source nor a driver: no empty line on the tile.
+    expect(both(cards[0]!).tile).not.toContain("tile__from");
   });
 });
 

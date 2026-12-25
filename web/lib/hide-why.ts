@@ -31,7 +31,8 @@ export const DAY_KEY = "day";
  *    clicks (and the click a key press on a button makes) on "Show the explanation" (data-why-show), "Record your
  *    call to see why" (data-why-call) and the practice switch (data-practice-switch) itself. All three are buttons,
  *    and React answers a button with a modifier key held the same as without, so this does too. So a bundle that
- *    never loads (network, a blocker) never leaves a cause out of reach behind a dead button.
+ *    never loads (network, a blocker) never leaves a cause out of reach behind a dead button. The same goes for a
+ *    card's link down to its "Why it moved" (data-why-jump), except with a modifier key: that is a new tab.
  * It writes the same storage as reveal() and setHideWhy(), so the page's code reads the same state when it arrives.
  * Plain ES5, self-contained: it is sent as its own source text (bootPractice.toString()).
  */
@@ -103,8 +104,10 @@ export function bootPractice(HIDE: string, OFF: string, ON: string, REV: string,
   });
   document.addEventListener("click", function (e: any) {
     if (d.hasAttribute("data-live") || e.button !== 0) return;
-    var t = e.target && e.target.closest ? e.target.closest("[data-why-show],[data-why-call],[data-practice-switch]") : null;
+    var t = e.target && e.target.closest ? e.target.closest("[data-why-show],[data-why-call],[data-practice-switch],[data-why-jump]") : null;
     if (!t) return;
+    var jump = t.hasAttribute("data-why-jump");
+    if (jump && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) return;
     // Handled here, so nothing else answers this click. React listens on the document too (Next hydrates the whole
     // document), after this script; a click in the moment after hydration starts and before the first mount effect
     // marks data-live would otherwise be answered twice, and the switch would flip and flip back.
@@ -123,6 +126,11 @@ export function bootPractice(HIDE: string, OFF: string, ON: string, REV: string,
         var input: any = call.querySelector("input:not([type=hidden]):not(:disabled), select:not(:disabled)");
         if (input) input.focus({ preventScroll: true });
       }
+      return;
+    }
+    if (jump) {
+      var why = document.getElementById(t.getAttribute("data-why-jump"));
+      if (why) { e.preventDefault(); why.focus({ preventScroll: true }); why.scrollIntoView({ block: "start" }); }
       return;
     }
     var gate = t.closest(".why-gate");
