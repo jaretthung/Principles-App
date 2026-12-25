@@ -1,0 +1,148 @@
+/**
+ * The facts of a card's own move, from figures the pack already holds, with nothing explained.
+ *
+ * Today's move is only ever a stored return, never worked out from the chart: chart.closes keep four digits, so the
+ * last two of them give another figure (TXN on 2026-11-24: a fall of 11.26% against the stored 11.25%). The longer windows are
+ * worked out from those closes, which is why they are given to one place and as "about". The closes are adjusted for
+ * dividends and splits, so nothing here is a price in dollars.
+ */
+import type { Card } from "./types";
+
+const fin = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v : null);
+
+export interface FactsPack {
+  date: string; glance?: unknown; sector_table?: unknown; display?: unknown; macro_glance?: unknown; movers_by_rarity?: unknown; index_drivers?: unknown;
+  /** Tickers whose price is held back today (lib/events.ts, heldToday). A day stored before the pack left them out can still carry their figures. */
+  held?: ReadonlySet<string>;
+}
+
+const rowOf = (rows: unknown, ticker: string) =>
+  (Array.isArray(rows) ? rows : []).map(rec).find((r) => r.ticker === ticker);
+
+/** A ticker's stored return for the pack's day: the card's own first, then the pack's tables. */
+export function todayOf(card: Card): number | null {
+  const d = rec(card.lead.detail);
+  const own = card.lead.subject === card.ticker && (card.check === "size" || card.check === "own_way")
+    ? fin(d.return) ?? fin(d.actual) : null;
+  if (own !== null) return own;
+  const split = fin(card.split?.return);
+  if (split !== null) return split;
+  // The past cases' own window for today, in percent to two places: stored with the pack, not from the chart.
+  const t = card.past_cases?.today;
+  const at = t ? t.offsets.indexOf(0) : -1;
+  const p = at >= 0 ? fin(t!.pct[at]) : null;
+  return p === null ? null : p / 100;
+}
+
+/** A stock's sector as the pack prints it: its row among the movers or the index's drivers, or its peer group. */
+function sectorOf(card: Card, pack: FactsPack): string | null {
+  const own = [pack.movers_by_rarity, pack.index_drivers].map((rows) => str(rowOf(rows, card.ticker ?? "")?.sector)).find(Boolean);
+  const c = card.cause_candidates;
+  return own ?? (c?.peers_by === "sector" ? str(c.peer_group) : null) ?? str(rowOf(pack.sector_table, card.split?.sector_fund ?? "")?.sector);
+}
+
+/**
+ * What the card is about, in the words the pack holds, or null: "Health Care sector fund", "Company in Semiconductors,
+ * Information Technology". A company's own name is in no pack, so none is given.
+ */
+export function whatItIs(card: Card, pack: FactsPack): string | null {
+  const t = card.ticker;
+  if (!t) return null;
+  const sector = str(rowOf(pack.sector_table, t)?.sector);
+  if (sector) return `${sector} sector fund`;
+  const c = card.cause_candidates;
+  const group = str(c?.peer_group);
+  const stock = c?.peers_by === "industry" || c?.peers_by === "sector" || card.split?.ticker === t;
+  if (stock) {
+    const parts = [c?.peers_by === "industry" ? group : null, sectorOf(card, pack)].filter((p, i, all): p is string => !!p && all.indexOf(p) === i);
+    return parts.length ? `Company in ${parts.join(", ")}` : null;
+  }
+  const name = str(rec(rec(pack.display).names)[t]);
+  return name && name !== t ? name : null;
+}
+
+export interface Fact { key: string; name: string; ticker: string | null; value: number }
+
+/** Plain names for funds the sector table does not name. */
+const FUND_NAMES: Record<string, string> = { SOXX: "Chip stocks", SPY: "S&P 500", TLT: "Long Treasuries" };
+
+/**
+ * The card's own move, the S&P 500 fund's and its sector fund's, on the day: a pair card gives both its legs, a card
+ * about the whole market the S&P 500 alone. Never from `split`, whose market and sector figures are shares of the
+ * stock's own move, not what those funds did. Without its own move a card has no row: the others would read as its.
+ */
+export function beside(card: Card, pack: FactsPack): Fact[] {
+  const out: Fact[] = [];
+  const get = (t: string) => (pack.held?.has(t) ? null : fin(rowOf(pack.glance, t)?.return) ?? fin(rowOf(pack.sector_table, t)?.return));
+  if (card.ticker) {
+    const v = todayOf(card);
+    if (v === null) return [];
+    out.push({ key: "own", name: "Today", ticker: card.ticker, value: v });
+  } else if (card.check === "broken_pair") {
+    const d = rec(card.lead.detail);
+    for (const k of ["a", "b"] as const) {
+      const t = str(d[k]), v = fin(d[`return_${k}`]);
+      if (t && v !== null) out.push({ key: k, name: FUND_NAMES[t] ?? t, ticker: t, value: v });
+    }
+    return out;
+  }
+  const spy = card.ticker === "SPY" ? null : get("SPY");
+  if (spy !== null) out.push({ key: "SPY", name: "S&P 500", ticker: "SPY", value: spy });
+  // Its own fund, or, when the pack holds no return for that one (IGV, for the software stocks), its sector's.
+  const own = card.split?.sector_fund, sector = own ? sectorOf(card, pack) : null;
+  const f = own && get(own) !== null ? own
+    : str((Array.isArray(pack.sector_table) ? pack.sector_table : []).map(rec).find((r) => sector !== null && r.sector === sector)?.ticker);
+  const v = f && f !== card.ticker ? get(f) : null;
+  if (f && v !== null) out.push({ key: f, name: str(rowOf(pack.sector_table, f)?.sector) ?? FUND_NAMES[f] ?? f, ticker: f, value: v });
+  return out;
+}
+
+export interface Lately { windows: { key: string; name: string; value: number }[]; fromHigh: number | null; fromLow: number | null; line: { date: string; value: number }[] }
+/** YEAR is today and the 252 closes before it, as the day page's own list of the year's highest closes counts it (decompose.py, edges). */
+const QUARTER = 63, YEAR = 253;
+
+/**
+ * The longer windows, counted in stored closes and ending on the pack's day. One longer than the closes held is left
+ * out, never shortened; so is one of a single day (the year's first session), which would be today's move again.
+ */
+export function lately(card: Card, packDate: string): Lately | null {
+  const c = card.chart;
+  // The VIX is an index in points: its percent moves over months read as a fund's return, so it has none.
+  if (!c || !card.ticker || card.ticker === "VIX") return null;
+  const n = c.closes.length;
+  if (n !== c.dates.length || n < 6 || c.dates[n - 1] !== packDate || c.closes.some((v) => fin(v) === null || v <= 0)) return null;
+  const last = c.closes[n - 1]!;
+  const windows: Lately["windows"] = [];
+  const add = (key: string, name: string, i: number) => { if (i >= 0 && i < n - 2) windows.push({ key, name, value: last / c.closes[i]! - 1 }); };
+  add("5", "5 days", n - 1 - 5);
+  add("21", "1 month", n - 1 - 21);
+  add("63", "3 months", n - 1 - QUARTER);
+  let y = n - 1;
+  while (y >= 0 && c.dates[y]!.slice(0, 4) === packDate.slice(0, 4)) y--;
+  add("ytd", "Since January 1", y);
+  const year = n >= YEAR ? c.closes.slice(-YEAR) : null;
+  const from = n - 1 - QUARTER;
+  return {
+    windows,
+    fromHigh: year ? last / Math.max(...year) - 1 : null,
+    fromLow: year ? last / Math.min(...year) - 1 : null,
+    line: from >= 0 ? c.closes.slice(from).map((v, i) => ({ date: c.dates[from + i]!, value: v / c.closes[from]! - 1 })) : [],
+  };
+}
+
+export interface Other { id: string; name: string; change: number; z: number | null; unit: "pct" | "points" }
+/** The same markets in the same order on every card, none chosen for how well it fits. */
+export function otherMarkets(pack: FactsPack): Other[] {
+  const strip = rec(rec(pack.display).glance).rows;
+  const vix = (Array.isArray(strip) ? strip : []).map(rec).find((r) => r.id === "VIX" && !r.missing && r.stale !== true);
+  const out: Other[] = [];
+  for (const [id, name] of [["TLT", "Long Treasuries"], ["UUP", "Dollar"], ["USO", "Oil"]] as const) {
+    const r = rowOf(pack.glance, id), v = fin(r?.return);
+    if (v !== null && !pack.held?.has(id)) out.push({ id, name, change: v, z: fin(r?.z), unit: "pct" });
+  }
+  const v = fin(vix?.change) ?? fin(rec(pack.macro_glance).vix_change);
+  if (v !== null && !pack.held?.has("VIX")) out.push({ id: "VIX", name: "VIX", change: v, z: fin(vix?.z), unit: "points" });
+  return out;
+}

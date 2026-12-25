@@ -1,0 +1,194 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import fixtures from "@/fixtures/briefs.json";
+import real from "@/fixtures/pack-2026-11-24.real.json";
+import type { Card, DataPack } from "@/lib/types";
+import { beside, lately, otherMarkets, todayOf, whatItIs, type FactsPack } from "@/lib/card-facts";
+import { CardDetail, CardTile } from "@/components/CardView";
+
+const REAL = "2026-11-24";
+const packOf = (date: string) =>
+  ({ ...((date === REAL ? real : fixtures.briefs.find((b) => b.date === date)!.data_pack) as unknown as DataPack), date });
+const cardOf = (date: string, id: string) => packOf(date).cards.find((c) => c.id === id)! as Card;
+const text = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+const detail = (date: string, id: string, card = cardOf(date, id), pack: FactsPack = packOf(date)) =>
+  renderToStaticMarkup(<CardDetail card={card} rank={1} status="stats_only" date={date} pack={pack} />);
+const part = (html: string, id: string) => {
+  const at = html.indexOf(`data-testid="${id}"`);
+  return at < 0 ? null : text(html.slice(html.lastIndexOf("<", at), html.indexOf(id === "facts-beside" ? "</dl>" : "</section>", at)));
+};
+const windows = (date: string, id: string) =>
+  Object.fromEntries(lately(cardOf(date, id), date)!.windows.map((w) => [w.key, (w.value * 100).toFixed(1)]));
+
+// Expected figures were worked out from the fixtures on their own, not read off the page.
+describe("a card's facts, one kind of card at a time", () => {
+  it("a stock's size card: its stored move, the S&P 500's and its sector fund's, none of them a share from the split", () => {
+    const html = detail(REAL, "size-txn");
+    expect(part(html, "facts-beside")).toBe("TXN −11.25% S&P 500 SPY −0.49% Chip stocks SOXX −8.27%");
+    // The split's market and sector figures are shares of TXN's own move, and the closes give −11.26%.
+    for (const never of ["−0.96%", "−3.30%", "−11.26%"]) expect(part(html, "facts-beside")).not.toContain(never);
+    expect(windows(REAL, "size-txn")).toEqual({ "5": "-12.7", "21": "-12.9", "63": "-0.8", ytd: "52.2" });
+    expect(part(html, "facts-lately")).toMatch(/^Up to this day These are approximate, with dividends counted\. 5 days /);
+    expect(part(html, "facts-lately")).toContain("5 days −12.7% 1 month −12.9% 3 months −0.8% Since January 1 +52.2%");
+    expect(part(html, "facts-lately")).toContain("About 21.5% below its highest close of the past year and 65.6% above its lowest.");
+    expect(html).toContain('data-testid="card-is">Company in Semiconductors, Information Technology<');
+  });
+
+  it("a fund that went its own way: its move and the S&P 500's, and the sentence stays, since it says more than the figure", () => {
+    const html = detail(REAL, "own-way-xlv");
+    expect(part(html, "facts-beside")).toBe("XLV +2.95% S&P 500 SPY −0.49%");
+    expect(html).toContain('data-testid="card-is">Health Care sector fund<');
+    expect(html).toContain('data-testid="what-happened"');
+    expect(html).not.toContain('data-testid="card-move"');
+    expect(windows(REAL, "own-way-xlv")).toEqual({ "5": "-0.3", "21": "3.0", "63": "6.8", ytd: "20.8" });
+  });
+
+  it("a volume card and a streak card keep their own figure beside the day's move", () => {
+    const ktos = detail("2024-12-03", "volume-ktos");
+    expect(part(ktos, "facts-beside")).toBe("KTOS +0.01% S&P 500 SPY −0.58% Industrials XLI −0.12%");
+    expect(ktos).toMatch(/data-testid="card-move">[\d.]+× usual volume</);
+    const jnj = detail("2024-12-03", "streak-jnj-200d");
+    expect(part(jnj, "facts-beside")).toBe("JNJ +0.17% S&P 500 SPY −0.58% Health Care XLV −2.14%");
+    expect(jnj).toMatch(/data-testid="card-move">[+−][\d.]+% vs 200-day</);
+    // A fund without a split takes the day's move stored with its past cases.
+    expect(part(detail("2024-12-03", "volume-xlre"), "facts-beside")).toBe("XLRE −0.28% S&P 500 SPY −0.58%");
+  });
+
+  it("a pair card: both legs, the S&P 500 not said twice, and no longer windows", () => {
+    const html = detail("2024-07-16", "broken-pair-spy-tlt");
+    expect(part(html, "facts-beside")).toBe("S&P 500 SPY −4.42% Long Treasuries TLT −4.25%");
+    expect(part(html, "facts-lately")).toBeNull();
+    expect(html).not.toContain('data-testid="card-is"');
+    expect(html).toContain('data-testid="what-happened"');
+  });
+
+  it("the VIX: its stored move, and no windows, since it is an index in points and no one's return", () => {
+    const html = detail("2024-07-16", "size-vix");
+    expect(part(html, "facts-beside")).toBe("VIX +18.60% S&P 500 SPY −4.42%");
+    expect(part(html, "facts-lately")).toBeNull();
+  });
+
+  it("a card about the whole market: the S&P 500 alone", () => {
+    const base = cardOf(REAL, "own-way-xlv");
+    const card = {
+      ...base, id: "under-surface-breadth", check: "under_surface", ticker: undefined, chart: undefined, past_cases: undefined,
+      cause_candidates: undefined, split: undefined, subject: "market:breadth",
+      lead: { ...base.lead, check: "under_surface", subject: "market:breadth", detail: { share_up: 0.7, expected_share_up: 0.4, spy_return: -0.0049 } },
+    } as unknown as Card;
+    const html = detail(REAL, "", card);
+    expect(part(html, "facts-beside")).toBe("S&P 500 SPY −0.49%");
+    expect(html).toContain("70% of stocks up");
+    expect(part(html, "facts-lately")).toBeNull();
+  });
+
+  it("names a company's class only from the pack, and never a name it does not hold", () => {
+    expect(whatItIs(cardOf("2024-12-03", "volume-ktos"), packOf("2024-12-03"))).toBe("Company in Industrials");
+    expect(whatItIs({ ...cardOf(REAL, "size-txn"), cause_candidates: undefined, split: undefined } as unknown as Card, { date: REAL })).toBeNull();
+  });
+});
+
+describe("what is missing is left out", () => {
+  it("no stored move of its own: no row at all, and the card's figure stays", () => {
+    const c = cardOf("2024-12-03", "volume-xlre");
+    const card = { ...c, past_cases: undefined } as unknown as Card;
+    expect(todayOf(card)).toBeNull();
+    expect(beside(card, packOf("2024-12-03"))).toEqual([]);
+    expect(detail("2024-12-03", "", card)).toContain('data-testid="card-move"');
+  });
+
+  it("a stock whose own fund the pack holds no return for is set beside its sector's fund, never a blank", () => {
+    const c = cardOf(REAL, "size-txn");
+    const card = { ...c, split: { ...c.split!, sector_fund: "IGV" } } as unknown as Card;
+    expect(beside(card, packOf(REAL)).map((r) => [r.name, r.ticker])).toEqual([["Today", "TXN"], ["S&P 500", "SPY"], ["Information Technology", "XLK"]]);
+    const unknown = { ...card, cause_candidates: undefined } as unknown as Card;
+    expect(beside(unknown, { ...packOf(REAL), movers_by_rarity: [], index_drivers: [] }).map((r) => r.ticker)).toEqual(["TXN", "SPY"]);
+  });
+
+  it("the year's range is the one the day page's own list uses: today against the 252 closes before it", () => {
+    for (const { date, data_pack } of fixtures.briefs) {
+      const edges = (data_pack as unknown as DataPack).edges ?? [];
+      for (const c of packOf(date).cards) {
+        const l = c.ticker ? lately(c, date) : null;
+        if (!l || l.fromHigh === null || l.fromLow === null) continue;
+        const edge = edges.find((e) => e.ticker === c.ticker)?.edge;
+        expect([l.fromHigh === 0, l.fromLow === 0], `${date} ${c.ticker}`).toEqual([edge === "52-week high", edge === "52-week low"]);
+      }
+    }
+  });
+
+  it("a fund whose price is held back today is not shown, whatever figure an older day still carries for it", () => {
+    const pack = { ...packOf(REAL), held: new Set(["SPY", "SOXX", "TLT", "VIX"]) };
+    expect(beside(cardOf(REAL, "size-txn"), pack).map((r) => r.ticker)).toEqual(["TXN", "XLK"]);
+    expect(beside(cardOf(REAL, "size-txn"), { ...pack, held: new Set([...pack.held, "XLK"]) }).map((r) => r.ticker)).toEqual(["TXN"]);
+    expect(otherMarkets(pack).map((r) => r.id)).toEqual(["UUP", "USO"]);
+  });
+
+  it("a fund the tables lack is dropped, never printed as zero", () => {
+    expect(beside(cardOf(REAL, "size-txn"), { date: REAL }).map((r) => r.key)).toEqual(["own"]);
+    expect(otherMarkets({ date: REAL })).toEqual([]);
+    expect(part(detail(REAL, "size-txn", undefined, { date: REAL }), "facts-others")).toBeNull();
+  });
+
+  const chart = (dates: string[], closes: number[]) =>
+    ({ ...cardOf(REAL, "size-txn"), chart: { ...cardOf(REAL, "size-txn").chart, dates, closes } }) as unknown as Card;
+  const days = (n: number, end: string) =>
+    Array.from({ length: n }, (_, i) => new Date(Date.parse(end) - (n - 1 - i) * 86_400_000).toISOString().slice(0, 10));
+
+  it("a window longer than the closes held is not shown, nor the year's range without a year", () => {
+    const l = lately(chart(days(30, REAL), days(30, REAL).map((_, i) => 100 + i)), REAL)!;
+    expect(l.windows.map((w) => w.key)).toEqual(["5", "21"]);
+    expect([l.fromHigh, l.fromLow, l.line.length]).toEqual([null, null, 0]);
+  });
+
+  it("closes that do not end on the pack's day, or hold a gap, give nothing", () => {
+    expect(lately(chart(days(300, "2026-11-23"), days(300, REAL).map(() => 100)), REAL)).toBeNull();
+    expect(lately(chart(days(300, REAL), days(300, REAL).map((_, i) => (i === 40 ? 0 : 100))), REAL)).toBeNull();
+  });
+
+  it("on the year's first session, 'since January 1' would be the day's move again, so it waits a day", () => {
+    const first = (end: string) => lately(chart(days(100, end), days(100, end).map((_, i) => 100 + i)), end)!.windows.map((w) => w.key);
+    expect(first("2026-01-01")).toEqual(["5", "21", "63"]);
+    expect(first("2026-01-02")).toEqual(["5", "21", "63", "ytd"]);
+  });
+});
+
+describe("other markets that day", () => {
+  it("are the same rows in the same order on every card, with one sentence and no word of cause", () => {
+    for (const date of [REAL, "2024-07-16", "2024-12-03"]) {
+      const all = packOf(date).cards.map((c) => part(detail(date, c.id!), "facts-others")!.replace(/^.*?Other markets/, "Other markets"));
+      expect(new Set(all).size, date).toBe(1);
+      expect(otherMarkets(packOf(date)).map((r) => r.id)).toEqual(["TLT", "UUP", "USO", "VIX"]);
+      expect(all[0]).toContain("They moved on the same day. That alone doesn’t show that one moved the other.");
+      expect(all[0]).not.toMatch(/\b(as|amid|with|after|because)\b|→/);
+    }
+  });
+
+  it("give each its size against its own usual day, and the VIX in points, bare when the pack holds no size for it", () => {
+    expect(part(detail(REAL, "size-txn"), "facts-others")).toContain(
+      "Long Treasuries TLT −0.24% 0.4 times its usual day Dollar UUP −0.50% 1.7 times its usual day Oil USO +1.55% 0.4 times its usual day VIX −0.26 points They");
+    expect(part(detail("2024-12-03", "volume-ktos"), "facts-others")).toContain("VIX +2.82 points 2.6 times its usual day");
+  });
+});
+
+describe("no figure said twice, and no price nobody paid", () => {
+  it("a size card's sentence only repeats its figure, so the tile and the panel leave it out; other kinds keep theirs", () => {
+    const tile = (date: string, id: string) =>
+      renderToStaticMarkup(<CardTile card={cardOf(date, id)} rank={1} status="stats_only" date={date} pack={packOf(date)} />);
+    expect(tile(REAL, "size-txn")).toContain('data-testid="card-move">−11.25%<');
+    expect(tile(REAL, "size-txn")).not.toContain("TXN fell");
+    expect(tile(REAL, "size-txn")).toContain('data-testid="tile-is">Company in Semiconductors, Information Technology<');
+    expect(detail(REAL, "size-txn")).not.toContain('data-testid="what-happened"');
+    expect(tile(REAL, "own-way-xlv")).toContain('data-testid="card-takeaway"');
+  });
+
+  it("no dollar sign and no broken value in any card's facts", () => {
+    for (const date of [REAL, ...fixtures.briefs.map((b) => b.date)]) {
+      for (const c of packOf(date).cards) {
+        const html = detail(date, c.id!);
+        for (const id of ["facts-beside", "facts-lately", "facts-others"]) {
+          expect(part(html, id) ?? "", `${date} ${c.id} ${id}`).not.toMatch(/\$|NaN|undefined|n\/a|Infinity/);
+        }
+      }
+    }
+  });
+});

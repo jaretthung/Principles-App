@@ -123,6 +123,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   // Prices held back today, from any source the pack carries: masked in every event that reads them.
   const held = { tickers: heldToday(pack), names: heldNames };
   const dayHref = at;
+  const facts = { ...pack, date, held: held.tickers };
   const cardProps = (c: Card, i: number) => ({
     card: c, rank: i + 1, status: brief.status, date, at,
     written: shown ? { card: written.byCard.get(cardId(c))!, sources: written.brief.sources } : undefined,
@@ -247,7 +248,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
           <TileRow label={v.cardsTitle}>
             {pack.cards.map((c, i) => (
               <li key={cardAnchor(c)}>
-                <CardTile {...cardProps(c, i)} />
+                <CardTile {...cardProps(c, i)} pack={facts} />
               </li>
             ))}
           </TileRow>
@@ -275,6 +276,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
           prev={stepTo(openCard - 1)} next={stepTo(openCard + 1)}>
           <CardDetail
             {...cardProps(pack.cards[openCard]!, openCard)}
+            pack={facts}
             caseParam={one(sp.case)}
             studies={studies}
             retime={retime}
