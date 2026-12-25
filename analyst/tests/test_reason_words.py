@@ -152,6 +152,55 @@ def test_every_place_that_holds_a_name_gives_a_listed_reason(module):
             assert ast.unparse(node) in PASSED_ON[module], f"a new way to hold a name: {ast.unparse(node)}"
 
 
-def test_no_other_module_gives_a_held_back_reason():
+# Every write to held_back in src/mca: seven that give a reason, and four that make the empty dictionary.
+WRITES = {
+    "industries.py": ["held_back = held_back or {}"],
+    "jobs.py": ["held_back = held_back if held_back is not None else {}", "held_back: dict[str, str] = {}",
+                "held_back[t] = NO_CLOSE", *["held_back[t] = REFETCH_FAILED"] * 3],
+    "pipeline.py": ["held_back: dict = field(default_factory=dict)"],
+    "refetch.py": ["held_back.setdefault(t, PRICE_REASON)",
+                   "held_back[t] = reason(e['kind'], e['since'], e['nights'])",
+                   "held_back[t] = waiting_reason(e['why'], e['since'], e['nights'])"],
+}
+
+
+READS = ("items", "get", "keys", "values", "copy")
+
+
+def _writes(tree: ast.AST) -> list[str]:
+    """Every write to something called held_back: an assignment into it or to the name itself, an augmented one, a
+    deletion, and a call of any of its methods but those that only read."""
+    def named(n) -> bool:
+        return isinstance(n, ast.Name) and n.id == "held_back" or isinstance(n, ast.Attribute) and n.attr == "held_back"
+
+    def into(t) -> bool:
+        if isinstance(t, (ast.Tuple, ast.List)):
+            return any(into(x) for x in t.elts)
+        return named(t) or isinstance(t, (ast.Subscript, ast.Starred)) and into(t.value)
+
+    out = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call):
+            f = n.func
+            if isinstance(f, ast.Attribute) and named(f.value) and f.attr not in READS:
+                out.append(ast.unparse(n))
+        elif isinstance(n, (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.NamedExpr, ast.Delete)):
+            if any(into(t) for t in (n.targets if isinstance(n, (ast.Assign, ast.Delete)) else [n.target])):
+                out.append(ast.unparse(n))
+    return sorted(out)
+
+
+def test_every_write_to_held_back_in_the_package_is_one_of_these():
     src = Path(reason_words.__file__).parent
-    assert {f.name for f in src.rglob("*.py") if "held_back[t] = " in f.read_text()} == {"jobs.py", "refetch.py"}
+    found = {f.relative_to(src).as_posix(): _writes(ast.parse(f.read_text())) for f in src.rglob("*.py")}
+    assert {k: v for k, v in found.items() if v} == WRITES, (
+        "a new way to hold a name: _given must know it too, and its sentence be listed")
+
+
+@pytest.mark.parametrize("line", [
+    "held_back.update({t: 'late'})", "held_back |= {t: 'late'}", "held_back['X'] = 'late'", "held_back[name] = 'late'",
+    "self.held_back[t] = 'late'", "held_back = {**held_back, t: 'late'}", "held_back.setdefault(t, 'late')",
+    "a, held_back[t] = 1, 'late'", "del held_back[t]", "held_back.pop(t)", "held_back[t] += ' late'"])
+def test_each_way_of_writing_is_seen(line):
+    assert _writes(ast.parse(line))
+    assert _writes(ast.parse("x = held_back.get(t); y[held_back[t]] = held_back.copy()")) == []
