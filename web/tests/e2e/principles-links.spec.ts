@@ -98,10 +98,13 @@ test("cards: arriving by a link, the page's code marks the opened card", async (
 
 test("cards: a card opened on the day shows in a claim's detail opened by a click on the index", async ({ page }) => {
   await revealed(page, ["synthetic-xle"]);
+  // Practice mode stays on, for the cards' own rule: the record they stand in is opened by its Show.
   await page.goto(`${LINKS}/principles`);
   await page.locator("[data-testid=claim-row][data-claim=oil_up_energy_over]").getByRole("link").click();
   await expect(page).toHaveURL(/\?claim=oil_up_energy_over$/);
   const panel = page.getByTestId("detail-panel");
+  await expect(panel.locator("[data-testid=detail-card][data-why-key=synthetic-xle]")).toBeHidden();
+  await panel.getByTestId("show-record").click();
   await expect(panel.locator("[data-testid=detail-card][data-why-key=synthetic-xle]")).toBeVisible();
   await expect(panel.locator("[data-testid=detail-card][data-why-key=synthetic-uso]")).toBeHidden();
 });
@@ -136,11 +139,15 @@ test.describe("without JavaScript", () => {
 test("a claim's detail: where it fired lists today's release and card lines, the cards by the same rule", async ({ page }) => {
   await page.goto(`${LINKS}/principles?claim=cpi_hot_2y_up`);
   const panel = page.getByTestId("detail-panel");
+  await panel.getByTestId("show-record").click();
+  await expect(panel.getByTestId("detail-release")).toBeVisible();
   await expect(panel.getByTestId("detail-release")).toContainText("Consumer prices (CPI): tests 1 principle.");
   await expect(panel.getByTestId("detail-release")).toContainText(notFired("cpi_hot_2y_up"));
   await expect(panel.getByTestId("detail-card")).toHaveCount(0);
 
   await page.goto(`${LINKS}/principles?claim=oil_up_energy_over`);
+  await panel.getByTestId("show-record").click();
+  await expect(panel.getByTestId("detail-card-count")).toBeVisible();
   await expect(panel.getByTestId("detail-card-count")).toHaveText(
     "2 of today’s cards are tied to a principle. Each shows here once you have called or shown that card on the day page.");
   await expect(panel.getByTestId("detail-card")).toHaveCount(2);
@@ -169,6 +176,7 @@ const CPI_READING = (() => {
 })();
 
 test("today's figure decided: said on each such line, and the board's rule once in each view", async ({ page }) => {
+  await practiceOff(page);
   await page.goto(`${SIDES}/principles`);
   const today = page.getByTestId("today");
   await expect(today.locator("[data-testid=today-release][data-key=CPI]").getByTestId("sides-differ")).toHaveText([SIDES_LINE, SIDES_LINE]);
@@ -209,6 +217,8 @@ test("the board that could not build its links: one quiet line each, never the e
   // The rest of the board is the same.
   await expect(page.getByTestId("today-fired")).toContainText("Principle: Initial jobless claims");
   await page.goto(`${ERROR}/principles?claim=cpi_hot_2y_up`);
+  await page.getByTestId("show-record").click();
+  await expect(page.getByTestId("detail-releases-error")).toBeVisible();
   await expect(page.getByTestId("detail-releases-error")).toHaveText("Releases: not available tonight.");
   await noA11yViolations(page);
 });

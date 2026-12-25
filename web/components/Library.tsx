@@ -14,6 +14,8 @@ import {
   type TrackLine,
 } from "@/lib/principles";
 import { Term } from "@/components/Term";
+import { OnceGate } from "@/components/WhyGate";
+import { PrinciplesPractice } from "@/components/Practice";
 import { caveatOf } from "@/lib/glossary";
 
 export const claimHref = (id: string) => hrefFor({ kind: "principle", id });
@@ -96,7 +98,8 @@ function RowNotes({ claim, asof, labelsLink = false }: { claim: Claim; asof: str
 
 /**
  * One theme as a table: the claim, then its track (history and since added on one axis). Roles are explicit so the
- * table stays a table for assistive tech when a phone lays its cells out as blocks.
+ * table stays a table for assistive tech when a phone lays its cells out as blocks. In practice mode the track and its
+ * column heading are held back (.claims-table__record in globals.css), so only the principles and their notes are read.
  */
 export function ThemeTable({ id, label, claims, asof, labelsLink = false }: {
   id: string; label: string; claims: Claim[]; asof: string | null; labelsLink?: boolean;
@@ -110,7 +113,7 @@ export function ThemeTable({ id, label, claims, asof, labelsLink = false }: {
         <thead role="rowgroup">
           <tr role="row">
             <th scope="col" role="columnheader" className="claims-table__claim">Principle</th>
-            <th scope="col" role="columnheader">How often it held, against its base rate</th>
+            <th scope="col" role="columnheader" className="claims-table__record">How often it held, against its base rate</th>
           </tr>
         </thead>
         <tbody role="rowgroup">
@@ -122,7 +125,7 @@ export function ThemeTable({ id, label, claims, asof, labelsLink = false }: {
                   <span className="claim-cell__title"><ClaimLink claim={c} /></span>
                   <RowNotes claim={c} asof={asof} labelsLink={c.v.id === first} />
                 </th>
-                <td role="cell" className="claim-track">
+                <td role="cell" className="claim-track claims-table__record">
                   <TrackRow line={t.history} which="history" testid="track-history" />
                   <TrackRow line={t.since} which="since" testid="track-since" />
                 </td>
@@ -208,7 +211,8 @@ function Row({ term, testid, children }: { term: string; testid: string; childre
 /**
  * The board's close in one place: what fired, what is due or waiting, which windows are open, which principles the
  * day's releases tested, and which cards are tied to one. A kind with nothing to say draws nothing; a list the board
- * could not build says "Not available tonight."
+ * could not build says "Not available tonight." In practice mode a due principle's result waits (data-why-answer): the
+ * line says only that it was due.
  */
 export function TodayBlock({ claims, board, briefDates }: { claims: Claim[]; board: LibraryBoard; briefDates: ReadonlySet<string> }) {
   // Each claim once, under the first kind it belongs to (fired, due, waiting, window open), its other states in words.
@@ -218,12 +222,15 @@ export function TodayBlock({ claims, board, briefDates }: { claims: Claim[]; boa
     const due = !!f.scored || (f.due && f.pending.length === 0);
     const kind: Kind | null = f.fired ? "fired" : due ? "due" : f.pending.length > 0 ? "waiting" : f.open.length > 0 ? "open" : null;
     if (!kind) return [];
+    // Only an outcome waits in practice mode; still waiting for a figure, or not scored, says nothing of how it did.
+    const said = due ? (f.scored ? triggerResult(f.scored, c.v.units) : "No result stored.") : null;
+    const result = due && typeof f.scored?.hit === "boolean" ? said : null;
     const words = [
-      due ? (f.scored ? triggerResult(f.scored, c.v.units) : "No result stored.") : null,
+      result ? null : said,
       ...f.pending.map((t) => triggerResult(t, c.v.units)),
       f.open.length > 0 ? `Next closes ${mediumDate(f.open.map((t) => t.closes ?? t.date).sort()[0]!)}.` : null,
     ].filter((x): x is string => !!x);
-    return [{ c, kind, words: words.join(" ") }];
+    return [{ c, kind, result, words: words.join(" ") }];
   });
   const of = (k: Kind) => rows.filter((r) => r.kind === k);
   const kinds: [Kind, string][] = [
@@ -245,9 +252,13 @@ export function TodayBlock({ claims, board, briefDates }: { claims: Claim[]; boa
           {kinds.map(([k, term]) => of(k).length > 0 && (
             <Row key={k} term={term} testid={`today-${k}`}>
               <ul>
-                {of(k).map(({ c, words }) => (
+                {of(k).map(({ c, result, words }) => (
                   <li key={c.v.id} data-claim={c.v.id}>
-                    <ClaimLink claim={c} />{words && <> <span className="today__result">{words}</span></>}
+                    <ClaimLink claim={c} />
+                    {result && <> <span className="today__result" data-why-answer="">{result}</span></>}
+                    {/* Under another heading the line has to say itself that it was due. */}
+                    {result && k !== "due" && <span className="today__result practice-only">Due at this close.</span>}
+                    {words && <> <span className="today__result">{words}</span></>}
                   </li>
                 ))}
               </ul>
@@ -549,7 +560,11 @@ function RegimeBlock({ name, history, since, today }: { name: string; history: R
   );
 }
 
-/** The claim in full: what it says, why, how often it held, its cases, by conditions, when it fails, where it fired. */
+/**
+ * The claim in full: what it says, why, how often it held, its cases, when it fails, by conditions, where it fired.
+ * In practice mode it opens with what it says; why it should work, how often it held and when it fails each wait behind
+ * their own Show. Everything else that tells the record (data-why-with="record") opens with "How often it held".
+ */
 export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
   claim: Claim; board: LibraryBoard | null; asof: string | null; briefDates: ReadonlySet<string>; showP: boolean;
 }) {
@@ -587,51 +602,54 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
         <div><dt>Measures</dt><dd>{v.target_label}</dd></div>
         {v.spec_text && <div><dt>Tested as</dt><dd>{v.spec_text}</dd></div>}
       </dl>
+      <PrinciplesPractice at="principle" />
 
       {/* b. Why it should work. */}
       {(v.chain?.steps ?? []).length > 0 && (
         <section aria-labelledby="claim-chain" data-testid="detail-chain" data-part="b">
-          <h3 id="claim-chain">Why it should work</h3>
-          <ChainSteps claim={claim} />
+          <h3 id="claim-chain" tabIndex={-1}>Why it should work</h3>
+          <OnceGate part="chain" what="why it should work" focusId="claim-chain"><ChainSteps claim={claim} /></OnceGate>
         </section>
       )}
 
       {/* c. How often it held. */}
       <section aria-labelledby="claim-held" data-testid="detail-held" data-part="c">
-        <h3 id="claim-held">How often it held</h3>
-        {(countSentence(hist) || baseSentence(hist)) && (
-          <p data-testid="count-sentence">{[countSentence(hist), baseSentence(hist)].filter(Boolean).join(" ")}</p>
-        )}
-        {spread && <p className="quiet-line" data-testid="detail-spread">{spread}</p>}
-        <div className="claim-track claim-track--wide">
-          <TrackRow line={t.history} which="history" testid="track-history" />
-          <TrackRow line={t.since} which="since" testid="track-since" />
-        </div>
-        {/* Each sample's own unscored dates, under its own label: never one list. */}
-        {([["history", hist], ["since", since]] as const).map(([k, p]) => (p?.unscored ?? []).length > 0 && (
-          <p key={k} className="quiet-line" data-testid={`unscored-${k}`}>
-            {k === "history" ? "History" : "Since added"}, not scored: {p!.unscored!.map((u) => `${mediumDate(u.date)} (${u.reason})`).join("; ")}.
-          </p>
-        ))}
-        {board?.interval_note
-          ? <p className="quiet-line" data-testid="interval-note">{board.interval_note}</p>
-          : rangesDrawn && <p className="quiet-line" data-testid="interval-caveat">{caveatOf("ranges")}</p>}
-        {board?.base_rate_note && <p className="quiet-line" data-testid="base-rate-note">{board.base_rate_note}</p>}
-        {/* p is never shown bare: beside the board's note on testing many principles, else the entry's caveat. */}
-        {(pHist || pSince) && (
-          <p className="quiet-line" data-testid="multiple-testing">
-            {board?.multiple_testing_note || caveatOf("p-value")}{" "}
-            <Term id="p-value">p-values</Term>:{" "}
-            <span className="detail__p" data-testid="p-value">
-              {pHist && <>History: {pHist}</>}{pHist && pSince ? " " : ""}{pSince && <>Since added: {pSince}</>}
-            </span>
-          </p>
-        )}
-        {pReasons.length > 0 && <p className="quiet-line" data-testid="p-reason">{pReasons.join(" ")}</p>}
+        <h3 id="claim-held" tabIndex={-1}>How often it held</h3>
+        <OnceGate part="record" what="how often it held" focusId="claim-held">
+          {(countSentence(hist) || baseSentence(hist)) && (
+            <p data-testid="count-sentence">{[countSentence(hist), baseSentence(hist)].filter(Boolean).join(" ")}</p>
+          )}
+          {spread && <p className="quiet-line" data-testid="detail-spread">{spread}</p>}
+          <div className="claim-track claim-track--wide">
+            <TrackRow line={t.history} which="history" testid="track-history" />
+            <TrackRow line={t.since} which="since" testid="track-since" />
+          </div>
+          {/* Each sample's own unscored dates, under its own label: never one list. */}
+          {([["history", hist], ["since", since]] as const).map(([k, p]) => (p?.unscored ?? []).length > 0 && (
+            <p key={k} className="quiet-line" data-testid={`unscored-${k}`}>
+              {k === "history" ? "History" : "Since added"}, not scored: {p!.unscored!.map((u) => `${mediumDate(u.date)} (${u.reason})`).join("; ")}.
+            </p>
+          ))}
+          {board?.interval_note
+            ? <p className="quiet-line" data-testid="interval-note">{board.interval_note}</p>
+            : rangesDrawn && <p className="quiet-line" data-testid="interval-caveat">{caveatOf("ranges")}</p>}
+          {board?.base_rate_note && <p className="quiet-line" data-testid="base-rate-note">{board.base_rate_note}</p>}
+          {/* p is never shown bare: beside the board's note on testing many principles, else the entry's caveat. */}
+          {(pHist || pSince) && (
+            <p className="quiet-line" data-testid="multiple-testing">
+              {board?.multiple_testing_note || caveatOf("p-value")}{" "}
+              <Term id="p-value">p-values</Term>:{" "}
+              <span className="detail__p" data-testid="p-value">
+                {pHist && <>History: {pHist}</>}{pHist && pSince ? " " : ""}{pSince && <>Since added: {pSince}</>}
+              </span>
+            </p>
+          )}
+          {pReasons.length > 0 && <p className="quiet-line" data-testid="p-reason">{pReasons.join(" ")}</p>}
+        </OnceGate>
       </section>
 
       {/* d. The cases. */}
-      <section aria-labelledby="claim-cases" data-testid="detail-cases" data-part="d">
+      <section aria-labelledby="claim-cases" data-testid="detail-cases" data-part="d" data-why-with="record">
         <h3 id="claim-cases">The cases</h3>
         {cs.none ? (
           <p className="quiet-line" data-testid="cases-none">{cs.none === NO_CASES_TEXT ? cs.none : `Not drawn: ${cs.none}.`}</p>
@@ -649,14 +667,14 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
       {/* e. When it fails: right under the cases that failed. */}
       {v.fails_when && (
         <section aria-labelledby="claim-fails" data-testid="detail-fails" data-part="e">
-          <h3 id="claim-fails">When it fails</h3>
-          <p data-testid="fails-when">{v.fails_when}</p>
+          <h3 id="claim-fails" tabIndex={-1}>When it fails</h3>
+          <OnceGate part="fails" what="when it fails" focusId="claim-fails"><p data-testid="fails-when">{v.fails_when}</p></OnceGate>
         </section>
       )}
 
       {/* f. By market conditions. */}
       {blocks.length > 0 && (
-        <section aria-labelledby="claim-regimes" data-testid="claim-regimes" data-part="f">
+        <section aria-labelledby="claim-regimes" data-testid="claim-regimes" data-part="f" data-why-with="record">
           <h3 id="claim-regimes">By market conditions</h3>
           <p className="quiet-line">How often it held in each condition, by sample. Under 20 cases no rate is shown.</p>
           {blocks.map((b) => (
@@ -666,7 +684,7 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
       )}
 
       {/* g. Where it fired. */}
-      <section aria-labelledby="claim-where" data-testid="detail-where" data-part="g">
+      <section aria-labelledby="claim-where" data-testid="detail-where" data-part="g" data-why-with="record">
         <h3 id="claim-where">Where it fired</h3>
         {readings.map((r) => (
           <p key={r.series} data-testid="claim-reading" data-sides-differ={sidesDiffer(r) || undefined}>{readingLine(r)}</p>
@@ -707,10 +725,10 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
         {myCards.state === "error" && <p className="quiet-line" data-testid="detail-cards-error">Cards: {LINKS_UNAVAILABLE.toLowerCase()}</p>}
       </section>
 
-      {versionNote && <p className="quiet-line" data-testid="version-note">{versionNote}</p>}
+      {versionNote && <p className="quiet-line" data-why-with="record" data-testid="version-note">{versionNote}</p>}
 
       {claim.older.length > 0 && (
-        <section aria-labelledby="claim-older" data-testid="claim-older">
+        <section aria-labelledby="claim-older" data-testid="claim-older" data-why-with="record">
           <h3 id="claim-older">Earlier versions</h3>
           <ul>
             {claim.older.map((o) => (

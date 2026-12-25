@@ -8,6 +8,7 @@ import { stored } from "../stored";
 import { caveatOf } from "@/lib/glossary";
 import { asExtremeNote, num } from "../../lib/format";
 import { withUnit } from "../../lib/industries";
+import { practiceOff } from "./practice";
 
 // The principles library and the industries board, from fixtures/library.json
 // and fixtures/industries.json (synthetic). Tonight's board is 2024-12-03:
@@ -96,7 +97,11 @@ async function noSideScroll(page: Page) {
   expect(scroll).toBeLessThanOrEqual(width);
 }
 
+// What the principles page says of each record, read by a reader who has practice mode off; with it on the record
+// waits behind its own Show (principles-practice.spec.ts).
 test.describe("principles", () => {
+  test.beforeEach(async ({ page }) => { await practiceOff(page); });
+
   test("the index: the close first, then one table per theme, one row per claim in the board's order", async ({ page }) => {
     await page.goto("/principles");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Principles");
@@ -240,6 +245,7 @@ test.describe("principles", () => {
       // (day-layout.spec.ts says the same).
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, javaScriptEnabled: script, reducedMotion: script ? null : "reduce" });
       const page = await ctx.newPage();
+      await practiceOff(page);
       await page.goto("/principles?claim=cpi_hot_2y_up");
       const panel = page.getByTestId("detail-panel");
       const table = panel.getByTestId("cases-table");

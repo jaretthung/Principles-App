@@ -143,6 +143,22 @@ describe("library: tonight", () => {
     expect(due).toContain("Went the expected way (−1.2 bp).");
   });
 
+  it("only an outcome waits in practice mode; a result that isn't one never does", () => {
+    const c = claimOf("claims_up_2y_down");
+    const e = c.entry as ForwardEntry;
+    const at = (hit: boolean | null, reason: string | null) => renderToStaticMarkup(
+      <TodayBlock board={board} briefDates={new Set()} claims={[{ ...c, entry: {
+        ...e, open: [], last5: [{ date: ASOF, closes: ASOF, panel: "since_added", state: "scored", move: hit === null ? null : -1.2, hit, reason } as never],
+      } }]} />);
+    for (const hit of [true, false]) {
+      expect(at(hit, null)).toMatch(new RegExp(`data-why-answer="">${hit ? "Went the expected way" : "Did not"} \\(`));
+      expect(at(hit, null)).toContain("Due at this close.");
+    }
+    const none = at(null, "no value stored");
+    expect(text(none)).toContain("Not scored: no value stored.");
+    expect(none).not.toContain("data-why-answer");
+  });
+
   it("the block at the top: each claim once, under the first kind it belongs to; no result for the waiting one", () => {
     const claims = claimsByTheme(versions, board).flatMap((g) => g.claims);
     const html = renderToStaticMarkup(<TodayBlock claims={claims} board={board} briefDates={new Set()} />);
@@ -198,7 +214,10 @@ describe("library: the claim in full", () => {
     const c = claimsByTheme([v1, v2], b).flatMap((g) => g.claims)[0]!;
     expect(c.v.version).toBe(2);
     expect(c.older.map((o) => o.version)).toEqual([1]);
-    const html = text(renderToStaticMarkup(<ClaimDetail claim={c} board={b} asof={ASOF} briefDates={new Set()} showP />));
+    const markup = renderToStaticMarkup(<ClaimDetail claim={c} board={b} asof={ASOF} briefDates={new Set()} showP />);
+    // In practice mode they wait with the record: each prints how often that version held.
+    expect(/<section[^>]*data-testid="claim-older"[^>]*>/.exec(markup)?.[0]).toContain('data-why-with="record"');
+    const html = text(markup);
     expect(html).toContain("Revised 1 time");
     expect(html).toContain("Earlier versions");
     expect(html).toContain("Version 1, added");

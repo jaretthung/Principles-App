@@ -204,8 +204,8 @@ const ENTRIES: readonly GlossaryEntry[] = [
     short: "Timed again after the brief, from intraday prices published later; the card says whether the new timing still fits the explanation.",
   },
   {
-    id: "practice-mode", name: "Practice mode", aliases: ["hidden explanation"], on: ["day"],
-    short: "Keeps each explanation hidden until you make your own call or choose to show it, so you judge the move first.",
+    id: "practice-mode", name: "Practice mode", aliases: ["hidden explanation"], on: ["day", "principles"],
+    short: "Hides each explanation, and each principle’s record, until you show it, or make your own call on a move, so you think first.",
   },
   {
     id: "stale", name: "Stale", on: ["day", "industries"],

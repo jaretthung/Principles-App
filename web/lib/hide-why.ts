@@ -33,6 +33,8 @@ export const DAY_KEY = "day";
  *    and React answers a button with a modifier key held the same as without, so this does too. So a bundle that
  *    never loads (network, a blocker) never leaves a cause out of reach behind a dead button. The same goes for a
  *    card's link down to its "Why it moved" (data-why-jump), except with a modifier key: that is a new tab.
+ *  - a part that is asked again each time ([data-why-once], a principle's answers) opens for this page only: nothing is
+ *    written to storage.
  * It writes the same storage as reveal() and setHideWhy(), so the page's code reads the same state when it arrives.
  * Plain ES5, self-contained: it is sent as its own source text (bootPractice.toString()).
  */
@@ -135,8 +137,13 @@ export function bootPractice(HIDE: string, OFF: string, ON: string, REV: string,
     }
     var gate = t.closest(".why-gate");
     if (!gate) return;
-    reveal(gate.getAttribute("data-why-date"), gate.getAttribute("data-why-key"));
     var h = document.getElementById(t.getAttribute("data-why-focus") || "");
+    if (gate.hasAttribute("data-why-once")) {
+      gate.setAttribute("data-shown", "");
+      if (h) h.focus({ preventScroll: true });
+      return;
+    }
+    reveal(gate.getAttribute("data-why-date"), gate.getAttribute("data-why-key"));
     if (h) { h.focus({ preventScroll: true }); h.scrollIntoView({ block: "start" }); }
   });
 }

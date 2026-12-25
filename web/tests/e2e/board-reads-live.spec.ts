@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request, type Route } from "@playwright/test";
+import { practiceOff } from "./practice";
 
 // Live mode on 3117, against the second stand-in (MOCK_BOARDS=1 on 54400), which has the boards of migration 1400 and
 // counts each sign-in's board reads (tests/e2e/mock-supabase.mjs). The board is read once per table per request,
@@ -119,6 +120,7 @@ test("a plain day page (no panel open) reads the industries board once, for the 
 });
 
 test("live, each page shows the board that matches its brief, through the pair filter", async ({ page }) => {
+  await practiceOff(page); // the line on how to read the records waits with them in practice mode
   await signIn(page, "/principles");
   await expect(page.getByTestId("library-reading")).toBeVisible();
   await expect(page.getByTestId("library-no-board")).toHaveCount(0);

@@ -2401,6 +2401,19 @@ html[data-hide-why] .why-gate--inline:not([data-open]):not([data-shown]) > .why-
 html[data-hide-why] .today__count { display: block; }
 html[data-hide-why] [data-why-card]:not([data-revealed]) { display: none; }
 
+/* Practice mode on the principles: the list keeps each principle and its notes, and holds back its record with the
+   column's heading, the line under the title and how to read the marks. A due principle's result waits as well. */
+.practice-only { display: none; }
+html[data-hide-why] .practice-only { display: inline; }
+html[data-hide-why] :is(.claims-table__record, .library__reading, .library__lede, [data-why-answer]) { display: none; }
+/* The switch right beside its line, however wide the page. */
+html[data-js] .practice--principles { justify-content: flex-start; gap: 0 var(--space-5); margin-top: var(--space-4); }
+/* An opened principle: each answer under its heading, behind a Show with no box round it. */
+html[data-hide-why] .why-gate--once:not([data-open]):not([data-shown]) > .why-gate__bar { margin-top: 0; padding: 0; border: 0; }
+/* What else tells the record, further down the panel, opens with "How often it held". */
+html[data-hide-why] .claim-detail:not(:has(> section > .why-gate--once[data-why-once="record"]:is([data-open], [data-shown]))) [data-why-with="record"] { display: none; }
+.claim-detail h3:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+
 .watch { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); align-items: flex-end; }
 .watch__now { flex: 1 1 20rem; }
 .watch__now > * + * { margin-top: var(--space-1); }

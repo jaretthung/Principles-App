@@ -1,50 +1,52 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { HOLDS, SCREEN } from "@/components/DataQuality";
+import { DataQuality, HOLDS, SCREEN } from "@/components/DataQuality";
 import { WHY_BY_CODE } from "@/components/MorningView";
 
 // The page says the analyst's stored reasons in its own words, by their keys. A key or phrase changed there would reach
-// a reader as stored, so the two are held together here, read from the analyst's own files. A stopgap: the Web jobs do
-// not run on a change to analyst/ alone, so such a change shows only at the next change to web/.
-const read = (file: string) => readFileSync(join(__dirname, "../../../analyst/src/mca", file), "utf8");
-const changed = (file: string) => `the analyst's words changed: read analyst/src/mca/${file}, then the page's words for them`;
-function block(file: string, from: string, to: string): string {
-  const src = read(file), at = src.indexOf(from), end = src.indexOf(to, at);
-  if (at < 0 || end < 0) throw new Error(changed(file));
-  return src.slice(at, end);
-}
+// a reader as stored, so the two are held together here, through the one file the analyst writes them to and tests
+// against its own code (analyst/src/mca/reason_words.py). The Web jobs run when that file changes.
+type Held = { key: string; phrase?: string; screen: boolean; sentences: string[] };
+const FILE = join(__dirname, "../../../analyst/fixtures/reason-words.json");
+const words = JSON.parse(readFileSync(FILE, "utf8")) as { held_back: Held[]; other: string; morning: { reason: string; text: string }[] };
+const CHANGED = "the analyst's words changed: read analyst/fixtures/reason-words.json, then the page's words for them";
 const sorted = (keys: Iterable<string>) => [...keys].sort();
+const keysOf = (rows: Held[]) => sorted(rows.map((r) => r.key));
 
 describe("the analyst's reasons and the page's words for them", () => {
-  const QUALITY = "stats/quality.py";
+  const screen = words.held_back.filter((r) => r.screen), holds = words.held_back.filter((r) => !r.screen);
 
-  it("every key a held-back name can have, each with the phrase its sentence begins with", () => {
-    const list = block(QUALITY, "\nREASON_PHRASES = (", "\n)");
-    // (re.compile(re.escape("no close today")), "no_close"), or a constant's name in place of the phrase.
-    const entries = [...list.matchAll(/^ {4}\(re\.compile\((.+)\), "([a-z_]+)"\),$/gm)].map(([, phrase, key]) => ({ phrase: phrase!, key: key! }));
-    expect(entries, changed(QUALITY)).toHaveLength(list.split("(re.compile(").length - 1);
-    expect(sorted([...Object.keys(SCREEN), ...Object.keys(HOLDS)]), changed(QUALITY)).toEqual(sorted(entries.map((e) => e.key)));
-    for (const { phrase, key } of entries.filter((e) => e.key in HOLDS)) {
-      const said = /^re\.escape\((?:"(.+)"|([A-Z_]+))\)$/.exec(phrase);
-      const text = said?.[1] ?? new RegExp(`^${said?.[2]} = "(.+)"$`, "m").exec(read(QUALITY))?.[1];
-      expect(HOLDS[key]!.begins, changed(QUALITY)).toBe(text);
+  it("every key a held-back name can have is in the list it belongs to, and the key for none of them in neither", () => {
+    expect(sorted(Object.keys(SCREEN)), CHANGED).toEqual(keysOf(screen));
+    expect(sorted(Object.keys(HOLDS)), CHANGED).toEqual(keysOf(holds));
+    expect(words.held_back.map((r) => r.key)).not.toContain(words.other);
+  });
+
+  it("every other reason begins with the phrase the page looks for", () => {
+    for (const r of holds) expect(HOLDS[r.key]!.begins, CHANGED).toBe(r.phrase);
+  });
+
+  it("every stored sentence is said in the page's words, never as stored", () => {
+    for (const { key, sentences } of words.held_back) {
+      expect(sentences.length, key).toBeGreaterThan(0);
+      for (const reason of sentences) {
+        const row = { ticker: "XYZ", return: 0.5, reason, reason_keys: [key] };
+        const page = renderToStaticMarkup(createElement(DataQuality, { rows: [row] })).replaceAll("&#x27;", "'");
+        expect(page, `${CHANGED}: ${reason}`).not.toContain(reason);
+        const said = key in SCREEN ? SCREEN[key]!.words : HOLDS[key]!.words;
+        if (said !== null) expect(page, `${CHANGED}: ${reason}`).toContain(said);
+      }
     }
   });
 
-  it("the suspicious-move screen's parts, as it writes them", () => {
-    const parts = [...block(QUALITY, "\ndef suspect_moves(", "\n    return pd.DataFrame(rows").matchAll(/reasons\.append\(f?"(.+)"\)$/gm)]
-      .map((m) => m[1]!.replace("{SUSPECT_MOVE.get(cls, 0.45):.0%}", "45%").replace("{cls}", "equity_index"));
-    expect(parts, changed(QUALITY)).toHaveLength(3);
-    for (const [i, key] of ["suspect_move_size", "suspect_split_ratio", "suspect_stale_volume"].entries()) {
-      expect(parts[i], changed(QUALITY)).toMatch(SCREEN[key]!.part);
+  it("every reason a morning edition can be written by code for has its sentences, the first as stored", () => {
+    expect(sorted(WHY_BY_CODE.keys()), CHANGED).toEqual(sorted(words.morning.map((m) => m.reason)));
+    for (const { reason, text } of words.morning) {
+      const stored = `${WHY_BY_CODE.get(reason)![0]} This edition was written by code from stored data: yesterday’s close and today’s calendar.`;
+      expect(stored.replaceAll("’", "'"), CHANGED).toBe(text);
     }
-  });
-
-  it("every reason a morning edition can be written by code for has its sentences", () => {
-    const file = "morning/contract.py";
-    const keys = [...block(file, "\nREASONS = {", "\n}").matchAll(/^ {4}"([a-z_]+)":/gm)].map((m) => m[1]!);
-    expect(keys.length, changed(file)).toBeGreaterThan(0);
-    expect(sorted(WHY_BY_CODE.keys()), changed(file)).toEqual(sorted(keys));
   });
 });
