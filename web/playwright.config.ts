@@ -74,7 +74,8 @@ const NOTES_SPEC = /library-notes\.spec\.ts/;
 // everywhere else, the nightly run and a local full run included, these projects don't exist. Not named *-desktop:
 // the e2e job selects --project '*-desktop' and installs Chromium only. Tests that drive Chromium's DevTools
 // protocol carry the tag @cdp and are left out here (grepInvert), not skipped.
-const WEBKIT_SPEC = /(day-layout|sheet-hydration)\.spec\.ts/;
+// NOT FOR MERGING: on this branch the WebKit job runs the report alone, so that its time goes to loads.
+const WEBKIT_SPEC = /sheet-cause-report\.spec\.ts/;
 const webkit = process.env.PLAYWRIGHT_WEBKIT === "1"
   ? [
       { name: "webkit", testMatch: WEBKIT_SPEC, grepInvert: /@cdp/, use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 900 } } },
