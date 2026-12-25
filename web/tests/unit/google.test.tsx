@@ -38,6 +38,8 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 const LIVE = { MCA_DATA_SOURCE: "supabase", SUPABASE_URL: "https://abc.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_x" };
+/** Live, with Google sign-in switched on. */
+const ON = { ...LIVE, GOOGLE_SIGN_IN: "on" };
 const saved = { ...process.env };
 beforeEach(() => {
   vi.resetModules();
@@ -58,24 +60,57 @@ const form = (fields: Record<string, string>) => {
 
 describe("Google sign-in's return address (googleOrigin)", () => {
   it("is SITE_URL's origin, in production or with no Vercel setting at all", () => {
-    expect(googleOrigin({ ...LIVE, SITE_URL: "https://mca.example.com" })).toBe("https://mca.example.com");
-    expect(googleOrigin({ ...LIVE, SITE_URL: "https://mca.example.com/days?x=1#y", VERCEL_ENV: "production" })).toBe("https://mca.example.com");
-    expect(googleOrigin({ ...LIVE, SITE_URL: "http://localhost:3000" })).toBe("http://localhost:3000");
-    expect(googleOrigin({ ...LIVE, SITE_URL: "http://127.0.0.1:3101/" })).toBe("http://127.0.0.1:3101");
+    expect(googleOrigin({ ...ON, SITE_URL: "https://mca.example.com" })).toBe("https://mca.example.com");
+    expect(googleOrigin({ ...ON, SITE_URL: "https://mca.example.com/days?x=1#y", VERCEL_ENV: "production" })).toBe("https://mca.example.com");
+    expect(googleOrigin({ ...ON, SITE_URL: "http://localhost:3000" })).toBe("http://localhost:3000");
+    expect(googleOrigin({ ...ON, SITE_URL: "http://127.0.0.1:3101/" })).toBe("http://127.0.0.1:3101");
   });
 
   it("is off on previews, without SITE_URL, with an unsafe one, and on the synthetic copy", () => {
-    expect(googleOrigin({ ...LIVE, SITE_URL: "https://mca.example.com", VERCEL_ENV: "preview" })).toBeNull();
-    expect(googleOrigin({ ...LIVE, SITE_URL: "https://mca.example.com", VERCEL_ENV: "development" })).toBeNull();
-    expect(googleOrigin({ ...LIVE })).toBeNull();
-    expect(googleOrigin({ ...LIVE, SITE_URL: "  " })).toBeNull();
-    expect(googleOrigin({ ...LIVE, SITE_URL: "mca.example.com" })).toBeNull();
-    expect(googleOrigin({ ...LIVE, SITE_URL: "http://mca.example.com" })).toBeNull();
-    expect(googleOrigin({ ...LIVE, SITE_URL: "javascript:alert(1)" })).toBeNull();
-    expect(googleOrigin({ ...LIVE, SITE_URL: "https://user:pw@mca.example.com" })).toBeNull();
-    expect(googleOrigin({ MCA_DATA_SOURCE: "fixtures", SITE_URL: "https://mca.example.com" })).toBeNull();
+    expect(googleOrigin({ ...ON, SITE_URL: "https://mca.example.com", VERCEL_ENV: "preview" })).toBeNull();
+    expect(googleOrigin({ ...ON, SITE_URL: "https://mca.example.com", VERCEL_ENV: "development" })).toBeNull();
+    expect(googleOrigin({ ...ON })).toBeNull();
+    expect(googleOrigin({ ...ON, SITE_URL: "  " })).toBeNull();
+    expect(googleOrigin({ ...ON, SITE_URL: "mca.example.com" })).toBeNull();
+    expect(googleOrigin({ ...ON, SITE_URL: "http://mca.example.com" })).toBeNull();
+    expect(googleOrigin({ ...ON, SITE_URL: "javascript:alert(1)" })).toBeNull();
+    expect(googleOrigin({ ...ON, SITE_URL: "https://user:pw@mca.example.com" })).toBeNull();
+    expect(googleOrigin({ GOOGLE_SIGN_IN: "on", MCA_DATA_SOURCE: "fixtures", SITE_URL: "https://mca.example.com" })).toBeNull();
     // A broken data setting is a configuration error elsewhere; here it means no Google.
-    expect(googleOrigin({ MCA_DATA_SOURCE: "supabase", SITE_URL: "https://mca.example.com" })).toBeNull();
+    expect(googleOrigin({ GOOGLE_SIGN_IN: "on", MCA_DATA_SOURCE: "supabase", SITE_URL: "https://mca.example.com" })).toBeNull();
+  });
+
+  it("is off unless GOOGLE_SIGN_IN is on, however well the rest is set", () => {
+    const site = { ...LIVE, SITE_URL: "https://mca.example.com", VERCEL_ENV: "production" };
+    expect(googleOrigin(site)).toBeNull();
+    for (const v of ["", "off", "true", "1", "yes", "on please"]) expect(googleOrigin({ ...site, GOOGLE_SIGN_IN: v }), v).toBeNull();
+    // Letter case and spaces around it don't matter, as for the tutor's CHAT.
+    for (const v of ["on", "On", " ON "]) expect(googleOrigin({ ...site, GOOGLE_SIGN_IN: v }), v).toBe("https://mca.example.com");
+  });
+});
+
+describe("with GOOGLE_SIGN_IN not on, everything Google is off together", () => {
+  const code = { nextUrl: new URL(`https://mca.example.com${CALLBACK_PATH}?code=abc`) } as never;
+  /** What the sign-in page hands its form: a Google action, or nothing. */
+  const offered = async () => {
+    vi.resetModules();
+    getClaims.mockResolvedValue({ data: null, error: null });
+    const { default: Page } = await import("@/app/sign-in/page");
+    return ((await Page({ searchParams: Promise.resolve({}) } as never)) as { props: { google?: unknown } }).props.google;
+  };
+
+  it("no button, no trip to Google, no code traded", async () => {
+    process.env = { ...saved, ...LIVE, SITE_URL: "https://mca.example.com" };
+    expect(await offered()).toBeUndefined();
+    const { googleAction } = await import("@/app/sign-in/actions");
+    await expect(googleAction(form({}))).rejects.toMatchObject({ to: "/sign-in" });
+    expect(signInWithOAuth).not.toHaveBeenCalled();
+    const { GET } = await import("@/app/auth/callback/route");
+    await expect(GET(code)).rejects.toMatchObject({ to: "/sign-in?google=failed" });
+    expect(exchangeCodeForSession).not.toHaveBeenCalled();
+
+    process.env = { ...saved, ...ON, SITE_URL: "https://mca.example.com" };
+    expect(await offered(), "and with it on, the button is back").toBeTypeOf("function");
   });
 });
 
@@ -133,7 +168,7 @@ describe("access, from the database's my_access()", () => {
 
 describe("“Continue with Google” (googleAction)", () => {
   it("asks for Google with PKCE, returning to SITE_URL's callback only, and keeps the way back in a short cookie", async () => {
-    process.env = { ...saved, ...LIVE, SITE_URL: "https://mca.example.com" };
+    process.env = { ...saved, ...ON, SITE_URL: "https://mca.example.com" };
     signInWithOAuth.mockResolvedValue({ data: { url: "https://abc.supabase.co/auth/v1/authorize?provider=google" }, error: null });
     headerStore.set("host", "evil.example");
     headerStore.set("x-forwarded-host", "evil.example");
@@ -151,7 +186,7 @@ describe("“Continue with Google” (googleAction)", () => {
   });
 
   it("keeps only a safe way back", async () => {
-    process.env = { ...saved, ...LIVE, SITE_URL: "https://mca.example.com" };
+    process.env = { ...saved, ...ON, SITE_URL: "https://mca.example.com" };
     signInWithOAuth.mockResolvedValue({ data: { url: "https://abc.supabase.co/auth/v1/authorize" }, error: null });
     const { googleAction } = await import("@/app/sign-in/actions");
     await expect(googleAction(form({ next: "//evil.example" }))).rejects.toBeInstanceOf(Redirect);
@@ -159,13 +194,13 @@ describe("“Continue with Google” (googleAction)", () => {
   });
 
   it("is off on a preview, and says so on the sign-in page when Supabase refuses", async () => {
-    process.env = { ...saved, ...LIVE, SITE_URL: "https://mca.example.com", VERCEL_ENV: "preview" };
+    process.env = { ...saved, ...ON, SITE_URL: "https://mca.example.com", VERCEL_ENV: "preview" };
     let { googleAction } = await import("@/app/sign-in/actions");
     await expect(googleAction(form({}))).rejects.toMatchObject({ to: "/sign-in" });
     expect(signInWithOAuth).not.toHaveBeenCalled();
 
     vi.resetModules();
-    process.env = { ...saved, ...LIVE, SITE_URL: "https://mca.example.com" };
+    process.env = { ...saved, ...ON, SITE_URL: "https://mca.example.com" };
     signInWithOAuth.mockResolvedValue({ data: { url: null }, error: { code: "provider_disabled", status: 400 } });
     ({ googleAction } = await import("@/app/sign-in/actions"));
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -178,7 +213,7 @@ describe("“Continue with Google” (googleAction)", () => {
 
 describe("the Google callback (/auth/callback)", () => {
   const request = (query: string) => ({ nextUrl: new URL(`https://mca.example.com${CALLBACK_PATH}${query}`) }) as never;
-  beforeEach(() => { process.env = { ...saved, ...LIVE, SITE_URL: "https://mca.example.com" }; });
+  beforeEach(() => { process.env = { ...saved, ...ON, SITE_URL: "https://mca.example.com" }; });
 
   it("trades the code for a session and goes back where the reader was, deleting the cookie", async () => {
     jar.set(NEXT_COOKIE, "/days/2024-07-16");
@@ -207,7 +242,7 @@ describe("the Google callback (/auth/callback)", () => {
   });
 
   it("is off where Google sign-in is off", async () => {
-    process.env = { ...saved, ...LIVE, SITE_URL: "https://mca.example.com", VERCEL_ENV: "preview" };
+    process.env = { ...saved, ...ON, SITE_URL: "https://mca.example.com", VERCEL_ENV: "preview" };
     const { GET } = await import("@/app/auth/callback/route");
     await expect(GET(request("?code=abc"))).rejects.toMatchObject({ to: "/sign-in?google=failed" });
     expect(exchangeCodeForSession).not.toHaveBeenCalled();

@@ -538,9 +538,9 @@ the browser. They are deliberately not `NEXT_PUBLIC_` variables.
   `${SITE_URL}/auth/callback`, built from the server's setting, never from
   the request's Host or forwarded headers. The page to come back to rides in
   a ten-minute httpOnly cookie sent only to the callback, read through
-  `safeNext`. Google is on only in production or on localhost, with
-  `SITE_URL` set; previews have other addresses, not on Supabase's list, so
-  they show the email code only. Any failure, a cancel included, comes back
+  `safeNext`. Google is on only with `GOOGLE_SIGN_IN=on`, in production or
+  on localhost, with `SITE_URL` set; previews have other addresses, not on
+  Supabase's list, so they show the email code only. Any failure, a cancel included, comes back
   to `/sign-in` with one fixed line; nothing from the query string is shown.
 - **Who may read.** Signed in is not enough. The gate asks the database's
   `my_access()` (migration `20261201001200`) on every request: `owner`,
@@ -674,12 +674,14 @@ These steps are the owner's; nothing in the repo does them.
    | `MCA_DATA_SOURCE` | `supabase` |
    | `SUPABASE_URL` | Project URL, from the dashboard's Connect button or Project Settings → Data API |
    | `SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_…`, from Project Settings → API Keys |
-   | `SITE_URL` | The production address, e.g. `https://example.com`: where Google sign-in returns. Without it there is no Google button |
+   | `SITE_URL` | The production address, e.g. `https://example.com`: where Google sign-in returns, and the address the tutor accepts messages from. Without it there is no Google button and no tutor |
+   | `GOOGLE_SIGN_IN` | Optional: `on` shows "Continue with Google". Set it only once step 5 is done. Anything else, or nothing, means no Google button, and its sign-in and callback are off |
    | `GUEST_EMAIL` | Optional: the shared guest account's address (step 7). Without it there is no guest sign-in. Never the password |
 
    Preview deployments without these settings show the setup page, not data.
    With them, previews still show no Google button (`VERCEL_ENV` is not
-   `production`). For `next dev`, `SITE_URL=http://localhost:3000`.
+   `production`). For `next dev`, `SITE_URL=http://localhost:3000`, and
+   `GOOGLE_SIGN_IN=on` to try Google.
 9. **Check that the live read works.** Do these in order:
    1. Open the site. Any page should go to **Sign in**.
    2. Enter your email. The page says a code is on its way, and the email
