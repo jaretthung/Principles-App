@@ -28,10 +28,6 @@ export function PastCasesSync({ rootId }: { rootId: string }) {
       input.checked = true;
       remember(input.value);
     };
-    // A case chosen before this ran was chosen by the radio alone, with nothing listening: the address takes it now.
-    // The case the server drew as chosen is left alone, so a page nobody has touched keeps its address.
-    const early = root.querySelector<HTMLInputElement>('input[name="case"]:checked');
-    if (early && !early.defaultChecked) remember(early.value);
     root.addEventListener("change", onChange);
     root.addEventListener("click", onClick);
     root.setAttribute("data-live", "");
