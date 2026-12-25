@@ -35,6 +35,15 @@ describe("the name printed for an instrument", () => {
     expect(instrumentInfo("SJM", pack({ SJM: "J.M. Smucker Company (The)" }))?.name).toBe("J.M. Smucker Company");
   });
 
+  it("the pack's name is the tidied one already: the same company, with its industry and sector", () => {
+    expect(instrumentInfo("SJM", pack({ SJM: "J.M. Smucker Company" })))
+      .toMatchObject({ name: "J.M. Smucker Company", industry: "Packaged Foods & Meats", sector: "Consumer Staples" });
+  });
+
+  it("a held-back name and a display name that differ: the held-back one, which the run stored for that ticker", () => {
+    expect(packName("NVDA", { held_back_names: { NVDA: "Held Name" }, ...pack({ NVDA: "Display Name" }) })).toBe("Held Name");
+  });
+
   it("the pack's name is another: the pack's, and nothing from the file, which is about the company as listed now", () => {
     expect(instrumentInfo("NVDA", pack({ NVDA: "Old Name Corp" }))).toEqual({ name: "Old Name Corp", company: true, industry: null, sector: null, standsFor: null, listedAs: null });
   });
