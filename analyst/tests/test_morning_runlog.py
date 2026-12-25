@@ -251,6 +251,16 @@ def test_a_paid_run_that_ends_in_code_prints_the_reason(run_cli, monkeypatch, wh
     assert ('stopped: {"why": "no story was left after code\'s removals"}' in out) == (why == "failed")
 
 
+def test_the_summary_line_counts_the_pages(run_cli, monkeypatch, tmp_path):
+    """The one line a person quotes when asking for the next paid edition: in the log and on the run's page."""
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
+    c, _ = _client(*read_replies(), write_reply(draft()), check_reply(SUPPORTED))
+    _, out = run_cli("--send", client=c)
+    [line] = [x for x in out.splitlines() if x.startswith(f"{DAY}: ")]
+    assert line.endswith("; pages: 2 found, 2 tried, 2 read, 2 readable, too_few yes")
+    assert (tmp_path / "summary").read_text() == line + "\n"
+
+
 @pytest.mark.parametrize("where", ["morning_spend", "save_morning"])
 def test_an_error_is_one_command_whatever_it_says(run_cli, monkeypatch, where):
     """The database's own words (a failed save quotes the row) go in the one ::error:: line the code writes."""

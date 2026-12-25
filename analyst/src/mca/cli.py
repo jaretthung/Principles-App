@@ -930,6 +930,10 @@ def cmd_morning(a, s) -> int:
         line += f": written by code ({out['reason']})"
     if out.get("usage"):
         line += f"; cost ${out['usage'].get('cost_usd', 0):.4f}"
+        if out["usage"].get("pages"):
+            n = out["usage"]["pages"]
+            line += (f"; pages: {n['pages_found']} found, {n['tried']} tried, {n['read']} read, {n['readable']} "
+                     f"readable, too_few {'yes' if n['too_few'] else 'no'}")
     line = plain(line)   # a removed sentence or an error can quote the model or the database (runlog's rules)
     print(line)
     for x in out.get("removed") or []:
