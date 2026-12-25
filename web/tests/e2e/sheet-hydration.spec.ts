@@ -125,6 +125,9 @@ async function choseBeforeCode(page: Page) {
   await page.goto("/days/2024-05-07?card=size-cper", { waitUntil: "commit" });
   const radio = page.getByTestId("past-cases").getByRole("radio", { name: /CPER Apr 26, 2024/ });
   await expect(radio).not.toBeChecked();
+  // A reader can only tap what they see. And click() waits for the radio to be still by asking the browser for animation
+  // frames: on CI, WebKit at 1280 never answered, we think because it was asked before it had first drawn the page.
+  await expect.poll(() => page.evaluate(() => performance.getEntriesByName("first-contentful-paint").length), { message: "the browser has drawn the page" }).toBe(1);
   await radio.click();
   await expect(radio).toBeChecked();
   await expect(modal(page)).toHaveCount(0); // the page's code has not run
