@@ -51,7 +51,7 @@ function note(name: string, seen: unknown) {
 const MY_ACCESS = "POST rpc/my_access";
 const NEWEST = "GET briefs?select=date&order=date.desc&limit=1";
 const BRIEF = (d: string) => `GET briefs?select=date,status,pack_hash,data_pack,rendered,validator&date=eq.${d}`;
-const TEASER = "GET morning_briefs?select=date,status,version:render->>version,opener:render->opener&status=eq.ok&order=date.desc&limit=1";
+const TEASER = "GET morning_briefs?select=date,status,version:render->>version,opener:render->opener,written_by:render->>written_by&status=eq.ok&order=date.desc&limit=1";
 const HASHES = "GET briefs?select=date,pack_hash&order=date.desc&limit=10";
 // The boards are read for the last ten days' (date, pack hash) pairs: here every stored brief's, newest first.
 const stored = (JSON.parse(readFileSync(new URL("../../fixtures/briefs.json", import.meta.url), "utf8")).briefs as { date: string; pack_hash: string }[])

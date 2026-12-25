@@ -75,13 +75,14 @@
 //                          is refused, as the page must never read a withheld edition. A withheld row for
 //                          2024-12-05 is stored too, so the filter is what keeps it out. Filters date=eq./lt./gt.,
 //                          order=date.asc|desc, limit; select of date, status, render, or the aliased JSON paths
-//                          version:render->>version and opener:render->opener.
+//                          version:render->>version, opener:render->opener and written_by:render->>written_by.
 //   GET  /mock/morning-reads  how many times the caller's access token read morning_briefs, and briefs, and each
 //                          select the briefs table answered (briefs_selects).
 //   POST /mock/morning-scenario?name=N  for the caller's sign-in only, the morning_briefs rows read instead:
 //                          calendar-has-brief: the newest edition's calendar is for 2024-12-03 (the day whose brief
 //                            has event explainers), its first item keyed cpi-2026-02-25, an id that day has;
-//                          newest-doubted: an ok row for 2024-12-06 whose render the reader doubts (no agenda day).
+//                          newest-doubted: an ok row for 2024-12-06 whose render the reader doubts (no agenda day);
+//                          newest-by-code: the edition written by code, stored for 2024-12-06.
 //                          Or, for that sign-in, every morning_briefs read answers an error instead:
 //                          table-missing: 404 PGRST205, as PostgREST answers before the table's migration is applied;
 //                          undefined-table: 404 42P01, as an older PostgREST answers then;
@@ -147,6 +148,10 @@ const MORNING_SCENARIOS = {
     render.agenda.items[0].key = "cpi-2026-02-25";
     return { ...r, render };
   }),
+  "newest-by-code": () => [
+    ...morningRows,
+    { date: "2024-12-06", status: "ok", render: { ...structuredClone(morningEditions.find((e) => e.written_by === "code")), date: "2024-12-06" } },
+  ],
   "newest-doubted": () => [
     ...morningRows,
     { date: "2024-12-06", status: "ok", render: { ...structuredClone(morningEditions[0]), date: "2024-12-06", agenda: { ...morningEditions[0].agenda, day: null } } },
@@ -161,7 +166,8 @@ const MORNING_ERRORS = {
 };
 const morningError = new Map(); // access token -> [status, body]
 const MORNING_SELECT = { date: (r) => r.date, status: (r) => r.status, render: (r) => r.render,
-  "version:render->>version": (r) => r.render.version ?? null, "opener:render->opener": (r) => r.render.opener ?? null };
+  "version:render->>version": (r) => r.render.version ?? null, "opener:render->opener": (r) => r.render.opener ?? null,
+  "written_by:render->>written_by": (r) => r.render.written_by ?? null };
 const morningReads = new Map(); // access token -> { morning_briefs, briefs, briefs_selects }
 const allReads = new Map(); // access token -> [{ at, method, path, query }] (GET /mock/reads)
 const readDelay = new Map(); // access token -> ms (POST /mock/read-delay)
