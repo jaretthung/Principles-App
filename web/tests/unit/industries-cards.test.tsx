@@ -65,6 +65,17 @@ describe("the industries page's card links", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it("two funds that lead cards on one day: each row its own card, and no two links with one name", async () => {
+    const html = await page(async () => [{ id: "volume-xlre", ticker: "XLRE" }, { id: "broken-pair-spy-tlt", ticker: "SPY-TLT" }, { id: "own-way-smh", ticker: "SMH" }]);
+    expect(links(html)).toBe(2);
+    for (const [t, id, other] of [["XLRE", "volume-xlre", "SMH"], ["SMH", "own-way-smh", "XLRE"]] as const) {
+      const r = row(html, t);
+      expect(r, t).toContain(`href="/days/${date}?card=${id}"`);
+      expect(r, t).toContain(`(${t}, ${longDate(date)})`);
+      expect(r, t).not.toContain(other);
+    }
+  });
+
   it("in every view of the returns, and nowhere else on the page", async () => {
     for (const view of ["", "rel", "unusual"]) {
       const html = await page(async () => [{ id: "volume-xlre", ticker: "XLRE" }], view ? { view } : {});
