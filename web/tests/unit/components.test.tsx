@@ -130,7 +130,12 @@ describe("held-back names in plain words, by the analyst's reason keys", () => {
     [SPLIT, ["suspect_split_ratio"], LIKE_SPLIT],
     [STALE, ["suspect_stale_volume"], SAME_PRICE],
     [`${MOVE}; ${SPLIT}`, ["suspect_move_size", "suspect_split_ratio"], `${BIG}; and ${LIKE_SPLIT}`],
-  ])("%j: a suspect move, with its figure", (reason, keys, words) => {
+    // Stored before 2026-12-05, without the field: the sentence is all there is to go by.
+    [MOVE, undefined, BIG],
+    [SPLIT, undefined, LIKE_SPLIT],
+    [STALE, undefined, SAME_PRICE],
+    [`${MOVE}; ${SPLIT}`, undefined, `${BIG}; and ${LIKE_SPLIT}`],
+  ])("%j, keys %j: a suspect move, with its figure", (reason, keys, words) => {
     const html = show(reason, keys);
     expect(group(html)).toEqual(["suspect"]);
     expect(html).toContain(`<span class="num">KRE +3.10%</span>: ${words}</li>`);
@@ -170,7 +175,11 @@ describe("held-back names in plain words, by the analyst's reason keys", () => {
     ["the key \"other\"", "delisted overnight", ["other"]],
     ["a known key beside \"other\"", REFETCH, ["refetch_failed", "other"]],
     ["no key", MOVE, []],
-    ["the field missing", MOVE, undefined],
+    ["the field missing, a known part joined to a new one", `${MOVE}; something new`, undefined],
+    ["the field missing, a screen part with more words", `${MOVE} fund`, undefined],
+    ["the field missing, no close", NO_CLOSE, undefined],
+    ["the field missing, another known reason", REFETCH, undefined],
+    ["null for the field", MOVE, null],
     ["the field of another shape", NO_CLOSE, "no_close"],
     ["a key the page doesn't know", "a reason of tomorrow", ["a_key_of_tomorrow"]],
     ["a known key beside one it doesn't know", `${MOVE}; a reason of tomorrow`, ["suspect_move_size", "a_key_of_tomorrow"]],

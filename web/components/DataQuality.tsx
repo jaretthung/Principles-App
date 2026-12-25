@@ -29,13 +29,16 @@ export const HOLDS: Readonly<Record<string, { begins: string; words: string | nu
  * Which of the two lists the row's keys are from, when they account for its stored sentence; else null, and the
  * sentence is shown as stored. The analyst gives a sentence with one known part and one new part the known key alone,
  * so by the keys alone the page would drop the new part, and could show a figure it should not.
+ * A row stored before 2026-12-05 has no keys field: there the screen's keys are read from the sentence, by the same
+ * whole parts. No other reason is, so the rest of those rows are shown as stored.
  */
 function known(r: DataQualityRow): { from: "screen" | "holds"; keys: string[] } | null {
-  const keys = Array.isArray(r.reason_keys) ? r.reason_keys : [];
   const reason = typeof r.reason === "string" ? r.reason : "";
+  const parts = reason.split("; ");
+  const read = () => parts.map((p) => Object.keys(SCREEN).find((k) => SCREEN[k]!.part.test(p)) ?? "");
+  const keys = r.reason_keys === undefined ? read() : Array.isArray(r.reason_keys) ? r.reason_keys : [];
   const [only] = keys;
   if (keys.length === 1 && Object.hasOwn(HOLDS, only!)) return reason.startsWith(HOLDS[only!]!.begins) ? { from: "holds", keys } : null;
-  const parts = reason.split("; ");
   const screen = keys.length === parts.length && keys.every((k, i) => Object.hasOwn(SCREEN, k) && SCREEN[k]!.part.test(parts[i]!));
   return screen ? { from: "screen", keys } : null;
 }
