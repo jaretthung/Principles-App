@@ -80,6 +80,11 @@ const CPI = (() => {
     cases: { history: h.outcomes!.length, since: e.since_added!.outcomes!.length },
   };
 })();
+/** Its stored cases, both samples. */
+const CPI_CASES = (() => {
+  const e = libEntry("cpi_hot_2y_up");
+  return [...e.history!.outcomes!, ...e.since_added!.outcomes!] as { hit: boolean | null }[];
+})();
 /** claims_up_2y_down's condition reading at tonight's close, by its stored label. */
 const CLAIMS_READING = (() => {
   const r = libEntry("claims_up_2y_down").today_reading![0]!;
@@ -215,16 +220,86 @@ test.describe("principles", () => {
     expect(Number(await chart.getByTestId("cases-min").getAttribute("y")) - 4).toBeCloseTo(Math.max(...ys), 6);
     await panel.getByTestId("cases-table").locator("summary").click();
     await expect(panel.getByTestId("cases-table").locator("tbody tr")).toHaveCount(CPI.cases.history + CPI.cases.since);
-    // e. A regime with too few cases shows n and no rate.
+    // When it fails is read right after the cases.
+    expect((await panel.locator("h3").allTextContents()).slice(2, 5)).toEqual(["The cases", "When it fails", "By market conditions"]);
+    // f. A regime with too few cases shows n and no rate.
     await expect(panel.getByTestId("regime-row").filter({ hasText: "n = 0, too few for a rate" }).first()).toBeVisible();
     await expect(panel.getByTestId("regime-row").filter({ hasText: "n = 0, too few for a rate" }).first().locator("[data-mark]")).toHaveCount(0);
-    // f. When it fails, in full, not in a disclosure.
+    // e. When it fails, in full, not in a disclosure.
     await expect(panel.getByTestId("fails-when")).toBeVisible();
     await expectNoA11yViolations(page);
 
     await panel.getByTestId("detail-close").click();
     await expect(page).toHaveURL(/\/principles$/);
     await expect(panel).toHaveCount(0);
+  });
+
+  for (const script of [true, false]) {
+    test(`the case table lists all, those that went the expected way or those that did not, ${script ? "by the keyboard" : "with no script"}`, async ({ browser }) => {
+      // Reduced motion with no script: Playwright's "stable" check never settles on the panel's slide-in there
+      // (day-layout.spec.ts says the same).
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, javaScriptEnabled: script, reducedMotion: script ? null : "reduce" });
+      const page = await ctx.newPage();
+      await page.goto("/principles?claim=cpi_hot_2y_up");
+      const panel = page.getByTestId("detail-panel");
+      const table = panel.getByTestId("cases-table");
+      await table.locator("summary").click();
+      const seen = () => table.locator("tbody tr:visible");
+      const stored = CPI_CASES;
+      const held = stored.filter((o) => o.hit === true).length, missed = stored.filter((o) => o.hit === false).length;
+      expect(held > 0 && missed > 0).toBe(true);
+      await expect(seen()).toHaveCount(stored.length);
+      const show = table.getByRole("group", { name: "Show" });
+      await expect(show.getByRole("radio")).toHaveCount(3);
+      await expect(show.getByRole("radio", { name: "All", exact: true })).toBeChecked();
+      const no = show.getByRole("radio", { name: "Did not" }), yes = show.getByRole("radio", { name: "Went the expected way" });
+      const url = page.url();
+      const at = () => no.evaluate((e) => e.getBoundingClientRect().top);
+      await no.scrollIntoViewIfNeeded();
+      const before = await at();
+      if (script) {
+        await page.evaluate(() => { (window as unknown as { same: boolean }).same = true; });
+        await show.getByRole("radio", { name: "All", exact: true }).focus();
+        await page.keyboard.press("ArrowDown");
+        await expect(yes).toBeChecked();
+        await expect(seen()).toHaveCount(held);
+        await page.keyboard.press("ArrowDown");
+      } else {
+        await yes.check();
+        await expect(seen()).toHaveCount(held);
+        await no.check();
+      }
+      await expect(no).toBeChecked();
+      await expect(seen()).toHaveCount(missed);
+      expect(new Set(await seen().locator("td:last-child").allTextContents())).toEqual(new Set(["no"]));
+      // Nothing under the reader moved, and the page is the same one.
+      expect(Math.abs((await at()) - before)).toBeLessThan(1);
+      expect(page.url()).toBe(url);
+      if (script) {
+        expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same)).toBe(true);
+        await noSideScroll(page);
+        await expectNoA11yViolations(page);
+      }
+      await ctx.close();
+    });
+  }
+
+  test("a kind with no case here says so in place of the table", async ({ page }) => {
+    const e = libEntry("vix_spike_rebound_5");
+    const cases = [...(e.history!.outcomes ?? []), ...(e.since_added!.outcomes ?? [])] as { hit: boolean | null }[];
+    expect(cases.length > 0 && cases.every((o) => o.hit === true)).toBe(true);
+    await page.goto("/principles?claim=vix_spike_rebound_5");
+    const table = page.getByTestId("detail-panel").getByTestId("cases-table");
+    await table.locator("summary").click();
+    await expect(table.getByRole("table")).toBeVisible();
+    await expect(table.getByTestId("cases-show-none")).toBeHidden();
+    await table.getByRole("radio", { name: "Did not" }).check();
+    await expect(table.getByTestId("cases-show-none")).toHaveText("No scored case listed here went any other way.");
+    await expect(table.getByTestId("cases-show-none")).toBeVisible();
+    await expect(table.getByRole("table")).toHaveCount(0);
+    await table.getByRole("radio", { name: "Went the expected way" }).check();
+    await expect(table.locator("tbody tr:visible")).toHaveCount(cases.length);
+    await expect(table.getByTestId("cases-show-none")).toBeHidden();
   });
 
   test("a history over 150 cases is drawn from its quantiles; past firings link only to days with a brief", async ({ page }) => {

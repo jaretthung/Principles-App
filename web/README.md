@@ -420,8 +420,10 @@ the server log. Fixtures mode reads `fixtures/library.json` and
   pending trigger is never given a result) and which windows are still open;
   each claim's row carries the same marks, and "Revised N times" when it has
   older versions. `?claim=<id>` opens the claim in the panel: its terms, how
-  it is meant to work, tonight's readings, the last five firings (a date links
-  to its day only when that brief exists), the by-conditions tables and its
+  it is meant to work, its stored cases (drawn, and as a table newest first
+  that can list only those that went the expected way or only those that did
+  not), when it fails, the by-conditions tables, tonight's readings, the last
+  five firings (a date links to its day only when that brief exists) and its
   earlier versions. Watched claims show a reading and a year's line, never a
   hit rate. Without tonight's board the frozen history still shows, and
   before any history is frozen the board alone still shows. Each claim is
