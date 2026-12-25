@@ -57,8 +57,8 @@ export async function signOutAction(): Promise<void> {
  * PKCE: the cookie client stores the code verifier in this browser's
  * cookies, and /auth/callback trades the returned code for a session with
  * it. The return address is built from SITE_URL only (googleOrigin), never
- * from the request; on a preview, or with SITE_URL unset, there is no Google
- * sign-in and this goes back to the sign-in page.
+ * from the request; on a preview, with SITE_URL unset or with GOOGLE_SIGN_IN
+ * not on, there is no Google sign-in and this goes back to the sign-in page.
  */
 export async function googleAction(form: FormData): Promise<void> {
   const origin = googleOrigin();

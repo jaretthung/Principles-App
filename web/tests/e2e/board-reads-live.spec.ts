@@ -243,6 +243,43 @@ test("a calendar day whose brief has event explainers: a key it has links to its
   await expect(page.getByTestId("detail-panel")).toBeVisible();
 });
 
+// The panel depth is kept for the page that counts it (lib/panel-history.ts). A reader who left a day by a link in a
+// panel (the glance's fund link, depth 1) and came back to a panel by another page's link has walked no panels on this
+// page: Close lands on the day, and Back after it goes to the page they came from.
+test("an event panel opened from the briefing closes to its day, even after leaving a day by a panel's link", async ({ page }) => {
+  await signIn(page, "/morning");
+  const token = await accessToken(page);
+  await morningScenario(page, token, "calendar-has-brief");
+  const CPI = "cpi-2026-02-25";
+  await page.goto("/days/2024-12-03");
+  await page.locator('a.ref-tile[href*="ref=glance"]').click();
+  await expect(page.getByTestId("detail-panel")).toBeVisible();
+  await page.getByTestId("detail-panel").locator('a[href^="/industries"]').filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/\/industries\?/);
+  await page.getByRole("banner").getByRole("link", { name: /morning/i }).first().click();
+  await expect(page).toHaveURL(/\/morning$/);
+  await page.locator(`[data-testid="morning-agenda-item"][data-key="${CPI}"]`).getByRole("link", { name: "How it came out", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/days/2024-12-03\\?event=${CPI}$`));
+  await expect(page.getByTestId("detail-panel")).toBeVisible();
+  await page.getByTestId("detail-close").click();
+  await expect(page).toHaveURL(/\/days\/2024-12-03$/);
+  await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/morning$/);
+  // Back past the industries page into the glance panel's own entry: the day's page starts its count afresh from that
+  // entry's stamp (one panel deep), so Close goes back to the day itself, and Back from there leaves the day.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/industries\?/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/days\/2024-12-03\?ref=glance$/);
+  await expect(page.getByTestId("detail-panel")).toBeVisible();
+  await page.getByTestId("detail-close").click();
+  await expect(page).toHaveURL(/\/days\/2024-12-03$/);
+  await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/morning$/);
+});
+
 test("a newest briefing the reader won't show: said so, with the way to the one before; never 'no briefing yet'", async ({ page }) => {
   await signIn(page, "/morning");
   const token = await accessToken(page);

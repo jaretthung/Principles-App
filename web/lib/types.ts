@@ -515,6 +515,8 @@ export interface ChainStep {
   observed?: ExplainerMove | null;
   verdict?: "fits" | "against" | "flat" | "not_judged" | string;
   verdict_reason?: string | null;
+  /** True: the instrument's price today is held back until confirmed; the step shows no move and is not judged. */
+  held_back?: boolean;
 }
 
 export interface ExplainerChain {
@@ -547,8 +549,11 @@ export interface EventExplainer {
   chain?: ExplainerChain | null;
   positioning?: (ExplainerMove & { sessions: number; note?: string | null }) | null;
   shared_with?: string[];
-  /** The size guard: null on an ordinary day; `text` is printed once at the top of the chain. */
-  guard?: { fired?: boolean; text?: string | null } | null;
+  /** The size guard: null on an ordinary day; `text` is printed once at the top of the chain. `index` names the index
+   * whose move it measures; `unchecked` marks a guard that could not be run because a price was held back. */
+  guard?: { fired?: boolean; text?: string | null; index?: string | null; unchecked?: boolean } | null;
+  /** A company's results: the company's ticker. */
+  ticker?: string | null;
 }
 
 export interface EventExplainers {
@@ -558,8 +563,14 @@ export interface EventExplainers {
   /** Show with every verdict. */
   caveat: string;
   flat_swings?: number;
-  day_moves?: { label: string; window?: string | null; rows: DayMoveRow[] } | null;
+  day_moves?: {
+    label: string; window?: string | null; rows: DayMoveRow[];
+    /** Instruments left out of `rows` because their price is held back until confirmed: tickers, or named. */
+    held_back?: (string | { instrument?: string | null; instrument_name?: string | null })[] | null;
+  } | null;
   items: EventExplainer[];
+  /** The size guard's settings for the day: `index` is the index whose move it measures. */
+  guard?: { index?: string | null } | null;
   more_earnings?: number;
   note?: string | null;
   error?: string | null;

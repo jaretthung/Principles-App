@@ -31,7 +31,7 @@ import { VerdictMark } from "@/components/VerdictMark";
 import { ReleasesLine } from "@/components/ReleasesLine";
 import { DayNotices } from "@/components/DayNotices";
 import { EventDetail } from "@/components/EventDetail";
-import { explainersOf, isEventId, readEvent } from "@/lib/events";
+import { explainersOf, heldToday, isEventId, readEvent } from "@/lib/events";
 import { surprisesOf } from "@/lib/surprises";
 import { industryDrivers, industryTickers, readLibrary, releaseLinksFrom } from "@/lib/boards-read";
 import { neighbours } from "@/lib/briefs";
@@ -120,6 +120,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const hasEvents = (pack.events_today ?? []).length > 0 || (pack.reactions ?? []).length > 0;
   // Held-back tickers by name: the run's held_back_names, then the pack's display names, else the ticker.
   const heldNames = heldBackNameMap(pack as { held_back_names?: unknown; display?: unknown });
+  // Prices held back today, from any source the pack carries: masked in every event that reads them.
+  const held = { tickers: heldToday(pack), names: heldNames };
   const dayHref = at;
   const cardProps = (c: Card, i: number) => ({
     card: c, rank: i + 1, status: brief.status, date, at,
@@ -133,7 +135,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   // Each event as the page reads it: with the writer's words and what code accepted when the brief passed.
   const readings = new Map((explainers?.items ?? []).map((e) => [e.id, readEvent(e, explainers!, shown ? {
     explainer: written.byEvent.get(e.id), refused: written.refused.get(e.id),
-  } : undefined)]));
+  } : undefined, held)]));
   // Each release against its naive proxy, and the principles it tested (read only on a day with a release).
   const surprises = surprisesOf(pack);
   const links = libraryRead ? releaseLinksFrom(date, await libraryRead, nav_.newer === null) : ({ state: "none" } as const);
@@ -221,7 +223,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
 
       {/* What was released today and how it came out: the news a reader has before a call, so never held back. One
           closed line of names, the band inside it; on a day with none, the band's one quiet line saying so. */}
-      {explainers && <ReleasesLine section={explainers} date={date} at={at} readings={readings} surprises={surprises} links={links} />}
+      {explainers && <ReleasesLine section={explainers} date={date} at={at} readings={readings} surprises={surprises} links={links} held={held.tickers} />}
 
       <section aria-labelledby="cards-title" data-testid="cards" className="day-cards">
         <div className="cards-head">

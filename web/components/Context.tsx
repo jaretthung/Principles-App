@@ -14,6 +14,7 @@ import { curveSourceText, heldBackNameMap, lateClosesText, recoveredText, substi
 import { Glance } from "./Glance";
 import { RELEASE_NAMES } from "@/lib/principles";
 import { Term } from "@/components/Term";
+import { heldToday } from "@/lib/events";
 
 /**
  * Background for the cards: ten sections, the day at a glance first, each
@@ -286,6 +287,8 @@ export function reactionCaptions(keys: readonly string[], today: readonly Calend
 function Events({ pack }: { pack: DataPack }): Section {
   const today = pack.events_today ?? [];
   const rx = pack.reactions ?? [];
+  // A stock whose price is held back today shows no move here either (lib/events.ts heldToday).
+  const held = heldToday(pack);
   const byEvent = new Map<string, Reaction[]>();
   for (const r of rx) {
     const k = r.event_key || "Event";
@@ -316,9 +319,15 @@ function Events({ pack }: { pack: DataPack }): Section {
               {rows.map((r) => (
                 <tr key={`${r.ticker}-${r.date ?? ""}`}>
                   <th scope="row">{r.ticker}</th>
-                  <td className="n">{pct(r.r_30m)}</td>
-                  <td className="n">{pct(r.r_close)}</td>
-                  <td className="n">{pct(r.r_next_day)}</td>
+                  {held.has(r.ticker) ? (
+                    <td colSpan={3} data-testid="reaction-held">Price held back until confirmed</td>
+                  ) : (
+                    <>
+                      <td className="n">{pct(r.r_30m)}</td>
+                      <td className="n">{pct(r.r_close)}</td>
+                      <td className="n">{pct(r.r_next_day)}</td>
+                    </>
+                  )}
                 </tr>
               ))}
             </tbody>

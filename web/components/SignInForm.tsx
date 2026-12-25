@@ -26,7 +26,7 @@ export function SignInForm({
   action: Action;
   next?: string;
   signedOut?: boolean;
-  /** Present only where Google sign-in is on (production or localhost, with SITE_URL set). */
+  /** Present only where Google sign-in is on (GOOGLE_SIGN_IN on, in production or on localhost, with SITE_URL set). */
   google?: (form: FormData) => Promise<void>;
   /** Google sign-in came back without a session. */
   googleFailed?: boolean;

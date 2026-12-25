@@ -138,7 +138,10 @@ export function isGuestEmail(email: string | null | undefined, guest: string | n
  * from SITE_URL on the server, never from the request's Host or forwarded
  * headers or a query parameter, which a request can set to anything.
  *
- * Null, and no Google button, when:
+ * Null, and no Google button, sign-in step or callback, when:
+ *   - GOOGLE_SIGN_IN is not "on" (letter case and spaces aside): the site's
+ *     address is set for the tutor too, so it can't be what says that Google
+ *     is set up in Supabase;
  *   - the app reads fixtures (nobody signs in);
  *   - SITE_URL is unset or not a plain https address (http only for
  *     localhost or 127.0.0.1, for development);
@@ -148,6 +151,7 @@ export function isGuestEmail(email: string | null | undefined, guest: string | n
  * Only the origin is kept; a path, query or fragment in SITE_URL is dropped.
  */
 export function googleOrigin(env: Env = process.env): string | null {
+  if (env.GOOGLE_SIGN_IN?.trim().toLowerCase() !== "on") return null;
   const r = configOrError(env);
   if ("error" in r || r.config.mode !== "supabase") return null;
   const vercel = env.VERCEL_ENV?.trim();

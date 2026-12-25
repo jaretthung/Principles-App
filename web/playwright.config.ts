@@ -160,6 +160,7 @@ export default defineConfig({
         SUPABASE_PUBLISHABLE_KEY: "sb_publishable_mock",
         // Google sign-in returns here; the mock allows only this callback.
         SITE_URL: `http://localhost:${LIVE}`,
+        GOOGLE_SIGN_IN: "on",
       },
       reuseExistingServer: !process.env.CI,
     },
@@ -214,6 +215,7 @@ export default defineConfig({
         SUPABASE_URL: `http://127.0.0.1:${MOCK_TUTOR}`,
         SUPABASE_PUBLISHABLE_KEY: "sb_publishable_mock",
         SITE_URL: `http://localhost:${LIVE_TUTOR}`,
+        GOOGLE_SIGN_IN: "on",
         TUTOR_FAKE_URL: `http://127.0.0.1:${FAKE_ANTHROPIC}`,
         ANTHROPIC_API_KEY: "fake-key",
         // The shared guest, so the day page's tutor offer is shown to be the owner's alone (its password is typed in

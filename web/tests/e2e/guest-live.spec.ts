@@ -18,6 +18,11 @@ const DAY = "/days/2024-10-11";
 const CARD = `${DAY}?card=size-acn`;
 const NO_GUEST = "http://localhost:3101";
 
+/**
+ * Axe checks the page has a title. After a client-side navigation (a guest's sign-in lands that way) Next commits the
+ * new title a moment after the page's content, with no title in between, so each such test waits for its page's title
+ * before calling this.
+ */
 async function expectNoA11yViolations(page: Page) {
   const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
@@ -80,6 +85,7 @@ test("a guest signs in, lands on the days, and the header says Guest, never the 
   await expect(accountLine(page).getByTestId("guest-badge")).toHaveText("Guest");
   await expect(page.getByTestId("reader-badge")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Your calls" })).toHaveCount(0);
+  await expect(page).toHaveTitle("Trading days | Market Close Analyst");
   // The header holds the name, Search and, on a wide screen, the account: never past the screen. On a phone the account
   // line is at the page's foot.
   await expect(page.getByTestId("search-link")).toBeVisible();
@@ -101,6 +107,7 @@ test("a guest reads the morning briefing: Morning leads the tab bar, no Your cal
   await expect(page).toHaveURL(/\/morning$/);
   await expect(page.getByTestId("morning")).toHaveAttribute("data-date", "2024-12-04");
   await expect(nav.locator("[aria-current=page]")).toHaveText("Morning");
+  await expect(page).toHaveTitle("Morning briefing, Wednesday, December 4, 2024 | Market Close Analyst");
   const header = await page.locator(".site-header__inner").evaluate((h) => ({ sw: h.scrollWidth, cw: h.clientWidth }));
   expect(header.sw).toBeLessThanOrEqual(header.cw);
   await expectNoGuestAddress(page);
@@ -124,6 +131,7 @@ test("a guest's card shows no call form, only the read-only line: by direct load
     await expectNoGuestAddress(page);
   };
   await readOnly();
+  await expect(page).toHaveTitle(/^Friday, October 11, 2024, .+ \| Market Close Analyst$/);
   await expectNoSidewaysScroll(page);
   await expectNoA11yViolations(page);
 
@@ -142,6 +150,7 @@ test("a guest's calls page is the reader view, with nothing listed", async ({ pa
   await expect(page).toHaveURL(/\/calls$/);
   await expect(page.getByTestId("calls-reader")).toHaveText("Making calls is for the app’s owner, so there are none to list here.");
   await expect(page.getByTestId("call-row")).toHaveCount(0);
+  await expect(page).toHaveTitle("Your calls | Market Close Analyst");
   await expectNoGuestAddress(page);
   await expectNoA11yViolations(page);
 });
