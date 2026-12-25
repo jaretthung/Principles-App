@@ -56,6 +56,33 @@ test("a card's robust z opens its one sentence in place; Escape closes it and gi
   await expect(pop).toBeHidden();
 });
 
+// Beside its term on a wide window, a term's sentence opens below it. With no room there it moves above, and at the right
+// edge it opens to the left, so all of it is on screen (globals.css, position-try-fallbacks on an open pop-up).
+test("on a wide window a term's sentence moves above its term, or to its left, where there is no room", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "one window, set here");
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await page.goto("/days/2024-05-07");
+  const term = page.getByTestId("strip-note").getByRole("button", { name: "Credit", exact: true });
+  const pop = page.locator(":popover-open");
+  const openAt = async (block: "center" | "end", toRightEdge = false) => {
+    await term.evaluate((b, [at, right]) => {
+      b.style.translate = "";
+      b.scrollIntoView({ block: at as "center" | "end", behavior: "instant" });
+      if (right) b.style.translate = `${document.documentElement.clientWidth - b.getBoundingClientRect().right}px 0`;
+    }, [block, toRightEdge] as const);
+    await term.click();
+    await expect(pop).toHaveCount(1);
+    await expect(pop).toBeInViewport({ ratio: 1 });
+    const at = { term: (await term.boundingBox())!, pop: (await pop.boundingBox())! };
+    await page.keyboard.press("Escape");
+    await expect(pop).toHaveCount(0);
+    return { above: at.pop.y + at.pop.height <= at.term.y, below: at.pop.y >= at.term.y + at.term.height, left: at.pop.x < at.term.x };
+  };
+  expect(await openAt("center")).toEqual({ above: false, below: true, left: false });
+  expect(await openAt("end")).toEqual({ above: true, below: false, left: false });
+  expect(await openAt("center", true)).toEqual({ above: false, below: true, left: true });
+});
+
 test("a term is told from a link by the line's shape, not colour alone", async ({ page }) => {
   const panel = await openCard(page);
   const term = panel.getByRole("button", { name: "Robust z" });

@@ -2670,13 +2670,14 @@ summary { min-height: 24px; }
     .gloss-pop {
       inset: auto;
       position-area: bottom span-right;
-      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
       width: min(26rem, calc(100vw - 2rem));
       margin: 4px 0;
       border: 1px solid var(--rule-strong);
       border-radius: 6px;
       box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
     }
+    /* Only while open: on the closed pop-ups this kept Safari's engine from drawing the page until all its code was in. */
+    .gloss-pop:popover-open { position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
   }
 }
 

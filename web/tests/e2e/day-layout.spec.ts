@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { firstFrame } from "./first-frame";
 import { settled } from "./settled";
 import { practiceOff } from "./practice";
 import packs from "../../fixtures/briefs.json" with { type: "json" };
@@ -318,4 +319,17 @@ test("a gap between SPY and its index today is a compact notice above the cards"
     return n.compareDocumentPosition(document.querySelector('[data-testid="cards"]')!) & Node.DOCUMENT_POSITION_FOLLOWING;
   });
   expect(before).toBeTruthy();
+});
+
+// Safari's engine once drew nothing of a day page at 48rem and wider until all of the page's code had arrived: a blank
+// screen on a slow line. The cause was one declaration on the closed glossary pop-ups (globals.css, .gloss-pop). It did
+// not happen every single time, so the page is opened eight times and must be drawn in each.
+test("a wide day page is drawn while its code is still on the way", async ({ browser, baseURL }, info) => {
+  test.setTimeout(60_000);
+  const look = (width: number) => firstFrame(browser, { url: "/days/2024-05-07", width, height: 900, baseURL: baseURL!, userAgent: info.project.use.userAgent });
+  // Under 48rem it was always drawn: blank here means a machine too slow to tell, not the fault.
+  expect(await look(700), "at 700, where it was never blank: this machine is too slow to tell").toBe("drawn");
+  const looks: string[] = [];
+  for (let i = 0; i < 8; i++) looks.push(await look(1280));
+  expect(looks).toEqual(Array(8).fill("drawn"));
 });
