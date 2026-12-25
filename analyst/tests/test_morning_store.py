@@ -25,7 +25,7 @@ from test_morning_run import (
     _client,
     check_reply,
     draft,
-    research_reply,
+    read_replies,
     write_reply,
 )
 from test_morning_runlog import check_lock
@@ -132,7 +132,7 @@ def test_pg_a_run_end_to_end_and_its_mirrors(pg_url):
     off = M.run(s, DAY, None, env={"MCA_MORNING": "off"}, now=NOW)
     assert off["action"] == "code" and off["reason"] == "morning_off"
     code_hash = M.render_hash(s.morning_state(DAY)["edition"]["render"])
-    out = M.run(s, DAY, _client(research_reply(), write_reply(draft()), check_reply(SUPPORTED))[1], env=ON,
+    out = M.run(s, DAY, _client(*read_replies(), write_reply(draft()), check_reply(SUPPORTED))[1], env=ON,
                 now=NOW + pd.Timedelta(minutes=1))
     assert out["action"] == "model", out
     state = s.morning_state(DAY)
@@ -153,7 +153,7 @@ def test_pg_save_keeps_a_hold_and_a_model_edition_against_codes(pg_url):
     so a hold placed while a run is in its calls survives the run's save."""
     s = st.PgStore(pg_url)
     _seed(s)
-    M.run(s, DAY, _client(research_reply(), write_reply(draft()), check_reply(SUPPORTED))[1], env=ON, now=NOW)
+    M.run(s, DAY, _client(*read_replies(), write_reply(draft()), check_reply(SUPPORTED))[1], env=ON, now=NOW)
     model = s.morning_state(DAY)["edition"]["render"]
     code = R.code_edition(pack.build(s, DAY, NOW), "guard")
     assert s.save_morning(DAY, code, None, BASIS, None) is False

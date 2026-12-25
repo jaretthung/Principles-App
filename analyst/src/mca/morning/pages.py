@@ -12,16 +12,22 @@ plain text is read. These are the only requests our own runner sends to an addre
   - no cookies, credentials, proxies or netrc, and no header but a generic client name;
   - HEAD, then one GET whose body is never read, only when the site answers that it does not support HEAD (405, 501).
     A refusal is respected, and so is an answer with no type: nothing more is sent to that address;
-  - TYPE_SECONDS for the whole address, and no address in any result.
+  - the name is looked up once and the connection goes to the address that was checked, so a second, different answer
+    from its name server is never used; the certificate must still be the name's;
+  - TYPE_SECONDS for the whole address, slowly sent headers included, and no address in any result.
 """
 
 from __future__ import annotations
 
+import http.client
+import io
 import ipaddress
 import re
 import socket
+import ssl
+import threading
 import time
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import urljoin, urlsplit
 
 import pandas as pd
@@ -38,6 +44,8 @@ LONG_INPUT = 40_000                 # input tokens no page of text reaches: read
 AGENT = "page-type-check/1.0"
 REDIRECTS = 2
 TYPE_SECONDS = 5.0
+LOOKUP_SECONDS = 2.0
+HEADER_BYTES = 65_536               # an answer whose headers are longer is not read
 UNSUPPORTED = (405, 501)            # HEAD not supported: the one GET may ask instead
 
 SYSTEM = ("Fetch the page at the address in the user's message with the web_fetch tool, once. Then answer with the "
@@ -77,37 +85,97 @@ def readable_address(url: Any) -> bool:
 # ---------------------------------------------------------------- what an address serves
 
 def _resolve(name: str) -> list[str]:
-    return [a[4][0] for a in socket.getaddrinfo(name, 443, type=socket.SOCK_STREAM)]
+    """The name's addresses; none when the lookup takes over LOOKUP_SECONDS (it has no time limit of its own)."""
+    out: list[str] = []
+
+    def look() -> None:
+        try:
+            out.extend(a[4][0] for a in socket.getaddrinfo(name, 443, type=socket.SOCK_STREAM))
+        except (OSError, UnicodeError):
+            pass
+
+    t = threading.Thread(target=look, daemon=True)
+    t.start()
+    t.join(LOOKUP_SECONDS)
+    return [] if t.is_alive() else out
 
 
-def _allowed(url: str, resolve) -> bool:
+class Target(NamedTuple):
+    """Where one request goes: the name asked for, the checked address the connection opens to, and the path."""
+
+    name: str
+    address: str
+    path: str
+
+
+def _target(url: str, resolve) -> Target | None:
+    """`url` as a Target, or None when nothing may be sent to it."""
     try:
-        u = urlsplit(url)
-        name, port = (u.hostname or "").rstrip("."), u.port
-    except ValueError:
-        return False
+        p = requests.Request("HEAD", url).prepare()      # the name in ASCII, the path percent-encoded
+        u = urlsplit(p.url)
+        name, port, path = (u.hostname or "").rstrip("."), u.port, p.path_url
+    except (requests.RequestException, ValueError):
+        return None
     if u.scheme.lower() != "https" or port not in (None, 443) or u.username or u.password or "." not in name:
-        return False
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", name) or not re.fullmatch(r"[!-~]+", path):
+        return None
     try:
         ipaddress.ip_address(name)
-        return False                   # an address, not a name
+        return None                    # an address, not a name
     except ValueError:
         pass
     try:
         found = [ipaddress.ip_address(a.split("%")[0]) for a in resolve(name)]
     except (OSError, ValueError, UnicodeError):
-        return False
-    return bool(found) and all(a.is_global and not a.is_multicast for a in found)
+        return None
+    if not found or not all(a.is_global and not a.is_multicast for a in found):
+        return None
+    return Target(name, str(min(found, key=lambda a: a.version)), path)     # the runner has no IPv6 of its own
 
 
-def _ask(method: str, url: str, timeout: float) -> tuple[int, str, str]:
-    """(status, content type, location) of one request, headers only. Its own session: nothing is carried over."""
-    with requests.Session() as s:
-        s.trust_env = False            # no proxy, netrc or certificate settings from the environment
-        s.headers.clear()
-        s.headers["User-Agent"] = AGENT
-        with s.request(method, url, timeout=(timeout / 2, timeout / 2), allow_redirects=False, stream=True) as r:
-            return r.status_code, r.headers.get("Content-Type") or "", r.headers.get("Location") or ""
+def _tls(sock: socket.socket, name: str) -> socket.socket:
+    return ssl.create_default_context(cafile=requests.certs.where()).wrap_socket(sock, server_hostname=name)
+
+
+def _ask(method: str, to: Target, timeout: float, port: int = 443, tls=_tls) -> tuple[int, str, str]:
+    """(status, content type, location) of one request, headers only. On a plain connection of its own: no proxy,
+    cookie or netrc can be added, and `timeout` holds for all of it together, however slowly the answer comes."""
+    end = time.monotonic() + timeout
+
+    def left() -> float:
+        s = end - time.monotonic()
+        if s <= 0:
+            raise TimeoutError("the address took too long")
+        return s
+
+    with socket.create_connection((to.address, port), timeout=left()) as raw:
+        raw.settimeout(left())
+        with tls(raw, to.name) as c:
+            c.settimeout(left())
+            c.sendall(f"{method} {to.path} HTTP/1.1\r\nHost: {to.name}\r\nUser-Agent: {AGENT}\r\n"
+                      "Connection: close\r\n\r\n".encode("ascii"))
+            got = b""
+            while True:
+                head, whole, rest = got.partition(b"\r\n\r\n")
+                if whole:
+                    line, _, fields = head.partition(b"\r\n")
+                    m = re.match(rb"HTTP/1\.[01] (\d{3})(?: |$)", line)
+                    if not m:
+                        raise ValueError("not an HTTP answer")
+                    if m[1][:1] != b"1":
+                        break
+                    got = rest             # "100 Continue" or "103 Early Hints": the answer follows
+                    continue
+                if len(got) > HEADER_BYTES:
+                    raise ValueError("the headers are too long")
+                c.settimeout(left())
+                more = c.recv(8192)
+                if not more:
+                    raise ValueError("the connection ended inside the headers")
+                got += more
+    h = http.client.parse_headers(io.BytesIO(fields + b"\r\n\r\n"))
+    return int(m[1]), h.get("Content-Type") or "", h.get("Location") or ""
 
 
 def _kind(content_type: str) -> str:
@@ -130,11 +198,13 @@ def type_check(url: str, ask=_ask, resolve=_resolve, clock=time.monotonic) -> di
         at = url
         for _ in range(REDIRECTS + 1):
             left = end - clock()
-            if left <= 0 or not _allowed(at, resolve):
+            to = _target(at, resolve) if left > 0 else None
+            left = end - clock()           # the name's lookup took some of it
+            if to is None or left <= 0:
                 return out
             try:
-                status, ctype, location = ask(method, at, left)
-            except (requests.RequestException, OSError, ValueError):
+                status, ctype, location = ask(method, to, left)
+            except (OSError, ValueError, http.client.HTTPException):
                 return out
             out["status"] = status
             if status not in (301, 302, 303, 307, 308):
@@ -169,21 +239,28 @@ def read_body(url: str, forced: bool = True) -> dict:
     return body
 
 
-def _hours(retrieved_at: Any, now) -> float | None:
+def _time(retrieved_at: Any) -> pd.Timestamp | None:
     try:
         t = pd.Timestamp(retrieved_at)
     except (TypeError, ValueError):
         return None
     if retrieved_at is None or pd.isna(t):
         return None
-    t = t.tz_localize("UTC") if t.tzinfo is None else t
-    return round((pd.Timestamp(now) - t).total_seconds() / 3600, 1)
+    return t.tz_localize("UTC") if t.tzinfo is None else t
+
+
+def current(retrieved_at: pd.Timestamp | None, cut) -> bool:
+    """The age rule: whether the tool's copy of a page can show what happened after the cut. The tool may answer from
+    its own store (one of six copies was 60 days old, the probe of 2026-12-25). A copy from before the cut is
+    background, and so is one whose time is missing or cannot be read. Our own clock is not asked: the tool's may run
+    a little ahead of it."""
+    return retrieved_at is not None and retrieved_at >= pd.Timestamp(cut)
 
 
 def outcome(msg, now) -> dict:
-    """{outcome, text, hours, error}: what the FIRST result block of a page's call holds. A forced call may try
-    again after the page came back and get max_uses_exceeded: that later block says nothing about the page."""
-    out: dict[str, Any] = {"outcome": "not asked", "text": "", "hours": None, "error": None}
+    """{outcome, text, retrieved_at, hours, error}: what the FIRST result block of a page's call holds. A forced call
+    may try again after the page came back and get max_uses_exceeded: that later block says nothing about the page."""
+    out: dict[str, Any] = {"outcome": "not asked", "text": "", "retrieved_at": None, "hours": None, "error": None}
     block = next((b for b in msg.content if getattr(b, "type", None) == "web_fetch_tool_result"), None)
     if block is None:
         return out
@@ -191,14 +268,21 @@ def outcome(msg, now) -> dict:
     if getattr(c, "type", None) != "web_fetch_result":
         return {**out, "outcome": "refused", "error": getattr(c, "error_code", None) or "unknown"}
     src = getattr(getattr(c, "content", None), "source", None)
-    out["hours"] = _hours(getattr(c, "retrieved_at", None), now)
+    t = _time(getattr(c, "retrieved_at", None))
+    out["retrieved_at"] = t
+    out["hours"] = None if t is None else round((pd.Timestamp(now) - t).total_seconds() / 3600, 1)
     data = getattr(src, "data", None)
     if getattr(src, "type", None) != "text" or not isinstance(data, str):
         return {**out, "outcome": "not text"}
     return {**out, "outcome": "read" if len(data.strip()) >= MIN_CHARS else "too short", "text": data}
 
 
-_ENDS = re.compile(r"(?<=[.!?])[\"”’)]*\s+|\n+")
+# A dot that ends no sentence: "the U.S. economy", "Mr. Smith", "J. Smith", "Sept. 18". When it does end one, two
+# sentences are read as one, which costs nothing here.
+_SHORT = ("U.S.", "U.K.", "E.U.", "U.N.", "Mr.", "Ms.", "Mrs.", "Dr.", "St.", "Jr.", "Sr.", "Inc.", "Corp.", "Co.",
+          "Ltd.", "Sen.", "Rep.", "Gov.", "No.", "vs.", "Jan.", "Feb.", "Aug.", "Sept.", "Oct.", "Nov.", "Dec.")
+_ENDS = re.compile(r"(?<=[.!?])[\"”’)]*\s*\n\s*|(?<=[.!?])" + "".join(rf"(?<!\b{re.escape(x)})" for x in _SHORT) +
+                   r"(?<!\b[A-Z]\.)[\"”’)]*\s+|\n+")
 
 
 def sentences(text: str) -> list[tuple[int, str]]:

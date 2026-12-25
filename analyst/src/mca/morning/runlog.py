@@ -21,6 +21,7 @@ import json
 from typing import Any
 
 PREFIX = "morning facts: "
+STEP = "morning run"        # begins each line of counts a paid run prints after its calls (`step`)
 
 
 def plain(x: Any) -> str:
@@ -47,13 +48,13 @@ def _size(text: str) -> dict:
     return {"bytes": len(b), "sha256": hashlib.sha256(b).hexdigest()}
 
 
-def _request(body: dict, data: tuple[str, str]) -> dict:
-    """A request's size and hash (its JSON with sorted keys, UTF-8), its two data blocks' (`data` names them), and
-    the text of its instructions: the system block and the closing one, both the code's own."""
+def _request(body: dict, data: tuple[str, ...]) -> dict:
+    """A request's size and hash (its JSON with sorted keys, UTF-8), its data blocks' (`data` names them), and the
+    text of its instructions: the system block and the closing one, both the code's own."""
     [system] = body["system"]
-    first, second, closing = body["messages"][0]["content"]
+    *blocks, closing = body["messages"][0]["content"]
     return {"model": body["model"], **_size(json.dumps(body, sort_keys=True, ensure_ascii=False)),
-            data[0]: _size(first["text"]), data[1]: _size(second["text"]),
+            **{name: _size(b["text"]) for name, b in zip(data, blocks, strict=True)},
             "instructions": [system["text"], closing["text"]]}
 
 
@@ -71,12 +72,19 @@ def facts(mp: dict, state: dict | None, month: float, morning: float, leads: lis
         "edition": {"status": ed["status"], "written_by": ed["written_by"]} if ed else None,
         "lock": lock(state["usage"]) if state is not None else None,
         "leads": {"used": len(leads), "feeds": feeds or {}},
-        "requests": {"research": _request(research, ("pack", "leads")), "write": _request(write, ("pack", "notes"))},
+        "requests": {"research": _request(research, ("pack", "leads")),
+                     "write": _request(write, ("pack", "notes", "pages"))},
     }
 
 
 def line(f: dict) -> str:
     return PREFIX + plain(json.dumps(f))
+
+
+def step(name: str, x: dict) -> str:
+    """One line of counts from a paid run: outcomes, numbers and the draft's own paths, never an address, a title, a
+    query or a page's words. The page reads are the caller's to keep so (read.py)."""
+    return f"{STEP} {name}: " + plain(json.dumps(x))
 
 
 def quiet(_: str) -> None:

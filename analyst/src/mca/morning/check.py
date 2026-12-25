@@ -2,9 +2,9 @@
 passages, and can only remove (brief/verify.py's pattern, copied, not edited).
 
 Every opener, what_happened, why and quick-hit sentence that passed draft.validate is one item: its text without
-markers, and the passages the research call cited from the pages it cites (code-captured cited_text, never the
-research notes or the draft's own words). A story's headline is an item too: it cites nothing, so its passages are
-all those its what_happened sentences were given. An item not "supported" is removed, and with a headline its story.
+markers, and the passages code cut for it from the pages it cites (passages.for_sentence, never the research notes or
+the draft's own words). A story's headline is an item too: it cites nothing, so its passages are
+those its what_happened sentences were given. An item not "supported" is removed, and with a headline its story.
 `reading` and `channel` are our own words and are not read. A failed call fails closed: every
 item is removed, so the edition falls to code (reason failed) rather than print sentences nobody checked.
 """
@@ -15,11 +15,12 @@ import json
 from typing import Any
 
 from ..brief.verify import EFFORT, MODEL, VERDICTS
-from .cost import CHECK_MAX_TOKENS
+from . import numbers as N
+from .cost import CHECK_CHARS, CHECK_MAX_TOKENS
 from .draft import cites, plain
+from .passages import PER_SENTENCE, for_sentence
 
-PASSAGE_CHARS = 1200      # per passage
-PASSAGES_PER_ITEM = 6
+WHAT_HAPPENED_MAX = 3     # a story's what_happened sentences (draft.schema): a headline has at most their passages
 
 SYSTEM = """You check a morning news briefing's sentences against their sources. You never write or rewrite \
 text: you only classify, and your answers can only remove sentences, never add them. Read each item plainly and \
@@ -49,11 +50,20 @@ SCHEMA: dict[str, Any] = {
 
 
 def items(draft: dict, info: dict[int, dict]) -> list[dict]:
-    """[{id (the sentence's path), text, passages}] for every sentence the check reads."""
+    """[{id (the sentence's path), text, passages}] for every sentence the check reads: up to PER_SENTENCE passages
+    each, fewer for all alike when together they would pass CHECK_CHARS (the best of each stay)."""
+    for per in range(PER_SENTENCE, 0, -1):
+        out = _items(draft, info, per)
+        if sum(len(p) for i in out for p in i["passages"]) <= CHECK_CHARS:
+            break
+    return out
+
+
+def _items(draft: dict, info: dict[int, dict], per: int) -> list[dict]:
     out = []
 
     def passages(t: str) -> list[str]:
-        return [p[:PASSAGE_CHARS] for n in cites(t) if n in info for p in info[n]["passages"]][:PASSAGES_PER_ITEM]
+        return for_sentence(plain(t), [info[n]["page"] for n in cites(t) if n in info and info[n]["page"]], per)
 
     def add(at: str, t: str) -> None:
         out.append({"id": at, "text": plain(t), "passages": passages(t)})
@@ -62,7 +72,8 @@ def items(draft: dict, info: dict[int, dict]) -> list[dict]:
         add(f"opener[{i}]", t)
     for k, s in enumerate(draft.get("stories") or []):
         out.append({"id": f"stories[{k}].headline", "text": plain(s["headline"]),
-                    "passages": list(dict.fromkeys(p for t in s["what_happened"] for p in passages(t)))})
+                    "passages": list(dict.fromkeys(p for t in s["what_happened"] for p in passages(t)))
+                    [:WHAT_HAPPENED_MAX * per]})
         for f in ("what_happened", "why"):
             for i, t in enumerate(s.get(f) or []):
                 add(f"stories[{k}].{f}[{i}]", t)
@@ -104,10 +115,11 @@ def parse(msg, ids: set[str]) -> tuple[dict | None, str | None]:
 
 
 def run(client, draft: dict, info: dict[int, dict], send_one, record) -> dict:
-    """One call. Returns {ok, call, error, verdicts, errors}: `errors` are draft.remove's problems for every item
-    not supported (every item, fail closed, when the call fails)."""
+    """One call. Returns {ok, call, error, verdicts, errors, counts}: `errors` are draft.remove's problems for every
+    item not supported (every item, fail closed, when the call fails); `counts` is each item in numbers, for the log."""
     its = items(draft, info)
-    out: dict[str, Any] = {"model": MODEL, "ok": False, "call": None, "error": None, "verdicts": {}, "errors": []}
+    out: dict[str, Any] = {"model": MODEL, "ok": False, "call": None, "error": None, "verdicts": {}, "errors": [],
+                           "counts": []}
     if not its:
         return {**out, "ok": True, "note": "nothing to check: no call"}
     ids = {i["id"] for i in its}
@@ -125,6 +137,8 @@ def run(client, draft: dict, info: dict[int, dict], send_one, record) -> dict:
             out["verdicts"] = got
     for i in its:
         v = out["verdicts"].get(i["id"]) if out["ok"] else None
+        out["counts"].append({"at": i["id"], "passages": len(i["passages"]), "characters": sum(map(len, i["passages"])),
+                              "figures": len(N.tokens(i["text"])), "verdict": v or "none"})
         if v != "supported":
             out["errors"].append({"at": i["id"], "rule": "check",
                                   "detail": f"the independent check found it {v}" if v else

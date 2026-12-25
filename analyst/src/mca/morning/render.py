@@ -68,7 +68,9 @@ def model_edition(mp: dict, draft: dict, info: dict[int, dict], removed: list[di
         s, i = by_n[old], info[old]
         sources.append({"n": new[old], "publisher": " ".join(s["publisher"].split()), "title": _title(i, s["publisher"]),
                         "published_at": i["published_at"], "precision": i["precision"], "url": i["url"],
-                        "gist": " ".join(s["gist"].split()), "background": i["status"] == "before" and old in why_only})
+                        "gist": " ".join(s["gist"].split()),
+                        # with no time (an old copy of a page dated later) it is undated, not background
+                        "background": i["status"] == "before" and i["precision"] is not None and old in why_only})
     problems: list[dict] = []
 
     def paras(ts: list[str], where: str) -> list[list[dict]]:

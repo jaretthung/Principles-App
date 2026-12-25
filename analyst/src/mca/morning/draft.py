@@ -15,6 +15,10 @@ labels, each source's title, time and precision (fresh.py), and the order and nu
   quick_hits      0-6 sentences, each citing exactly one source that is not before the cut
   sources         n, url, publisher, gist (brief.schema.GIST_RULE)
 
+A source is a page the run read (read.py): what a sentence says must have a passage in the prose of a page it cites, a
+figure must stand there beside the sentence's own subject (passages.states_figure), and a quotation word for word. A
+page nobody read supports nothing, whatever the research notes say of it.
+
 `validate` returns every problem with the path of the sentence it removes (`at`). A first draft with problems
 gets one rewrite with them listed; a second draft's problems are removed (`remove`): a sentence alone, or the
 whole story when its headline or its vocabulary fails, or when its what_happened empties.
@@ -28,10 +32,11 @@ from typing import Any
 
 from ..brief.attribution import SENT_END
 from ..brief.schema import GIST_MAX, GIST_RULE, QUOTE_WORDS
-from ..brief.validate import ALARM, gist_errors, match_searched, passages_for
+from ..brief.validate import ALARM, gist_errors, match_searched
 from . import contract as C
 from . import fresh
 from . import numbers as N
+from . import passages as P
 
 VERSION = "morning-draft/1"
 SENTENCE_MAX = 400
@@ -129,20 +134,33 @@ def _norm(t: str) -> str:
     return " ".join(re.findall(r"[a-z0-9%$.,'-]+", (t or "").lower().replace("’", "'")))
 
 
+def when(url: str, ctx: dict) -> dict:
+    """fresh.classify's answer for a page, held to the copy that was read: one from before the cut (or whose time
+    cannot be read) cannot show what happened after it, so its page is background whatever date the search gives,
+    and its own time is then not known."""
+    r = ctx["results"].get(url) or {}
+    sig = fresh.derive(url, r.get("page_ages") or [], ctx["started"], ctx.get("leads"), ctx["written_at"])
+    cl = fresh.classify(sig, ctx["cut"], ctx.get("gap", fresh.DAY_ONLY_MIN_GAP))
+    copy_ = ctx["pages"].get(url)
+    if copy_ is not None and not copy_.current and cl["status"] != "before":
+        return {"status": "before", "published_at": None, "precision": None,
+                "why": "the copy of it that was read is from before the cut, or its time cannot be read"}
+    return cl
+
+
 def sources_info(draft: dict, ctx: dict) -> dict[int, dict]:
-    """n -> {url (the searched URL, or None), title, page_ages, passages, status, published_at, precision}."""
+    """n -> {url (the searched URL, or None), title, page (passages.Page with prose, or None), status, published_at,
+    precision, why}."""
     out: dict[int, dict] = {}
     results = ctx["results"]          # searched url -> {"title", "page_ages"}
     for s in draft.get("sources") or []:
         if not isinstance(s, dict) or type(s.get("n")) is not int:
             continue
         hit = match_searched(s.get("url"), set(results)) if isinstance(s.get("url"), str) else None
-        r = results.get(hit) or {}
-        sig = fresh.derive(hit or s.get("url") or "", r.get("page_ages") or [], ctx["started"], ctx.get("leads"),
-                           ctx["written_at"])
-        cl = fresh.classify(sig, ctx["cut"], ctx.get("gap", fresh.DAY_ONLY_MIN_GAP))
-        out[s["n"]] = {"url": hit, "title": r.get("title"), "passages": passages_for(ctx["passages"], hit) if hit else [],
-                       **cl}
+        copy_ = ctx["pages"].get(hit)
+        out[s["n"]] = {"url": hit, "title": (results.get(hit) or {}).get("title"),
+                       "page": copy_.page if copy_ is not None and copy_.page.has_prose else None,
+                       **when(hit or str(s.get("url") or ""), ctx)}
     return out
 
 
@@ -185,14 +203,19 @@ def validate(draft: Any, ctx: dict) -> list[dict]:
             bad_sources[n] = "its url is not http(s)"
         elif info[n]["url"] is None:
             bad_sources[n] = "its url is not among the pages the searches returned"
+        elif info[n]["page"] is None:
+            bad_sources[n] = "its page was not read, or holds no running text, so nothing can be told from it"
         elif not isinstance(s.get("publisher"), str) or not s["publisher"].strip():
             bad_sources[n] = "it has no publisher"
     for g in gist_errors([{"gist": s.get("gist")} for s in draft.get("sources") or [] if isinstance(s, dict)],
-                         ctx["passages"]):
+                         ctx["shown"]):
         idx = int(re.search(r"\[(\d+)\]", g["where"]).group(1)) - 1
         s = (draft.get("sources") or [])[idx]
         if isinstance(s, dict) and type(s.get("n")) is int:
             bad_sources.setdefault(s["n"], g["detail"])
+    if not ctx["shown"]:      # gist_errors passes a gist it has nothing to compare with
+        for n in info:
+            bad_sources.setdefault(n, "its gist is not checked for copied words: no page text was shown")
     for n, why in bad_sources.items():
         err(f"source {n}", "source", why)
 
@@ -269,18 +292,21 @@ def validate(draft: Any, ctx: dict) -> list[dict]:
             if c and READING_WORDS.search(_outside_quotes(text)):
                 err(at, "reading_words", f"{READING_WORDS.search(_outside_quotes(text)).group(0)!r}: a sentence "
                                          "that cites a source reports it; our reading goes in `reading`")
-            fresh_pass = [x for n in c if st[n] == "fresh" for x in info[n]["passages"]]
-            all_pass = [x for n in c for x in info[n]["passages"]]
+            read = {n: info[n]["page"] for n in c if info[n]["page"] is not None}
+            if read and not P.for_sentence(p, list(read.values())):
+                err(at, "no_passage", "no passage from its page: the page's text shares none of the sentence's names "
+                                      "or figures")
             for tok in N.tokens(p):
-                pool = all_pass if tok[0] == "date" else fresh_pass
-                if tok not in {t for x in pool for t in N.tokens(x)}:
-                    err(at, "number", f"{N.show(tok)} is not in a cited passage of a "
-                                      f"{'cited' if tok[0] == 'date' else 'fresh cited'} source, exactly")
+                pool = [x for n, x in read.items() if tok[0] == "date" or st[n] == "fresh"]
+                if not any(x.states_figure(p, tok) for x in pool):
+                    err(at, "number", f"{N.show(tok)} is not in the text of a "
+                                      f"{'cited' if tok[0] == 'date' else 'fresh cited'} page, exactly and beside what "
+                                      "the sentence is about")
             for q in _quotes(text):
                 if len(q.split()) > QUOTE_WORDS:
                     err(at, "quote", f"a quote is at most {QUOTE_WORDS} words")
-                elif not any(_norm(q) in _norm(x) for x in all_pass):
-                    err(at, "quote", f"\"{q[:60]}\" is not verbatim in a cited passage")
+                elif not any(_norm(q) in _norm(x) for pg in read.values() for x in pg.prose_text()):
+                    err(at, "quote", f"\"{q[:60]}\" is not word for word in a cited page's text")
         loaded(at, _outside_quotes(text))
 
     keys = {i["key"] for i in ctx["agenda"]["items"]}

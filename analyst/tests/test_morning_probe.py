@@ -1,12 +1,15 @@
 """mca.morning.probe and mca.morning.pages: the replies are the API's documented shapes, parsed by the SDK's own types
 (platform.claude.com, the web search and web fetch tool pages, read 2026-12-25). No model is called and no address is
-asked: the client is test_send's, and the address check is given its answers, but in one test with a local server."""
+asked: the client is test_send's, and the address check is given its answers, or asks a local server."""
 
 from __future__ import annotations
 
 import json
+import socket
+import ssl
+import subprocess
 import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import time
 from types import SimpleNamespace as NS
 
 import pytest
@@ -314,8 +317,9 @@ def test_the_cli_refuses_what_the_probe_does_not_take(tmp_path, monkeypatch, cap
 def _net(answers, names=None):
     log = []
 
-    def ask(method, url, timeout):
+    def ask(method, to, timeout):
         assert 0 < timeout <= pages.TYPE_SECONDS
+        url = f"https://{to.name}{to.path}"
         log.append((method, url))
         a = answers[(method, url)]
         if isinstance(a, Exception):
@@ -380,7 +384,7 @@ def test_a_name_that_leads_to_a_private_address_is_never_asked(found):
 def test_an_address_gets_five_seconds_in_all():
     t = [0.0]
 
-    def ask(method, url, timeout):
+    def ask(method, to, timeout):
         t[0] += 2.6
         return 405, "", ""
 
@@ -388,7 +392,7 @@ def test_an_address_gets_five_seconds_in_all():
     assert got["asked"] == ["HEAD", "GET"] and not got["ok"]
     calls = []
 
-    def slow(method, url, timeout):
+    def slow(method, to, timeout):
         calls.append(method)
         t[0] += 5.1
         return 405, "", ""
@@ -397,43 +401,109 @@ def test_an_address_gets_five_seconds_in_all():
     assert calls == ["HEAD"]
 
 
-def test_the_request_itself_carries_a_generic_name_and_nothing_else(monkeypatch):
+def test_the_connection_goes_to_the_address_that_was_checked():
+    """A name server that answers a second question differently is not asked one."""
+    asked, went = [], []
+
+    def resolve(name):
+        asked.append(name)
+        return ["2606:2800:220:1::1", "93.184.216.34"] if len(asked) == 1 else ["10.0.0.4"]
+
+    def ask(method, to, timeout):
+        went.append(to)
+        return 200, "text/html", ""
+
+    assert pages.type_check("https://b\u00fccher.example/caf\u00e9?a=b c", ask, resolve)["ok"]
+    assert asked == ["xn--bcher-kva.example"]
+    assert went == [pages.Target("xn--bcher-kva.example", "93.184.216.34", "/caf%C3%A9?a=b%20c")]
+
+
+@pytest.fixture(scope="module")
+def certificate(tmp_path_factory):
+    d = tmp_path_factory.mktemp("tls")
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=a.example",
+                    "-addext", "subjectAltName=DNS:a.example", "-keyout", d / "key.pem", "-out", d / "cert.pem"],
+                   check=True, capture_output=True)
+    return d
+
+
+@pytest.fixture
+def server(certificate, monkeypatch):
+    """A TLS server for a.example on this machine: `go(answer, ...)` asks it once with pages._ask, which trusts its
+    certificate here alone. `answer` gets the connection after the request came."""
+    monkeypatch.setattr(pages.requests.certs, "where", lambda: str(certificate / "cert.pem"))
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(certificate / "cert.pem", certificate / "key.pem")
     seen = []
 
-    class H(BaseHTTPRequestHandler):
-        def do_HEAD(self):
-            seen.append((self.command, dict(self.headers)))
-            self.send_response(302)
-            self.send_header("Location", "/next")
-            self.send_header("Set-Cookie", "a=b")
-            self.end_headers()
+    def go(answer, method="HEAD", name="a.example", timeout=4.0):
+        listening = socket.create_server(("127.0.0.1", 0))
 
-        def do_GET(self):
-            seen.append((self.command, dict(self.headers)))
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html")
-            self.send_header("Content-Length", "1000000")    # never sent: a client that read the body would hang
-            self.end_headers()
+        def serve():
+            try:
+                with listening, ctx.wrap_socket(listening.accept()[0], server_side=True) as c:
+                    seen.append(c.recv(65536).decode())
+                    answer(c)
+            except OSError:
+                pass                   # the client went away, as it should
 
-        def log_message(self, *a):
-            pass
+        threading.Thread(target=serve, daemon=True).start()
+        return pages._ask(method, pages.Target(name, "127.0.0.1", "/x?a=b"), timeout,
+                          listening.getsockname()[1])
 
-    srv = HTTPServer(("127.0.0.1", 0), H)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    for k in ("HTTP_PROXY", "http_proxy", "ALL_PROXY"):
+    go.seen = seen
+    return go
+
+
+def test_the_request_carries_a_generic_name_and_nothing_else_and_reads_headers_only(server, monkeypatch):
+    for k in ("HTTP_PROXY", "HTTPS_PROXY", "https_proxy", "ALL_PROXY"):
         monkeypatch.setenv(k, "http://127.0.0.1:1")
-    monkeypatch.delenv("NO_PROXY", raising=False)
-    monkeypatch.delenv("no_proxy", raising=False)
-    try:
-        url = f"http://127.0.0.1:{srv.server_port}/x"
-        assert pages._ask("HEAD", url, 4) == (302, "", "/next")
-        assert pages._ask("GET", url, 4) == (200, "text/html", "")
-    finally:
-        srv.shutdown()
-        srv.server_close()
-    assert [m for m, _ in seen] == ["HEAD", "GET"]
-    for _, h in seen:
-        assert h.pop("User-Agent") == "page-type-check/1.0" and set(h) <= {"Host", "Accept-Encoding", "Connection"}
+    got = server(lambda c: c.sendall(b"HTTP/1.1 302 Found\r\nLocation: /next\r\nSet-Cookie: a=b\r\n\r\n"))
+    assert got == (302, "", "/next")
+    # a body announced and never sent: a client that read it would wait
+    got = server(lambda c: (c.sendall(b"HTTP/1.1 200 OK\r\ncontent-type: text/html\r\nContent-Length: 99\r\n\r\n"),
+                            time.sleep(1)), "GET")
+    assert got == (200, "text/html", "")
+    assert server.seen == [f"{m} /x?a=b HTTP/1.1\r\nHost: a.example\r\nUser-Agent: page-type-check/1.0\r\n"
+                           "Connection: close\r\n\r\n" for m in ("HEAD", "GET")]
+
+
+def test_an_early_answer_is_not_the_answer(server):
+    got = server(lambda c: c.sendall(b"HTTP/1.1 103 Early Hints\r\nLink: </a>\r\n\r\nHTTP/1.1 200 OK\r\n"
+                                     b"Content-Type: text/plain\r\n\r\n"))
+    assert got == (200, "text/plain", "")
+
+
+def test_headers_sent_slowly_do_not_lengthen_the_time(server):
+    def drip(c):
+        for b in b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n":
+            c.sendall(bytes([b]))
+            time.sleep(0.1)
+
+    t0 = time.monotonic()
+    with pytest.raises(TimeoutError):
+        server(drip, timeout=0.6)
+    assert time.monotonic() - t0 < 2
+
+
+@pytest.mark.parametrize("answer", [b"HTTP/1.1 200 OK\r\nX: " + b"a" * 200_000 + b"\r\n\r\n",
+                                    b"SSH-2.0-x\r\n\r\n",
+                                    b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n"])
+def test_an_answer_that_is_not_whole_headers_of_a_fair_size_is_refused(server, answer):
+    with pytest.raises(ValueError):
+        server(lambda c: c.sendall(answer))
+
+
+def test_the_certificate_must_be_the_names(server):
+    with pytest.raises(ssl.SSLError):
+        server(lambda c: None, name="b.example")
+
+
+def test_a_name_that_is_slow_to_look_up_gives_no_address(monkeypatch):
+    monkeypatch.setattr(pages, "LOOKUP_SECONDS", 0.05)
+    found = [(0, 0, 0, "", ("1.1.1.1", 443))]
+    monkeypatch.setattr(pages.socket, "getaddrinfo", lambda *a, **k: time.sleep(0.5) or found)
+    assert pages._resolve("a.example") == []
 
 
 # ---------------------------------------------------------------- a page's result
@@ -477,7 +547,7 @@ def test_the_estimates_sums(tmp_path):
     body = {**probe.research_body(_pack(tmp_path), []), "max_tokens": 8000}
     e = cost.probe_estimate(body)
     assert e["high"]["research_output"] == 0.08 and e["high"]["web_search"] == 0.02
-    assert e["high"]["pages"] == pytest.approx(8 * (6 * 9600 * 0.10 + 256 * 0.50) / 1e6, abs=1e-4)
+    assert e["high"]["pages"] == pytest.approx(8 * 6 * (9600 * 0.10 + 256 * 0.50) / 1e6, abs=1e-4)
     assert e["high"]["total"] == pytest.approx(sum(v for k, v in e["high"].items() if k != "total"), abs=1e-3)
 
 

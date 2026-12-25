@@ -25,9 +25,8 @@ import pandas as pd
 from .. import clock
 from ..brief import nightly
 from ..brief import send as S
-from ..brief.validate import match_searched, norm_url
 from ..store import MorningLockHeld
-from . import cost, pack, pages, request, runlog
+from . import cost, pack, read, request, runlog
 from .run import Counted, enabled, spent, usage_entry
 
 SEARCHES = 2
@@ -38,7 +37,6 @@ PDF_NOTE = ("not in the high estimate: a site that says HTML to this check and s
             "up to $0.50; reading stops after such a page")
 
 _WORD = re.compile(r"^[a-z][a-z0-9_]{0,59}$")
-_TYPED = re.compile(r"https?://[^\s<>\"'\])}]+", re.IGNORECASE)
 
 
 def shape(x: Any, words: bool = True) -> Any:
@@ -64,59 +62,11 @@ def research_body(mp: dict, leads: list[dict] | None) -> dict:
     return {**request.research_body(mp, leads, SEARCHES), "max_tokens": RESEARCH_MAX_TOKENS}
 
 
-def candidates(notes: str, searches: list[dict]) -> tuple[list[tuple[str, bool]], int]:
-    """([(address, named in the notes)], how many found pages may not be asked for). The searches' pages, those the
-    notes name first, and a site's second page only after every site's first."""
-    found: dict[str, str] = {}
-    for s in searches:
-        for r in s.get("results") or []:
-            if isinstance(r.get("url"), str) and r["url"]:
-                found.setdefault(norm_url(r["url"], fold_case=False), r["url"])
-    urls = list(found.values())
-    hits = [match_searched(t.rstrip(".,;:"), set(urls)) for t in _TYPED.findall(notes or "")]
-    named = [u for u in dict.fromkeys(hits) if u]
-    ok = [u for u in dict.fromkeys([*named, *urls]) if pages.readable_address(u)]
-    seen: Counter = Counter()
-    turn = {}
-    for u in ok:
-        turn[u] = seen[pages.host(u)]
-        seen[pages.host(u)] += 1
-    return [(u, u in named) for u in sorted(ok, key=turn.get)], len(urls) - len(ok)
+TRIED = ("read", "refused", "too short", "not text")     # what the tool answered: a page it was tried on
 
 
 def _line(name: str, x: Any) -> str:
     return f"morning probe {name}: " + runlog.plain(json.dumps(x))
-
-
-def _read_one(client: Counted, url: str, forced: bool, ledger: list, at) -> tuple[dict, bool]:
-    """(the page's record, whether the next call may be forced). A request the API refuses costs nothing: when the
-    forced one is refused, the same page is asked for once without forcing, and so are the rest."""
-    for force in ([True, False] if forced else [False]):
-        opened = client.opened
-        try:
-            msg = S._stream(client, pages.read_body(url, force))
-        except Exception as e:  # noqa: BLE001 - one page never stops the probe
-            if client.opened > opened:
-                return {"outcome": "read broke off", "error": type(e).__name__}, forced
-            if getattr(e, "status_code", None) == 400:
-                if force:
-                    forced = False
-                    continue
-                return {"outcome": "request refused by the API", "error": type(e).__name__}, forced
-            return {"outcome": "request failed", "error": type(e).__name__}, forced
-        ledger.append(cost.long_read(S._call_record(msg, "read")))
-        got = pages.outcome(msg, at())
-        n, first = pages.prose(got["text"])
-        u = ledger[-1]["usage"]
-        return {"outcome": got["outcome"], "error": got["error"], "forced": force, "characters": len(got["text"]),
-                "long_sentences": n, "first_three_begin": first, "hours_since_retrieval": got["hours"],
-                "stop_reason": msg.stop_reason, "result_blocks": sum(
-                    1 for b in msg.content if getattr(b, "type", None) == "web_fetch_tool_result"),
-                "input_tokens": cost.prompt_tokens(u), "output_tokens": u.get("output_tokens")}, forced
-    raise AssertionError("unreachable")   # the unforced try always returns
-
-
-TRIED = ("read", "refused", "too short", "not text")
 
 
 def verdict(rows: list[dict]) -> dict:
@@ -124,19 +74,19 @@ def verdict(rows: list[dict]) -> dict:
     those not a public body's. Readable: read, and with three long sentences in a row, since a cookie notice or the
     first lines of a paid article cannot support a sentence. A page whose type was not confirmed was not tried."""
     tried = [r for r in rows if r["outcome"] in TRIED]
-    read = [r for r in tried if r["outcome"] == "read"]
-    readable = [r for r in read if r["first_three_begin"] is not None]
+    got = [r for r in tried if r["outcome"] == "read"]
+    readable = [r for r in got if r["first_three_begin"] is not None]
     other = sum(1 for r in readable if not r["public_body"])
     line = "met" if 2 * len(readable) >= len(tried) and other >= 2 else "not met"
     if len(tried) < MIN_TRIED:
         line = "inconclusive"
-    return {"tried": len(tried), "read": len(read), "readable_three_sentences_in_a_row": len(readable),
+    return {"tried": len(tried), "read": len(got), "readable_three_sentences_in_a_row": len(readable),
             "readable_not_public_bodies": other,
             "outcomes": dict(Counter(r["outcome"] for r in rows)), "line_for_the_page_reads": line}
 
 
 def run(store, day, client_factory, *, send: bool = False, now=None, env=None, leads_fn=None, say=runlog.quiet,
-        check=pages.type_check) -> dict:
+        check=read.pages.type_check) -> dict:
     """`send` False: the checks, the estimate and the plan; nothing sent and nothing stored. `day` is the date the
     cost is booked under."""
     now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="UTC")
@@ -198,7 +148,7 @@ def run(store, day, client_factory, *, send: bool = False, now=None, env=None, l
         for i, b in enumerate(blocks):
             say(_line(f"block {i}", shape(b)))
         notes = "\n\n".join(b.text for b in blocks if getattr(b, "type", None) == "text")
-        found, left_out = candidates(notes, searches)
+        found, left_out = read.candidates(notes, searches)
         say(_line("research", {
             "stop_reason": msg.stop_reason, "searches": len(searches),
             "searches_billed": S.billed_searches(ledger[0]["usage"]),
@@ -207,25 +157,8 @@ def run(store, day, client_factory, *, send: bool = False, now=None, env=None, l
             "cited_pages": len({c["url"] for c in cited if c["url"]}),
             "cited_characters": [len(c["text"]) for c in cited], "notes_characters": len(notes),
             "pages_found": len(found) + left_out, "pages_not_askable": left_out,
-            "pages_named_in_notes": sum(1 for _, named in found if named)}))
-        forced, asked = True, 0
-        for url, named in found:
-            if asked == cost.READ_PAGES:
-                break
-            kind = check(url)
-            row = {"public_body": pages.public_body(url), "named_in_notes": named,
-                   "says": kind["type"], "status": kind["status"], "requests": kind["asked"]}
-            if kind["ok"]:
-                asked += 1
-                got, forced = _read_one(client, url, forced, ledger, at)
-                row.update(got)
-            else:
-                row["outcome"] = "type not confirmed"
-            rows.append(row)
-            say(_line(f"page {len(rows)}", row))
-            if (row.get("input_tokens") or 0) > pages.LONG_INPUT:
-                say(_line("stopped", {"after_page": len(rows), "why": "a call read more than a page of text can hold"}))
-                break
+            "pages_named_in_notes": sum(1 for *_, named in found if named)}))
+        rows, _ = read.read(client, found, ledger, at, mp["cut"], lambda name, x: say(_line(name, x)), check)
     except Exception as e:  # noqa: BLE001 - an API or network failure: what was spent is still booked
         error = type(e).__name__
     usd = spent(ledger)

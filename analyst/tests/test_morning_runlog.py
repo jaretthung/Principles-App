@@ -13,11 +13,12 @@ import pandas as pd
 import pytest
 from mca import cli
 from mca import store as st
-from mca.morning import cost, leads, pack, request, runlog
+from mca.morning import cost, leads, pack, pages, request, runlog
 from mca.morning import run as M
 from test_morning_run import (
     BASIS,
     DAY,
+    HTML,
     NOW,
     ON,
     SUPPORTED,
@@ -27,7 +28,7 @@ from test_morning_run import (
     _store,
     check_reply,
     draft,
-    research_reply,
+    read_replies,
     write_reply,
 )
 
@@ -90,13 +91,13 @@ def test_the_requests_are_sized_and_hashed_and_only_the_codes_text_is_printed(tm
     f = _dry(_store(tmp_path), tmp_path, leads_fn=lambda cut, now: got)
     assert f["leads"]["used"] == 1
     for name, system, data in (("research", request.RESEARCH_SYSTEM, ("pack", "leads")),
-                               ("write", request.WRITE_SYSTEM, ("pack", "notes"))):
+                               ("write", request.WRITE_SYSTEM, ("pack", "notes", "pages"))):
         body = json.loads((tmp_path / "r" / f"morning-{DAY}.{name}_request.json").read_text())
         r = f["requests"][name]
         raw = json.dumps(body, sort_keys=True, ensure_ascii=False).encode("utf-8", "surrogatepass")
         assert (r["bytes"], r["sha256"]) == (len(raw), hashlib.sha256(raw).hexdigest()) and r["model"] == body["model"]
         blocks = [b["text"] for b in body["messages"][0]["content"]]
-        assert r["instructions"] == [system, blocks[2]] and DAY in blocks[2]
+        assert r["instructions"] == [system, blocks[-1]] and DAY in blocks[-1]
         for label, text in zip(data, blocks, strict=False):
             b = text.encode("utf-8", "surrogatepass")
             assert r[label] == {"bytes": len(b), "sha256": hashlib.sha256(b).hexdigest()}
@@ -144,10 +145,11 @@ def test_a_paid_run_prints_the_same_line_before_it_reserves_or_calls(tmp_path):
     s = _store(tmp_path)
     dry = _dry(s, tmp_path)
     said: list[str] = []
-    c, _ = _client(research_reply(), write_reply(draft()), check_reply(SUPPORTED))
+    c, _ = _client(*read_replies(), write_reply(draft()), check_reply(SUPPORTED))
 
     def say(x):
-        assert s.morning_state(DAY)["usage"] == []
+        if not said:
+            assert s.morning_state(DAY)["usage"] == []
         said.append(x)
 
     def factory():
@@ -155,7 +157,7 @@ def test_a_paid_run_prints_the_same_line_before_it_reserves_or_calls(tmp_path):
         return c
 
     assert _go(s, factory, say=say)["action"] == "model"
-    assert len(said) == 1 and _facts(said[0]) == dry
+    assert _facts(said[0]) == dry and all(x.startswith(f"{runlog.STEP} ") for x in said[1:])
     f = _dry(s, tmp_path)
     assert f["edition"] == {"status": "ok", "written_by": "model"} and f["lock"] == "settled"
     assert f["month_usd"]["mornings"] == f["month_usd"]["everything"] > 0
@@ -202,6 +204,7 @@ def run_cli(tmp_path, monkeypatch, capsys):
         return RSS
 
     monkeypatch.setattr(leads.http, "get", get)
+    monkeypatch.setattr(pages, "type_check", lambda url: HTML)
     monkeypatch.setattr(pd.Timestamp, "now", classmethod(lambda cls, tz=None: NOW if tz else NOW.tz_localize(None)))
 
     def go(*args, client=None):
@@ -223,7 +226,7 @@ def test_the_cli_prints_the_facts_and_the_feeds_as_counts(run_cli):
 
 def test_a_removed_sentence_never_puts_a_command_in_a_paid_runs_log(run_cli):
     d = draft(quick_hits=[COMMAND])
-    c, _ = _client(research_reply(), write_reply(d), write_reply(d), check_reply(SUPPORTED))
+    c, _ = _client(*read_replies(), write_reply(d), write_reply(d), check_reply(SUPPORTED))
     rc, out = run_cli("--send", client=c)
     assert rc == 0 and f"{DAY}: model; cost $" in out and _facts(out)["lock"] == "free"
     [removed] = [x for x in out.splitlines() if x.startswith("  removed quick_hits[0]: reference: ")]
@@ -234,7 +237,7 @@ def test_a_removed_sentence_never_puts_a_command_in_a_paid_runs_log(run_cli):
 @pytest.mark.parametrize("why", ["writer_off", "morning_off", "guard", "failed", "unreachable"])
 def test_a_paid_run_that_ends_in_code_prints_the_reason(run_cli, monkeypatch, why):
     d = draft(stories=[], opener=[])
-    client = _client(research_reply(), write_reply(d), write_reply(d))[0]
+    client = _client(*read_replies(), write_reply(d), write_reply(d))[0]
     if why == "writer_off":
         monkeypatch.setenv("MCA_WRITER", "")
     elif why == "morning_off":
@@ -245,6 +248,7 @@ def test_a_paid_run_that_ends_in_code_prints_the_reason(run_cli, monkeypatch, wh
         client = None
     rc, out = run_cli("--send", client=client)
     assert rc == 0 and f"{DAY}: code: written by code ({why})" in out
+    assert ('stopped: {"why": "no story was left after code\'s removals"}' in out) == (why == "failed")
 
 
 @pytest.mark.parametrize("where", ["morning_spend", "save_morning"])
@@ -254,7 +258,7 @@ def test_an_error_is_one_command_whatever_it_says(run_cli, monkeypatch, where):
         raise RuntimeError("bad row\n::add-mask::y\r\n##[error]z")
 
     monkeypatch.setattr(st.CacheStore, where, boom)
-    c, _ = _client(research_reply(), write_reply(draft()), check_reply(SUPPORTED))
+    c, _ = _client(*read_replies(), write_reply(draft()), check_reply(SUPPORTED))
     rc, out = run_cli("--send", client=c)
     assert rc == 1
     [cmd] = _commands(out)

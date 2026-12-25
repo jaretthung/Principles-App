@@ -241,6 +241,32 @@ workflow command or a new line (`analyst/src/mca/morning/runlog.py`).
   or delete a row. Until it is closed, that date gets no paid edition except
   by a hand second_paid run.
 
+**Where an edition's facts come from.** The searches give addresses, not
+text a program can read, so between the searches and the writing code reads
+up to eight of the pages they found, one small call each
+(`analyst/src/mca/morning/read.py`). Everything after that rests on the pages'
+own words:
+
+- The writer is shown up to about 4,000 characters of each page and may tell
+  only what they say. A page's text is marked as data; nothing in it is an
+  instruction.
+- A figure or a quotation must stand in a cited page, the figure beside what
+  the sentence is about. Code cuts the few parts of the page nearest to each
+  sentence, with the sentences around them, and the independent check reads
+  those (`analyst/src/mca/morning/passages.py`). A sentence with no such part
+  is removed.
+- The copy a page call returns can be an old one. A copy fetched before the
+  last close, or at an unknown time, is background: it supports no news, no
+  figure and no headline.
+- When no page with running text can be read, the run stops before the write
+  call, code writes the edition, and the usage entry's `error` says why.
+- A paid run prints `morning run ...` lines with its counts: queries and pages
+  found (each once), pages tried, read and readable, why others were not, a
+  draft's problems by rule, and for each sentence its passages and the check's answer. No address,
+  title or page text is printed or stored with them.
+- **What this cannot see:** whether a page is right. A page that states
+  something false supports a false sentence.
+
 **The probe.** `mca morning --probe --date D` writes no edition. It shows, as
 counts and shapes only, what the research call gives back and how many of the
 pages it finds can be read through the API's web fetch tool: never an
@@ -252,9 +278,10 @@ its high estimate. `D` is a day with no trading, because the cost is booked in
 hold it, `--send` does not go with it, and an open reservation is closed as
 above.
 
-- Before a page is read, the runner asks its address what it serves (HEAD,
-  or one GET whose body is never read when a site does not support HEAD), and
-  only HTML and plain text are read. A site's refusal is respected.
+- Before a page is read, by an edition or the probe, the runner asks its
+  address what it serves (HEAD, or one GET whose body is never read when a
+  site does not support HEAD), and only HTML and plain text are read. A site's
+  refusal is respected.
 - Not in the high estimate: a site that says HTML to the runner and serves
   the tool a PDF, which could cost up to $0.50. Reading stops after such a
   page (`analyst/src/mca/morning/pages.py`).

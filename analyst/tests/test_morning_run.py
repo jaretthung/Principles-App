@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 from mca import store as st
 from mca.morning import contract as C
-from mca.morning import cost, pack
+from mca.morning import cost, pack, pages
 from mca.morning import render as R
 from mca.morning import run as M
 from test_send import FakeClient, _msg, _Stream, _text
@@ -22,8 +22,13 @@ DAY, BASIS = "2024-12-04", "2024-12-03"
 NOW = pd.Timestamp("2024-12-04T10:10:00Z")          # 05:10 New York
 URL = "https://example.com/markets/fed-governor-inflation"
 OLD = "https://example.com/2024/12/01/background-on-rates"
-PASSAGE = "Fed Governor Smith said inflation was 2.9% in October and that the comments matter for bond yields."
-OLD_PASSAGE = "Two-year yields have risen this quarter as investors priced fewer rate cuts."
+FED = ("Fed Governor Smith said on Tuesday evening that inflation was 2.9% in October, a little above the goal. "
+       "The comments matter for bond yields, according to the report, because they bear on the path of policy. "
+       "Governor Smith spoke at a dinner in Chicago and took no questions after the speech.")
+RATES = ("Two-year Treasury yields have risen this quarter as investors priced out rate cuts by the Federal Reserve. "
+         "The move began after the September meeting and has gone on through most of the autumn. "
+         "Longer yields have moved less, and the gap between the two has narrowed.")
+MENU = "Menu\nMarkets\nSubscribe now\n"
 ON = {"MCA_WRITER": "on"}
 
 
@@ -37,19 +42,44 @@ def _store(tmp_path) -> st.CacheStore:
     return st.CacheStore(tmp_path)
 
 
-def _cite(url, text):
-    return NS(type="web_search_result_location", url=url, cited_text=text)
-
-
-def research_reply(page_age="5 hours ago"):
+def research_reply(page_age="5 hours ago", old_age="December 1, 2024", more=()):
+    """As the provider answers this request (the paid probe, 2026-12-25): the searches run from code the model wrote,
+    the same one twice, and no text block has a citation."""
+    by = {"type": "code_execution_20260120", "tool_id": "c1"}
+    found = [NS(url=URL, title="Fed governor on inflation", page_age=page_age),
+             NS(url=OLD, title="Background on rates", page_age=old_age), *more]
     return _msg([
-        NS(type="server_tool_use", name="web_search", id="s1", input={"query": "fed governor inflation"}),
-        NS(type="web_search_tool_result", tool_use_id="s1", content=[
-            NS(url=URL, title="Fed governor on inflation", page_age=page_age),
-            NS(url=OLD, title="Background on rates", page_age="December 1, 2024")]),
-        NS(type="text", text="A Fed governor spoke on inflation overnight.",
-           citations=[_cite(URL, PASSAGE), _cite(OLD, OLD_PASSAGE)]),
-    ], model=cost.RESEARCH_MODEL, server_tool_use={"web_search_requests": 1})
+        NS(type="server_tool_use", name="code_execution", id="c1", input={"code": "..."}, caller={"type": "direct"}),
+        NS(type="server_tool_use", name="web_search", id="s1", input={"query": "fed governor inflation"}, caller=by),
+        NS(type="web_search_tool_result", tool_use_id="s1", content=found, caller=by),
+        NS(type="code_execution_tool_result", tool_use_id="c1", content=NS(type="encrypted_code_execution_result")),
+        NS(type="server_tool_use", name="web_search", id="s2", input={"query": "Fed governor  inflation"}, caller=by),
+        NS(type="web_search_tool_result", tool_use_id="s2", content=found, caller=by),
+        NS(type="text", text="A Fed governor spoke on inflation overnight."),
+        NS(type="text", text=f"Smith's speech, {URL}, published in the evening."),
+    ], model=cost.RESEARCH_MODEL, server_tool_use={"web_search_requests": 2})
+
+
+def page_reply(text=MENU + FED, at="2024-12-04T10:10:00Z", **usage):
+    return _msg([NS(type="server_tool_use", name="web_fetch", id="f1", input={"url": "x"}),
+                 NS(type="web_fetch_tool_result", tool_use_id="f1", content=NS(
+                     type="web_fetch_result", url="x", retrieved_at=at, content=NS(
+                         type="document", source=NS(type="text", media_type="text/plain", data=text)))),
+                 _text("done")], model=pages.READ_MODEL, input_tokens=3300, output_tokens=60, **usage)
+
+
+def refused_page(code="url_not_accessible"):
+    return _msg([NS(type="web_fetch_tool_result", tool_use_id="f1",
+                    content=NS(type="web_fetch_tool_result_error", error_code=code)), _text("I could not open it.")],
+                stop="max_tokens", model=pages.READ_MODEL)
+
+
+def read_replies():
+    """The research and its two pages, read in the notes' order."""
+    return [research_reply(), page_reply(), page_reply(MENU + RATES)]
+
+
+HTML = {"ok": True, "type": "html", "status": 200, "asked": ["HEAD"]}
 
 
 def draft(**over):
@@ -59,8 +89,8 @@ def draft(**over):
             "tag": "fed", "headline": "Fed governor speaks on inflation",
             "what_happened": ["Fed Governor Smith said inflation was 2.9% in October {{source:1}}."],
             "why_state": "reported",
-            "why": ["The comments matter for bond yields, the report says {{source:1}}.",
-                    "Two-year yields have risen this quarter as rate cuts were priced out {{source:2}}."],
+            "why": ["The comments bear on the path of policy at the Fed {{source:1}}.",
+                    "Two-year Treasury yields have risen this quarter as rate cuts were priced out {{source:2}}."],
             "reading": [], "cause_type": "central_bank", "via": ["rates"],
             "channel": "Expected rates feed through to bond prices.", "moved": ["DGS2"], "principle_ids": [],
             "watch": ""}],
@@ -94,12 +124,13 @@ def _client(*replies):
 def _go(s, factory, **kw):
     kw.setdefault("env", ON)
     kw.setdefault("now", NOW)
+    kw.setdefault("check", lambda url: HTML)       # no address is asked in tests
     return M.run(s, DAY, factory, **kw)
 
 
 def test_a_model_edition_is_written_checked_and_its_spend_settled(tmp_path):
     s = _store(tmp_path)
-    c, f = _client(research_reply(), write_reply(draft()), check_reply(SUPPORTED))
+    c, f = _client(*read_replies(), write_reply(draft()), check_reply(SUPPORTED))
     out = _go(s, f)
     assert out["action"] == "model", out
     ed = s.morning_state(DAY)["edition"]
@@ -108,8 +139,9 @@ def test_a_model_edition_is_written_checked_and_its_spend_settled(tmp_path):
     assert [x["url"] for x in r["sources"]] == [URL, OLD]
     assert r["sources"][0]["precision"] == "hour" and r["sources"][1]["background"] is True
     assert r["few_stories_note"] == C.few_stories(1)
-    # research, write, check: three calls; the research call's search cap is the fitted one
-    assert len(c.sent) == 3
+    # research, two pages, write, check: five calls; the research call's search cap is the fitted one
+    assert [b["model"] for b in c.sent] == [cost.RESEARCH_MODEL, *[pages.READ_MODEL] * 2, cost.WRITE_MODEL,
+                                            pages.READ_MODEL]
     assert c.sent[0]["tools"][0]["max_uses"] == out["searches"] <= cost.MORNING_SEARCHES
     rows = s.morning_state(DAY)["usage"]
     assert [x["kind"] for x in rows] == ["reserved", "settled"]
@@ -120,7 +152,7 @@ def test_a_model_edition_is_written_checked_and_its_spend_settled(tmp_path):
 
 def test_a_model_edition_is_kept_and_force_does_not_lift_the_one_paid_run(tmp_path):
     s = _store(tmp_path)
-    _go(s, _client(research_reply(), write_reply(draft()), check_reply(SUPPORTED))[1])
+    _go(s, _client(*read_replies(), write_reply(draft()), check_reply(SUPPORTED))[1])
     called = []
     kept = _go(s, lambda: called.append(1))
     assert kept["action"] == "kept" and not called
@@ -132,9 +164,9 @@ def test_a_model_edition_is_kept_and_force_does_not_lift_the_one_paid_run(tmp_pa
 
 def test_second_paid_passes_the_lock_and_records_the_replaced_render(tmp_path):
     s = _store(tmp_path)
-    _go(s, _client(research_reply(), write_reply(draft()), check_reply(SUPPORTED))[1])
+    _go(s, _client(*read_replies(), write_reply(draft()), check_reply(SUPPORTED))[1])
     before = M.render_hash(s.morning_state(DAY)["edition"]["render"])
-    out = _go(s, _client(research_reply(), write_reply(draft()), check_reply(SUPPORTED))[1], force=True,
+    out = _go(s, _client(*read_replies(), write_reply(draft()), check_reply(SUPPORTED))[1], force=True,
               second_paid=True)
     assert out["action"] == "model"
     rows = s.morning_state(DAY)["usage"]
@@ -145,12 +177,12 @@ def test_second_paid_passes_the_lock_and_records_the_replaced_render(tmp_path):
 
 def test_a_model_edition_is_never_replaced_by_codes(tmp_path):
     s = _store(tmp_path)
-    _go(s, _client(research_reply(), write_reply(draft()), check_reply(SUPPORTED))[1])
+    _go(s, _client(*read_replies(), write_reply(draft()), check_reply(SUPPORTED))[1])
     before = s.morning_state(DAY)["edition"]["render"]
     called = []
     off = _go(s, lambda: called.append(1), force=True, env={"MCA_MORNING": "off", "MCA_WRITER": "on"})
     assert off["action"] == "kept" and "morning_off" in off["note"] and not called
-    failed = _go(s, _client(research_reply(), *[_msg([], stop="refusal", model=cost.WRITE_MODEL)] * 2)[1],
+    failed = _go(s, _client(*read_replies(), *[_msg([], stop="refusal", model=cost.WRITE_MODEL)] * 2)[1],
                  force=True, second_paid=True)
     assert failed["action"] == "kept" and not failed["ok"] and "failed" in failed["note"] and failed["spent_usd"] > 0
     assert s.morning_state(DAY)["edition"]["render"] == before
@@ -168,7 +200,7 @@ def test_a_run_that_spent_nothing_is_released_and_retried(tmp_path):
     assert s.morning_state(DAY)["edition"]["reason"] == "unreachable"
     assert [x["kind"] for x in s.morning_state(DAY)["usage"]] == ["reserved", "released"]
     # a code edition is retried, and the released try frees the next generation of the lock
-    again = _go(s, _client(research_reply(), write_reply(draft()), check_reply(SUPPORTED))[1])
+    again = _go(s, _client(*read_replies(), write_reply(draft()), check_reply(SUPPORTED))[1])
     assert again["action"] == "model"
     rows = s.morning_state(DAY)["usage"]
     assert [(x["kind"], x["gen"]) for x in rows] == [("reserved", 0), ("released", 0), ("reserved", 1),
@@ -177,7 +209,7 @@ def test_a_run_that_spent_nothing_is_released_and_retried(tmp_path):
 
 def test_a_spent_run_that_failed_holds_the_date(tmp_path):
     s = _store(tmp_path)
-    research_only = [research_reply(), _msg([], stop="refusal", model=cost.WRITE_MODEL),
+    research_only = [*read_replies(), _msg([], stop="refusal", model=cost.WRITE_MODEL),
                      _msg([], stop="refusal", model=cost.WRITE_MODEL)]
     out = _go(s, _client(*research_only)[1])
     assert out["action"] == "code" and out["reason"] == "failed" and out["spent_usd"] > 0
@@ -214,7 +246,7 @@ def _withhold(root):
 
 def test_a_withheld_edition_is_never_replaced(tmp_path):
     s = _store(tmp_path)
-    _go(s, _client(research_reply(), write_reply(draft()), check_reply(SUPPORTED))[1])
+    _go(s, _client(*read_replies(), write_reply(draft()), check_reply(SUPPORTED))[1])
     _withhold(tmp_path)
     called = []
     for kw in ({}, {"force": True}, {"force": True, "second_paid": True}):
@@ -228,14 +260,14 @@ def test_a_hold_placed_while_a_run_is_in_its_calls_is_kept(tmp_path):
     hold (store.save_morning's own rule), and the run's spend is still recorded."""
     s = _store(tmp_path)
     _go(s, None, env={"MCA_MORNING": "off", "MCA_WRITER": "on"})          # code's edition, free
-    c = FakeClient([research_reply(), write_reply(draft()), check_reply(SUPPORTED)])
+    c = FakeClient([*read_replies(), write_reply(draft()), check_reply(SUPPORTED)])
 
     def factory():
         _withhold(tmp_path)          # after the run's check of the stored edition, before its save
         return c
 
     out = _go(s, factory)
-    assert out["action"] == "kept" and not out["ok"] and "withheld" in out["note"] and len(c.sent) == 3
+    assert out["action"] == "kept" and not out["ok"] and "withheld" in out["note"] and len(c.sent) == 5
     ed = s.morning_state(DAY)["edition"]
     assert ed["status"] == "withheld" and ed["written_by"] == "code" and ed["render"]["status"] == "withheld"
     assert [x["kind"] for x in s.morning_state(DAY)["usage"]] == ["code", "reserved", "settled"]
@@ -243,7 +275,7 @@ def test_a_hold_placed_while_a_run_is_in_its_calls_is_kept(tmp_path):
 
 def test_the_cache_store_save_keeps_a_hold_and_a_model_edition_against_codes(tmp_path):
     s = _store(tmp_path)
-    _go(s, _client(research_reply(), write_reply(draft()), check_reply(SUPPORTED))[1])
+    _go(s, _client(*read_replies(), write_reply(draft()), check_reply(SUPPORTED))[1])
     model = s.morning_state(DAY)["edition"]["render"]
     code = R.code_edition(pack.build(s, DAY, NOW), "guard")
     assert s.save_morning(DAY, code, None, BASIS, None) is False
@@ -303,9 +335,9 @@ def test_a_research_stream_that_dies_mid_call_leaves_the_reservation_open_and_ho
 def test_a_write_stream_that_dies_after_research_was_recorded_leaves_the_reservation_open(tmp_path):
     """The ledger holds research's cost, but the dead call's is unknown: a partly recorded run is not settled."""
     s = _store(tmp_path)
-    c = Faulty([research_reply(), BROKEN])
+    c = Faulty([*read_replies(), BROKEN])
     out = _go(s, lambda: c)
-    assert out["action"] == "code" and out["reason"] == "unreachable" and out["spent_usd"] > 0 and len(c.sent) == 2
+    assert out["action"] == "code" and out["reason"] == "unreachable" and out["spent_usd"] > 0 and len(c.sent) == 4
     assert f"a reservation for {DAY} is open" in out["error"] and "second_paid" in out["error"]
     assert [x["kind"] for x in s.morning_state(DAY)["usage"]] == ["reserved"]
     assert s.morning_state(DAY)["edition"]["reason"] == "unreachable"
@@ -315,7 +347,7 @@ def test_a_write_stream_that_dies_after_research_was_recorded_leaves_the_reserva
 
 def test_a_check_stream_that_dies_mid_call_leaves_the_reservation_open(tmp_path):
     s = _store(tmp_path)
-    out = _go(s, lambda: Faulty([research_reply(), write_reply(draft()), BROKEN]))
+    out = _go(s, lambda: Faulty([*read_replies(), write_reply(draft()), BROKEN]))
     assert out["action"] == "code" and out["reason"] == "failed" and out["spent_usd"] > 0   # the check failed closed
     assert f"a reservation for {DAY} is open" in out["error"]
     assert [x["kind"] for x in s.morning_state(DAY)["usage"]] == ["reserved"]
@@ -359,18 +391,18 @@ def test_a_sentence_that_fails_twice_is_removed_and_the_rest_is_printed(tmp_path
     s = _store(tmp_path)
     bad = draft()
     bad["stories"][0]["what_happened"].append("Inflation was 3.1% in October {{source:1}}.")   # not in the passage
-    c, f = _client(research_reply(), write_reply(bad), write_reply(bad), check_reply(SUPPORTED))
+    c, f = _client(*read_replies(), write_reply(bad), write_reply(bad), check_reply(SUPPORTED))
     out = _go(s, f)
     assert out["action"] == "model"
     assert [x["where"] for x in out["removed"]] == ["stories[0].what_happened[1]"]
     assert "3.1%" not in json.dumps(s.morning_state(DAY)["edition"]["render"])
-    assert "3.1%" in c.sent[2]["messages"][0]["content"][-1]["text"]   # the rewrite listed it
+    assert "3.1%" in c.sent[4]["messages"][0]["content"][-1]["text"]   # the rewrite listed it
 
 
 def test_the_check_removes_what_it_does_not_find_supported(tmp_path):
     s = _store(tmp_path)
     v = {**SUPPORTED, "stories[0].why[0]": "not_stated"}
-    out = _go(s, _client(research_reply(), write_reply(draft()), check_reply(v))[1])
+    out = _go(s, _client(*read_replies(), write_reply(draft()), check_reply(v))[1])
     assert out["action"] == "model"
     assert [x["where"] for x in out["removed"]] == ["stories[0].why[0]"]
     assert out["removed"][0]["why"].startswith("check: ")
@@ -380,18 +412,18 @@ def test_a_story_whose_headline_the_check_does_not_find_supported_is_not_printed
     """A headline cites nothing, so the check reads it against the pages its what_happened cites, and the story
     goes whole when they do not state it."""
     s = _store(tmp_path)
-    d = draft(quick_hits=["The governor spoke in the evening {{source:1}}."])
+    d = draft(quick_hits=["Governor Smith spoke at a dinner {{source:1}}."])
     d["stories"].append({**d["stories"][0], "headline": "Fed governor calls for a cut", "why": [],
                          "why_state": "unexplained"})
     v = {**SUPPORTED, "stories[1].what_happened[0]": "supported", "stories[1].headline": "not_stated",
          "quick_hits[0]": "supported"}
-    c, f = _client(research_reply(), write_reply(d), check_reply(v))
+    c, f = _client(*read_replies(), write_reply(d), check_reply(v))
     out = _go(s, f)
     assert out["action"] == "model", out
     assert [(x["where"], x["why"].split(":")[0]) for x in out["removed"]] == [("stories[1]", "check")]
     r = s.morning_state(DAY)["edition"]["render"]
     assert [x["headline"] for x in r["stories"]] == ["Fed governor speaks on inflation"]
-    sent = c.sent[2]["messages"][0]["content"]
+    sent = c.sent[4]["messages"][0]["content"]
     its = {i["id"]: i for i in json.loads(sent[len("<items>\n"):-len("\n</items>")])["items"]}
     assert its["stories[1].headline"]["text"] == "Fed governor calls for a cut"
     assert its["stories[1].headline"]["passages"] == its["stories[1].what_happened[0]"]["passages"] != []
@@ -406,20 +438,20 @@ def test_a_headline_keeps_the_rules_on_words(tmp_path, headline, rule):
     d = draft()
     d["stories"].append({**d["stories"][0], "headline": headline})
     v = {**SUPPORTED, **{k.replace("[0]", "[1]", 1): x for k, x in SUPPORTED.items() if k.startswith("stories")}}
-    out = _go(s, _client(research_reply(), write_reply(d), write_reply(d), check_reply(v))[1])
+    out = _go(s, _client(*read_replies(), write_reply(d), write_reply(d), check_reply(v))[1])
     assert out["action"] == "model", out
     [gone] = out["removed"]
     assert gone["where"] == "stories[1]" and gone["why"].startswith(f"{rule}: ")
 
 
 @pytest.mark.parametrize("words, rule", [
-    ("Oil climbed to a record", "superlative"), ("Stocks fell in a crash", "alarm"),
-    ("The remarks suggest a slower path", "reading_words")])
+    ("The speech by Smith was a record", "superlative"), ("The dinner in Chicago ended in a crash", "alarm"),
+    ("The remarks of Smith suggest a slower path", "reading_words")])
 def test_a_sentence_keeps_the_rules_on_words(tmp_path, words, rule):
     s = _store(tmp_path)
     d = draft()
     d["stories"][0]["what_happened"].append(words + " {{source:1}}.")
-    out = _go(s, _client(research_reply(), write_reply(d), write_reply(d), check_reply(SUPPORTED))[1])
+    out = _go(s, _client(*read_replies(), write_reply(d), write_reply(d), check_reply(SUPPORTED))[1])
     [gone] = out["removed"]
     assert gone["where"] == "stories[0].what_happened[1]" and gone["why"].startswith(f"{rule}: ")
 
@@ -427,17 +459,19 @@ def test_a_sentence_keeps_the_rules_on_words(tmp_path, words, rule):
 def test_nothing_supported_falls_to_code(tmp_path):
     s = _store(tmp_path)
     v = {k: "contradicted" for k in SUPPORTED}
-    out = _go(s, _client(research_reply(), write_reply(draft()), check_reply(v))[1])
+    out = _go(s, _client(*read_replies(), write_reply(draft()), check_reply(v))[1])
     assert out["action"] == "code" and out["reason"] == "failed" and out["spent_usd"] > 0
     assert s.morning_state(DAY)["edition"]["render"]["stories"] == []
 
 
 def test_a_day_only_source_on_the_cuts_date_cannot_tell_what_happened(tmp_path):
     s = _store(tmp_path)
-    c, f = _client(research_reply(page_age="December 3, 2024"), write_reply(draft()), write_reply(draft()))
+    c, f = _client(research_reply(page_age="December 3, 2024"), *read_replies()[1:], write_reply(draft()),
+                   write_reply(draft()))
     out = _go(s, f)
     assert out["action"] == "code" and out["reason"] == "failed"
-    assert len(c.sent) == 3   # research and two drafts: nothing was left to check
+    assert len(c.sent) == 5   # research, two pages and two drafts: nothing was left to check
+    assert "no story was left" in out["usage"]["error"]
 
 
 def test_blocked_before_the_migration_and_none_without_a_close(tmp_path):

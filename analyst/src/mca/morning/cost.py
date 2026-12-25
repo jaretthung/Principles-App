@@ -2,8 +2,8 @@
 
 The method and the prices are brief/cost.py's (PRICES, WEB_SEARCH_PER_1000, CACHE_WRITE, TOOL_SYSTEM_TOKENS, read
 2026-11-29), imported, not copied; the sizes are the morning's own guesses until the first dry run measures them
-(ASSUMPTIONS). Three calls: research (RESEARCH_MODEL, web search), write (WRITE_MODEL, no tools, up to two attempts),
-and the independent check (CHECK_MODEL).
+(ASSUMPTIONS). The calls: research (RESEARCH_MODEL, web search), up to READ_PAGES page reads (pages.READ_MODEL), write
+(WRITE_MODEL, no tools, up to two attempts), and the independent check (CHECK_MODEL).
 
 Guards (the planner, 2026-12-08), all on the high estimate and all before the reservation:
   - MORNING_CAP_USD per edition, its own constant beside the nightly's DAILY_CAP_USD; over it, the searches are
@@ -33,10 +33,13 @@ MORNING_MONTH_USD = 35.00              # the morning's own ceiling a UTC month, 
 MORNING_SEARCHES = 8                   # max_uses of the research call's web search
 SEARCH_FLOOR = 6                       # searches are lowered to fit the cap, never below this
 CHECK_MAX_TOKENS = 4000
+CHECK_CHARS = 180_000                  # characters of passages in the check's one call (check.items): with the rest of
+                                       # its text under 100,000 tokens, where the model's price rises fivefold
 WRITE_ATTEMPTS = 2
 READ_PAGES = 8                         # pages read through the web fetch tool (pages.py), one call each
 READ_TRIES = 6                         # times a page may count as input in its call, at the high end: the documentation
-                                       # does not say how often a forced call repeats; max_tokens leaves room for six
+                                       # does not say how often a forced call repeats. max_tokens bounds each try's
+                                       # reply, not the call's: one wrote 343 with 256 allowed (the probe, 2026-12-25)
 # The reading model's rates for a call whose prompt is over LONG_PROMPT tokens (platform.claude.com, the pricing page,
 # read 2026-12-25). brief/cost.py prices prompts under it: no other call comes near, but a PDF read as a page can.
 LONG_PROMPT = 100_000
@@ -53,7 +56,9 @@ ASSUMPTIONS: dict[str, dict[str, Any]] = {
     "write_output": {"low": 1500, "high": 3500, "why": "a morning draft as JSON"},
     "write_thinking": {"low": 2000, "high": 16000, "why": "adaptive thinking"},
     "write_attempts": {"low": 1, "high": WRITE_ATTEMPTS, "why": "high: one rewrite"},
-    "check_input": {"low": 1500, "high": 4000, "why": "each sentence and its source's passages"},
+    "pages_into_write": {"low": 5 * 1000, "high": READ_PAGES * 1700,
+                         "why": "each read page's excerpt (passages.EXCERPT_CHARS), address and title"},
+    "check_input": {"low": 8000, "high": 77_000, "why": "each sentence and its passages; high: CHECK_CHARS, the rest"},
     "check_output": {"low": 300, "high": CHECK_MAX_TOKENS, "why": "high: the call's max_tokens"},
 }
 
@@ -73,6 +78,17 @@ def _chars(body: dict) -> tuple[int, int]:
             cached += n if blk.get("cache_control") else 0
     total += len(str(((body.get("output_config") or {}).get("format") or {}).get("schema") or ""))
     return total, cached
+
+
+def _pages_usd(case: str) -> float:
+    """The page reads. High: every page at the tool's limit and a tenth over (the limit is approximate), READ_TRIES
+    times over, each try with a whole reply. Low: five ordinary pages, each counted once."""
+    from .pages import CONTENT_TOKENS, READ_MAX_TOKENS, READ_MODEL
+
+    n, tokens, tries, reply = {"low": (5, 2500, 1, 50),
+                               "high": (READ_PAGES, CONTENT_TOKENS * 1.1, READ_TRIES, READ_MAX_TOKENS)}[case]
+    p = PRICES[READ_MODEL]
+    return n * tries * ((tokens + READ_OWN_TOKENS) * p["input"] + reply * p["output"]) / 1e6
 
 
 def estimate(research: dict, write: dict, searches: int | None = None) -> dict:
@@ -95,7 +111,7 @@ def estimate(research: dict, write: dict, searches: int | None = None) -> dict:
         else:
             reread = sum(base + i * r for i in range(s + 1)) - first
             research_in = 2 * first
-        notes = A["notes_into_write"][case]
+        notes = A["notes_into_write"][case] + A["pages_into_write"][case]
         write_in = w_chars / cpt + notes
         prefix = w_cached / cpt + notes
         k = A["write_attempts"][case]
@@ -107,6 +123,7 @@ def estimate(research: dict, write: dict, searches: int | None = None) -> dict:
             "write_input": (write_in - prefix) * k * wp["input"] / 1e6,
             "write_cache": (prefix * CACHE_WRITE * wp["input"] + prefix * (k - 1) * wp["cache_read"]) / 1e6,
             "write_output": write_out * wp["output"] / 1e6,
+            "pages": _pages_usd(case),
             "check": (A["check_input"][case] * cp["input"] + A["check_output"][case] * cp["output"]) / 1e6,
         }
         usd["total"] = sum(usd.values())
@@ -165,20 +182,16 @@ def long_read(record: dict) -> dict:
 
 def probe_estimate(body: dict) -> dict:
     """Low and high cost of the probe (probe.py) from its research request: that one call, then READ_PAGES pages.
-    High: the call's whole max_tokens; every page at the tool's limit and a tenth over (the limit is approximate),
-    counted READ_TRIES times. Low: a short answer and five ordinary pages, each counted once."""
-    from .pages import CONTENT_TOKENS, READ_MAX_TOKENS, READ_MODEL
-
+    High: the call's whole max_tokens. Low: a short answer. The pages as _pages_usd counts them."""
     cap = next(t["max_uses"] for t in body["tools"] if t.get("name") == "web_search")
     both = estimate(body, {}, cap)
-    rp, p = PRICES[RESEARCH_MODEL], PRICES[READ_MODEL]
-    size = {"low": (5, 2500, 1, 50), "high": (READ_PAGES, CONTENT_TOKENS * 1.1, READ_TRIES, READ_MAX_TOKENS)}
+    rp = PRICES[RESEARCH_MODEL]
     out = {}
-    for case, (n, tokens, tries, reply) in size.items():
+    for case in ("low", "high"):
         usd = {
             "research_input": both[case]["usd"]["research_input"], "web_search": both[case]["usd"]["web_search"],
             "research_output": (body["max_tokens"] if case == "high" else 2000) * rp["output"] / 1e6,
-            "pages": n * (tries * (tokens + READ_OWN_TOKENS) * p["input"] + reply * p["output"]) / 1e6,
+            "pages": _pages_usd(case),
         }
         out[case] = {**{k: round(v, 4) for k, v in usd.items()}, "total": round(sum(usd.values()), 4)}
     return out

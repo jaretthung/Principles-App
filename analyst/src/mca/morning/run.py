@@ -18,10 +18,12 @@ Before anything is sent:
     edition is kept and otherwise code writes it (reason guard). Only --second-paid passes the lock; --force
     does not.
 
-Then: research (RESEARCH_MODEL, web search), the write call (WRITE_MODEL; a draft with problems gets one rewrite
-with them listed, and the second draft's problems are removed sentence by sentence), the independent check
-(remove-only), the render, and contract.check. Nothing left (no story), a render that fails the contract, or a
-call that fails: code writes it (reason failed, or unreachable when the model could not be reached).
+Then: research (RESEARCH_MODEL, web search), the page reads (read.py; no page with running text ends the run before
+the write call is paid for), the write call (WRITE_MODEL; a draft with problems gets one rewrite with them listed, and
+the second draft's problems are removed sentence by sentence), the independent check (remove-only), the render, and
+contract.check. No page read, nothing left (no story), a render that fails the contract, or a call that fails: code
+writes it (reason failed, or unreachable when the model could not be reached), and the usage entry's error says which.
+Each step prints its counts (runlog.step). The pages' text lives in memory for the run alone.
 
 The reservation is closed before the edition is saved: 'settled' at what the calls cost, or 'released' when no
 call's stream ever opened (which frees the date for a retry). A settled run holds the date for good, even at $0
@@ -49,6 +51,7 @@ import json
 import os
 import re
 import time
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -61,7 +64,7 @@ from ..brief.writer import check_stripped
 from ..store import MorningLockHeld
 from . import check as K
 from . import contract as C
-from . import cost, fresh, pack, render, request, runlog
+from . import cost, fresh, pack, pages, read, render, request, runlog
 from . import draft as D
 
 SWITCH = "MCA_MORNING"
@@ -126,8 +129,9 @@ def search_results(searches: list[dict]) -> dict[str, dict]:
 
 
 def context(mp: dict, research: dict, started, leads: list[dict] | None) -> dict:
-    """What draft.validate and draft.sources_info read."""
-    return {"results": search_results(research.get("searches") or []), "passages": research.get("passages") or [],
+    """What draft.validate and draft.sources_info read. `pages` (the read copies, by address) and `shown` (every text
+    the write call was given that came from the web) are filled by the read step."""
+    return {"results": search_results(research.get("searches") or []), "pages": {}, "shown": [],
             "started": pd.Timestamp(started), "leads": leads or [], "written_at": mp["written_at"],
             "cut": mp["cut"], "gap": fresh.DAY_ONLY_MIN_GAP, "agenda": mp["agenda"], "rows": mp["markets"]["rows"],
             "principles": mp["principles"]}
@@ -200,13 +204,39 @@ def reduce(d: dict, ctx: dict, sch: dict, errors: list[dict]) -> tuple[dict | No
     return None, removed, errors
 
 
-def _write(client, mp: dict, body: dict, notes: str, ctx: dict, ledger: list) -> dict:
+_RANK = {"fresh": 0, "ambiguous": 1, "before": 2}
+
+
+def _read(client, research: dict, ctx: dict, ledger: list, at, say, check) -> tuple[dict, list[dict], str | None]:
+    """The read step: (its counts, the pages the writer is shown, why the run stops here or None). Fills ctx's `pages`
+    and `shown`."""
+    notes, searches = research.get("notes") or "", research.get("searches") or []
+    found, unasked = read.candidates(notes, searches, lambda u: _RANK[D.when(u, ctx)["status"]])
+    rows, ctx["pages"] = read.read(client, found, ledger, at, ctx["cut"], lambda n, x: say(runlog.step(n, x)), check)
+    n = read.counts(rows, searches, len(found) + unasked, sum(1 for *_, named in found if named))
+    say(runlog.step("pages", n))
+    shown = [{"url": u, "title": (ctx["results"].get(u) or {}).get("title"),
+              "published": request.PUBLISHED[D.when(u, ctx)["status"]],
+              "text": c.page.excerpt(read.notes_about(notes, u, set(ctx["results"])))}
+             for u, c in ctx["pages"].items() if c.page.has_prose]
+    if not shown:
+        return n, [], (f"no page with running text could be read ({n['pages_found']} found, {n['tried']} tried, "
+                       f"{n['read']} read): the write call was not made")
+    ctx["shown"] = [*(p["text"] for p in shown), *([notes] if notes else [])]
+    return n, shown, None
+
+
+def _write(client, mp: dict, body: dict, notes: str, shown: list[dict], ctx: dict, ledger: list) -> dict:
     """Up to cost.WRITE_ATTEMPTS drafts: the first draft's problems go back once, listed; the last usable draft's
     problems are removed. Returns {attempts, draft (after removals) or None, removed, problems}."""
     body = copy.deepcopy(body)
     content = body["messages"][0]["content"]
-    for blk in content:
-        blk["text"] = blk["text"].replace(request.NOTES, notes or "(the research step returned no notes)")
+    fill = {request.NOTES: notes or "(the research step returned no notes)", request.PAGES: request.pages_block(shown)}
+    for blk in content:         # one placeholder a block: neither text can fill the other's
+        for mark, text in fill.items():
+            if mark in blk["text"]:
+                blk["text"] = blk["text"].replace(mark, text)
+                break
     base = list(content)
     sch = D.schema(mp)
     attempts: list[dict] = []
@@ -247,6 +277,38 @@ def _write(client, mp: dict, body: dict, notes: str, ctx: dict, ledger: list) ->
         kept, removed, left = reduce(a["draft"], ctx, sch, a["errors"] + mapped)
         return {"attempts": attempts, "draft": kept, "removed": removed, "problems": left}
     return {"attempts": attempts, "draft": None, "removed": [], "problems": attempts[-1]["problems"]}
+
+
+def _sentences(d: dict | None) -> int:
+    return sum(1 for _, field, _ in D._slots(d or {}) if field in ("opener", "what_happened", "why", "quick_hit"))
+
+
+def _draft(client, mp: dict, body: dict, research: dict, shown: list[dict], ctx: dict, ledger: list, result: dict,
+           say) -> tuple[dict | None, list[dict], str | None]:
+    """The write calls and the independent check: (the draft after every removal, the removals, why code writes the
+    edition instead or None)."""
+    w = _write(client, mp, body, research.get("notes") or "", shown, ctx, ledger)
+    result["write"] = {"attempts": len(w["attempts"]), "problems": w["problems"][:20]}
+    for i, a in enumerate(w["attempts"], 1):
+        say(runlog.step(f"draft {i}", {
+            "stop_reason": a["call"]["stop_reason"], "sentences": _sentences(a["draft"]) if isinstance(a["draft"], dict)
+            else None, "problems": len(a["problems"]), "by_rule": dict(Counter(e["rule"] for e in a["errors"]))}))
+    draft, removed = w["draft"], w["removed"]
+    if draft is None or not draft.get("stories"):
+        return draft, removed, ("no usable draft" if draft is None else "no story was left after code's removals")
+    chk = K.run(client, draft, D.sources_info(draft, ctx), S._stream,
+                lambda m: cost.long_read(S._call_record(m, "check")))
+    if chk["call"] is not None:
+        ledger.append(chk["call"])
+    result["check"] = {k: chk.get(k) for k in ("ok", "error", "verdicts")}
+    for c in chk["counts"]:
+        say(runlog.step("checked", c))
+    draft, gone = D.remove(draft, chk["errors"], "check: ")
+    last = w["attempts"][-1]["draft"]
+    say(runlog.step("sentences", {"written": _sentences(last) if isinstance(last, dict) else None,
+                                  "printed": _sentences(draft), "check_answered": chk["ok"]}))
+    left = None if draft["stories"] else "no story was left after the independent check"
+    return draft, removed + gone, f"{left}: {chk['error']}"[:400] if left and chk["error"] else left
 
 
 def usage_entry(now, written_by: str, reason: str | None, ledger: list | None = None, **kw) -> dict:
@@ -301,10 +363,11 @@ def _code(store, mp: dict, reason: str, now, out: dict, model_stored: bool = Fal
 
 
 def run(store, day, client_factory, *, force: bool = False, second_paid: bool = False, now=None, env=None,
-        leads_fn=None, say=runlog.quiet, feeds: dict | None = None) -> dict:
+        leads_fn=None, say=runlog.quiet, feeds: dict | None = None, check=None) -> dict:
     """Write and save `day`'s edition (the module docstring). `client_factory()` makes the API client, called only
     once the reservation holds. `leads_fn(cut, now)` returns the leads (leads.fetch on the runner). `say` gets
-    the facts to read (runlog.line) before the reservation; `feeds` is the counts dict leads_fn fills."""
+    the facts to read (runlog.line) before the reservation and each step's counts after its calls; `feeds` is the
+    counts dict leads_fn fills; `check(address)` asks what a page serves before it is read (pages.type_check)."""
     now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="UTC")
     day = pd.Timestamp(day).date().isoformat()
     out: dict[str, Any] = {"date": day}
@@ -374,21 +437,13 @@ def run(store, day, client_factory, *, force: bool = False, second_paid: bool = 
         research = S.research(client, research_b, count_tokens=False, ledger=ledger)
         result["research"] = {k: research.get(k) for k in ("stop_reason", "searches_billed", "budget_stop")}
         ctx = context(mp, research, started, leads)
-        w = _write(client, mp, write_b, research.get("notes") or "", ctx, ledger)
-        result["write"] = {"attempts": len(w["attempts"]), "problems": w["problems"][:20]}
-        draft, removed = w["draft"], w["removed"]
-        if draft is None or not draft.get("stories"):
+        result["pages"], shown, error = _read(client, research, ctx, ledger, clock_now, say,
+                                               check or pages.type_check)
+        if not error:
+            draft, removed, error = _draft(client, mp, write_b, research, shown, ctx, ledger, result, say)
+        if error:
             reason = "failed"
-        else:
-            info = D.sources_info(draft, ctx)
-            chk = K.run(client, draft, info, S._stream, lambda m: S._call_record(m, "check"))
-            if chk["call"] is not None:
-                ledger.append(chk["call"])
-            result["check"] = {k: chk.get(k) for k in ("ok", "error", "verdicts")}
-            draft, r2 = D.remove(draft, chk["errors"], "check: ")
-            removed += r2
-            if not draft["stories"]:
-                reason = "failed"
+            say(runlog.step("stopped", {"why": error}))
     except Exception as e:  # noqa: BLE001 - an API or network failure: code writes it, the error is kept
         reason, error = "unreachable", f"{type(e).__name__}: {e}"[:400]
     r = None
@@ -406,7 +461,8 @@ def run(store, day, client_factory, *, force: bool = False, second_paid: bool = 
     unfinished = opened - len(ledger)
     entry = usage_entry(now, "model" if reason is None else "code", reason, ledger, error=error,
                         finished_at=clock_now().isoformat(), removed=len(removed),
-                        searches_billed=result.get("research", {}).get("searches_billed"), **head)
+                        searches_billed=result.get("research", {}).get("searches_billed"),
+                        pages=result.get("pages"), **head)
     if unfinished > 0:
         # A stream opened and its final message never came: it may have been billed, for an amount nobody here
         # knows. The reservation stays open (it counts at the high estimate and holds the date) for a person to

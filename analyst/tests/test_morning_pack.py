@@ -13,6 +13,7 @@ import pytest
 from mca.morning import check as K
 from mca.morning import contract as C
 from mca.morning import pack, request
+from mca.morning.passages import Page
 from test_morning_run import BASIS, DAY, NOW, _store
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -144,20 +145,29 @@ def test_the_check_keeps_the_worst_verdict_and_fails_closed():
     def boom(client, body):
         raise TimeoutError("slow")
 
-    out = K.run(None, d, {1: {"passages": ["x"]}}, boom, lambda m: {})
+    out = K.run(None, d, {1: {"page": Page("")}}, boom, lambda m: {})
     assert not out["ok"] and [e["at"] for e in out["errors"]] == ["opener[0]"]
 
 
+def _page(name: str, n: int = 4) -> Page:
+    return Page("Menu\n" + "\n".join(f"{name} said in part {i} that plant number {i}1 would open in the autumn." + " " +
+                                    f"Workers at the site had asked for that plan in letter {i} of the file."
+                                    for i in range(1, n + 1)) + " Nobody at the office answered a call about it.")
+
+
 def test_a_headline_is_read_against_every_passage_its_story_was_given():
-    """Source 1 alone fills a sentence's cap, and the headline is about source 2: what its own sentence was judged
-    on reaches it too, each passage once."""
-    info = {1: {"passages": [f"one {i}" for i in range(7)]}, 2: {"passages": ["two"]}}
+    """Source 1 alone fills a sentence's own share, and the headline is about source 2: what its own sentence was
+    judged on reaches it too, each passage once."""
+    info = {1: {"page": _page("Acme")}, 2: {"page": _page("Birch", 1)}}
     d = {"opener": [], "quick_hits": [], "stories": [{
-        "headline": "Two", "why": ["w {{source:1}}."],
-        "what_happened": ["a {{source:1}}.", "b {{source:2}}.", "c {{source:2}} {{source:1}}."]}]}
+        "headline": "Two", "why": ["Why Birch and Acme {{source:1}}."],
+        "what_happened": ["With Acme {{source:1}}.", "With Birch {{source:2}}.",
+                          "Both Birch and Acme {{source:2}} {{source:1}}."]}]}
     its = {i["id"]: i["passages"] for i in K.items(d, info)}
-    assert its["stories[0].what_happened[0]"] == [f"one {i}" for i in range(6)]
-    assert its["stories[0].headline"] == [*(f"one {i}" for i in range(6)), "two"]
+    a, b, both = (its[f"stories[0].what_happened[{i}]"] for i in range(3))
+    assert len(a) == 3 and all("Acme" in p for p in a) and len(b) == 1 and "Birch said in part 1" in b[0]
+    assert both[0] == b[0] and len(both) == 4       # each page's best first
+    assert its["stories[0].headline"] == [*a, *b]
     assert "An id ending in .headline" in K.request([])["system"]
 
 
