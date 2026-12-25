@@ -409,16 +409,16 @@ function Edges({ pack }: { pack: DataPack }): Section {
   const highs = rows.filter((e) => e.edge === "52-week high").map((e) => e.ticker);
   const lows = rows.filter((e) => e.edge === "52-week low").map((e) => e.ticker);
   const bits = [
-    highs.length ? `${num(highs.length, 0)} at 52-week highs` : "",
-    lows.length ? `${num(lows.length, 0)} at 52-week lows` : "",
+    highs.length ? `${num(highs.length, 0)} at the year’s highest close` : "",
+    lows.length ? `${num(lows.length, 0)} at the year’s lowest close` : "",
   ].filter(Boolean);
   return section("edges", "At the edges", bits.length ? bits.join(", ") : "None today", (
     <>
-      <p>Closes above every close of the past year, or below every one. For information, not flags.</p>
-      <h3 className="ctx__sub">52-week highs</h3>
-      {highs.length ? <ul className="chips" aria-label="52-week highs">{highs.map((t) => <li key={t}>{t}</li>)}</ul> : <Empty>None today.</Empty>}
-      <h3 className="ctx__sub">52-week lows</h3>
-      {lows.length ? <ul className="chips" aria-label="52-week lows">{lows.map((t) => <li key={t}>{t}</li>)}</ul> : <Empty>None today.</Empty>}
+      <p>Closes above every close of the past year, or below every one, with dividends counted. For information, not flags.</p>
+      <h3 className="ctx__sub">Highest close of the past year</h3>
+      {highs.length ? <ul className="chips" aria-label="Highest close of the past year">{highs.map((t) => <li key={t}>{t}</li>)}</ul> : <Empty>None today.</Empty>}
+      <h3 className="ctx__sub">Lowest close of the past year</h3>
+      {lows.length ? <ul className="chips" aria-label="Lowest close of the past year">{lows.map((t) => <li key={t}>{t}</li>)}</ul> : <Empty>None today.</Empty>}
     </>
   ));
 }
