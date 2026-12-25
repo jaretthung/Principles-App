@@ -217,6 +217,28 @@ test("the same after a reload, and after going away and coming back: still one B
   await expect(page).toHaveURL(/\/days$/);
 });
 
+test("Next card tapped before the page's code runs, too: Close shows the day, and one Back leaves it", async ({ page }) => {
+  await page.goto("/days");
+  const release = await holdScripts(page);
+  await page.goto("/days/2023-12-19", { waitUntil: "commit" });
+  await page.locator("#card-own-way-xlv a.tile__link").click();
+  await expect(page).toHaveURL(/\?card=own-way-xlv$/);
+  await page.getByTestId("panel-next").click();
+  await expect(page).toHaveURL(/\?card=own-way-xlf$/);
+  await expect(modal(page)).toHaveCount(0); // the page's code has not run
+  await release();
+  await expect(modal(page)).toHaveCount(1);
+  // The browser's own list of entries says how far back the day is. One without it starts afresh at this card, as for
+  // any card's address, so the first card is still behind the day.
+  const lists = await page.evaluate(() => "navigation" in window);
+  await expect.poll(() => depth(page)).toBe(lists ? 2 : 0);
+  await page.getByTestId("detail-close").click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/days\/2023-12-19$/);
+  await page.goBack();
+  await expect(page).toHaveURL(lists ? /\/days$/ : /\?card=own-way-xlv$/);
+});
+
 // Without every sign that the day is right behind it, a card's page load is the start of its walk, and Close puts the
 // day in its place: going back from there would leave the app, or do nothing.
 test("a card's address opened from elsewhere: Close shows the day, and Back goes to the page before", async ({ page }) => {

@@ -13,7 +13,8 @@
  *
  * One fresh load is not the start of its chain: a panel link tapped before the page's code runs is a plain link, so the
  * card is a page load of its own, over the entry of the page it was tapped on. That is one deep, as if opened in place
- * (openedByPlainLink), or Close would put the day in the card's place and leave it in the history twice.
+ * (openedByPlainLink), or Close would put the day in the card's place and leave it in the history twice. A Next card
+ * tapped that early is one deeper than the card it was in, which the browser's own list of entries says (cardsBehind).
  *
  * The count belongs to the page that keeps it (PanelLinks): when that page goes (a link out of a panel to a page
  * without panels), the count goes with it, and the next page that keeps one starts afresh from its entry's own stamp.
@@ -37,18 +38,44 @@ export const opensPanel = (p: { has(name: string): boolean }): boolean => PANEL_
  *     of the address may have changed since: a past case chosen early is written into it before this is asked);
  *   - the browser names the page it came from (a referrer policy can withhold it), and it is this one, no panel open;
  *   - there is an entry to go back to: a link opened in a new tab has the same referrer and nothing behind it.
- * Known gap: Next card tapped inside a card before the code runs comes from a page with a panel, so it doesn't count.
  */
-export function openedByPlainLink(load: { type: string; loadedAt: string; url: string; referrer: string; entries: number }): boolean {
-  if (load.type !== "navigate" || load.entries < 2 || !load.referrer) return false;
+export function openedByPlainLink(load: Load): boolean {
+  const from = linkedFrom(load);
+  return from !== null && !opensPanel(from.searchParams);
+}
+interface Load { type: string; loadedAt: string; url: string; referrer: string; entries: number }
+const samePage = (a: URL, b: URL) => a.origin === b.origin && a.pathname === b.pathname;
+/** The same page's address this one was loaded from by a plain link, or null without every sign of one. */
+function linkedFrom(load: Load): URL | null {
+  if (load.type !== "navigate" || load.entries < 2 || !load.referrer) return null;
   const [at, now, from] = [new URL(load.loadedAt), new URL(load.url), new URL(load.referrer)];
-  if (at.origin !== now.origin || at.pathname !== now.pathname) return false;
-  if (PANEL_PARAMS.some((k) => at.searchParams.get(k) !== now.searchParams.get(k))) return false;
-  return from.origin === now.origin && from.pathname === now.pathname && !opensPanel(from.searchParams);
+  if (!samePage(at, now) || PANEL_PARAMS.some((k) => at.searchParams.get(k) !== now.searchParams.get(k))) return null;
+  return samePage(from, now) ? from : null;
+}
+/**
+ * How deep a panel loaded by a plain link in another panel is (Next card, tapped before the page's code ran): that card
+ * may be one deep, or more, or the start of its own chain, and says nothing of it here. The entries behind this one do,
+ * oldest first: back over the same page's panels to that page without one. 0, the start of a chain, where the browser
+ * doesn't list them (an older Safari or Firefox) or they lead anywhere else.
+ * Known gap, a shared card's link and then an early Next: the day takes that card's place, with the shared one behind.
+ */
+export function cardsBehind(load: Load, behind: (string | null)[]): number {
+  if (!linkedFrom(load)) return 0;
+  for (let n = 1; n <= behind.length; n++) {
+    const url = behind[behind.length - n];
+    if (!url || !samePage(new URL(url), new URL(load.url))) return 0;
+    if (!opensPanel(new URL(url).searchParams)) return n;
+  }
+  return 0;
 }
 function thisLoad() {
   const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
   return { type: nav?.type ?? "", loadedAt: nav?.name ?? location.href, url: location.href, referrer: document.referrer, entries: history.length };
+}
+
+function entriesBehind(): (string | null)[] {
+  const nav = (globalThis as { navigation?: { entries(): { url: string | null }[]; currentEntry: { index: number } | null } }).navigation;
+  return nav?.entries().slice(0, nav.currentEntry?.index ?? 0).map((e) => e.url) ?? [];
 }
 
 /** The document's own load is looked at once: a page reached later without a load says nothing about how it began. */
@@ -85,8 +112,10 @@ export const panelHistory = {
   settle(panelOpen: boolean) {
     const first = !loadSeen;
     loadSeen = true;
-    if (first && panelOpen && stored() === null && openedByPlainLink(thisLoad())) {
-      history.replaceState({ ...(entry() ?? {}), [KEY]: 1, [ROOT]: false }, "");
+    if (first && panelOpen && stored() === null) {
+      const load = thisLoad();
+      const deep = openedByPlainLink(load) ? 1 : cardsBehind(load, entriesBehind());
+      if (deep > 0) history.replaceState({ ...(entry() ?? {}), [KEY]: deep, [ROOT]: false }, "");
     }
     const s = stored();
     if (!started || traversed) {
