@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { holdScripts } from "./hold-scripts";
 
 // A card's sheet drawn by the server is open before the page's code runs; once it runs, the sheet becomes a modal
@@ -116,4 +116,155 @@ test("a sheet's address with a place in it, left alone before the page's code ru
   // Making the sheet modal (close, then showModal) keeps its scroll: if an engine ever reset it, this says so.
   expect(await scrollTop(page)).toBe(anchored);
   await expect(page.locator("#detail-size-cper-past")).toBeInViewport();
+});
+
+// A tap made whole while the page's code is held: brought into view, then a real press and release at its centre.
+// Not click(): on WebKit at 1280 nothing was drawn while the code was held, and click() waited for a drawn frame until
+// the test ran out of time. The same page began to draw when scrollIntoViewIfNeeded was called; why is not known.
+async function tapBeforeCode(page: Page, target: Locator) {
+  await target.scrollIntoViewIfNeeded();
+  const box = (await target.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+}
+
+// A case chosen before the page's code runs is chosen by the radio alone (CSS follows it), with nothing listening. The
+// address must still take it once the code runs, or a reload or a shared link opens another case.
+async function choseBeforeCode(page: Page) {
+  const release = await holdScripts(page);
+  await page.goto("/days/2024-05-07?card=size-cper", { waitUntil: "commit" });
+  const radio = page.getByTestId("past-cases").getByRole("radio", { name: /CPER Apr 26, 2024/ });
+  await expect(radio).not.toBeChecked();
+  await expect(modal(page)).toHaveCount(0); // the page's code has not run
+  await tapBeforeCode(page, radio);
+  await expect(radio).toBeChecked();
+  await expect(modal(page)).toHaveCount(0); // and still has not
+  await expect(page).toHaveURL(/\?card=size-cper$/);
+  await release();
+  await expect(modal(page)).toHaveCount(1);
+  return radio;
+}
+
+test("a past case chosen before the page's code runs is in the address once it runs", async ({ page }) => {
+  const radio = await choseBeforeCode(page);
+  await expect(page).toHaveURL(/\?card=size-cper&case=CPER-2024-04-26$/);
+  await expect(radio).toBeChecked();
+});
+
+test("a reload after that early choice, and its address opened afresh, show the case chosen", async ({ page, context }) => {
+  const radio = await choseBeforeCode(page);
+  await expect(page).toHaveURL(/[?&]case=CPER-2024-04-26/);
+  await page.reload();
+  await expect(modal(page)).toHaveCount(1);
+  await expect(radio).toBeChecked();
+  await expect(page).toHaveURL(/\?card=size-cper&case=CPER-2024-04-26$/);
+  // A browser can put a form's choices back on a reload by itself; a new tab has only the address to go by.
+  const shared = await context.newPage();
+  await shared.goto(page.url());
+  await expect(shared.getByTestId("past-cases").getByRole("radio", { name: /CPER Apr 26, 2024/ })).toBeChecked();
+});
+
+test("a sheet nobody has touched before the page's code runs keeps its address", async ({ page }) => {
+  const release = await holdScripts(page);
+  await page.goto("/days/2024-05-07?card=size-cper", { waitUntil: "commit" });
+  await expect(page.getByTestId("past-cases").getByRole("radio", { checked: true })).toHaveCount(2); // the case and the unit
+  await expect(modal(page)).toHaveCount(0); // the page's code has not run
+  await release();
+  await expect(modal(page)).toHaveCount(1);
+  await expect(page.getByTestId("past-cases")).toHaveAttribute("data-live", ""); // set once the address has been seen to
+  await expect(page).toHaveURL(/\?card=size-cper$/);
+});
+
+// A tile tapped before the page's code runs is a plain link: the card loads as a page of its own, over an entry for the
+// day it was tapped on. Closing the card must still leave the day once, so the next Back goes to the page before it.
+const depth = (page: Page) => page.evaluate(() => (history.state?.panelDepth as number | undefined) ?? 0);
+async function openedBeforeCode(page: Page) {
+  await page.goto("/days");
+  const release = await holdScripts(page);
+  await page.goto("/days/2023-12-19", { waitUntil: "commit" });
+  await tapBeforeCode(page, page.locator("#card-own-way-xlv a.tile__link"));
+  await expect(page).toHaveURL(/\/days\/2023-12-19\?card=own-way-xlv$/);
+  await expect(modal(page)).toHaveCount(0); // the page's code has not run
+  await release();
+  await expect(modal(page)).toHaveCount(1);
+  await expect(page.locator("html")).toHaveAttribute("data-live", "");
+}
+
+test("a card opened before the page's code runs, then closed: one Back leaves the day", async ({ page }) => {
+  await openedBeforeCode(page);
+  await page.getByTestId("detail-close").click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/days\/2023-12-19$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/days$/);
+});
+
+test("the same after going on to the next card: Close, and one Back leaves the day", async ({ page }) => {
+  await openedBeforeCode(page);
+  await page.getByTestId("panel-next").click();
+  await expect(page).toHaveURL(/\?card=own-way-xlf$/);
+  await page.getByTestId("detail-close").click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/days\/2023-12-19$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/days$/);
+});
+
+test("the same after a reload, and after going away and coming back: still one Back", async ({ page }) => {
+  await openedBeforeCode(page);
+  await expect.poll(() => depth(page)).toBe(1);
+  await page.reload();
+  await expect(modal(page)).toHaveCount(1);
+  expect(await depth(page)).toBe(1);
+  await page.goto("/terms");
+  await page.goBack();
+  await expect(page).toHaveURL(/\?card=own-way-xlv$/);
+  await expect(modal(page)).toHaveCount(1);
+  expect(await depth(page)).toBe(1); // read from its entry, not counted again
+  await page.getByTestId("detail-close").click();
+  await expect(page).toHaveURL(/\/days\/2023-12-19$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/days$/);
+});
+
+// Without every sign that the day is right behind it, a card's page load is the start of its walk, and Close puts the
+// day in its place: going back from there would leave the app, or do nothing.
+test("a card's address opened from elsewhere: Close shows the day, and Back goes to the page before", async ({ page }) => {
+  await page.goto("/days");
+  await page.goto("/days/2023-12-19?card=own-way-xlv");
+  await expect(modal(page)).toHaveCount(1);
+  expect(await depth(page)).toBe(0);
+  await page.getByTestId("detail-close").click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/days\/2023-12-19$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/days$/);
+});
+
+test("a card opened from the day in a new tab: nothing is behind it, and Close still shows the day", async ({ page, context }) => {
+  await page.goto("/days/2023-12-19");
+  await expect(page.locator("html")).toHaveAttribute("data-live", "");
+  const opened = context.waitForEvent("page");
+  await page.locator("#card-own-way-xlv a.tile__link").click({ modifiers: ["ControlOrMeta"] });
+  const tab = await opened;
+  await expect(tab).toHaveURL(/\?card=own-way-xlv$/);
+  await expect(modal(tab)).toHaveCount(1);
+  expect(await tab.evaluate(() => history.length)).toBe(1);
+  await tab.getByTestId("detail-close").click();
+  await expect(sheet(tab)).toHaveCount(0);
+  await expect(tab).toHaveURL(/\/days\/2023-12-19$/);
+});
+
+test("a card opened early where the browser withholds the referrer: Close still shows the day", async ({ page }) => {
+  await page.route(/\/days\/2023-12-19$/, async (route) => {
+    const r = await route.fetch();
+    await route.fulfill({ response: r, headers: { ...r.headers(), "referrer-policy": "no-referrer" } });
+  });
+  await openedBeforeCode(page);
+  expect(await page.evaluate(() => document.referrer)).toBe("");
+  expect(await depth(page)).toBe(0);
+  await page.getByTestId("detail-close").click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/days\/2023-12-19$/);
 });

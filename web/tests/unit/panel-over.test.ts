@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { OVER_LIMIT_MS, panelHistory } from "@/lib/panel-history";
+import { STEP_LIMIT_MS, panelHistory } from "@/lib/panel-history";
 
 /** A browser's history, as far as lib/panel-history.ts uses it: entries with a state each, and a place among them. */
 let entries: unknown[], at: number;
@@ -15,6 +15,9 @@ beforeEach(() => {
     replaceState: (s: unknown) => { entries[at] = s; },
     go,
   });
+  // A shared link: no page of the app's before it.
+  vi.stubGlobal("location", { href: "https://app.test/days/2023-12-19?card=a" });
+  vi.stubGlobal("document", { referrer: "" });
   panelHistory.reset();
   // A card's own address loaded, then Next twice: depth 2 over an entry with a panel of its own.
   panelHistory.settle(true);
@@ -26,7 +29,7 @@ describe("the one step Close keeps from the router", () => {
   it("is its own, onto the walk's first entry, once", () => {
     const showDay = vi.fn();
     expect(panelHistory.closeRoot()).toBe(true);
-    panelHistory.closeOver(showDay);
+    panelHistory.closeBack(showDay);
     expect(go).toHaveBeenCalledWith(-2);
     expect(showDay).not.toHaveBeenCalled();
     expect(panelHistory.passing()).toBe(true);
@@ -44,7 +47,7 @@ describe("the one step Close keeps from the router", () => {
 
   it("is not a move that lands on another card, which came in between", () => {
     const showDay = vi.fn();
-    panelHistory.closeOver(showDay);
+    panelHistory.closeBack(showDay);
     at = 1;
     expect(panelHistory.passing()).toBe(false);
     expect(showDay).not.toHaveBeenCalled();
@@ -52,8 +55,8 @@ describe("the one step Close keeps from the router", () => {
 
   it("is asked for once, however many Closes come before it is taken", () => {
     const first = vi.fn(), second = vi.fn();
-    panelHistory.closeOver(first);
-    panelHistory.closeOver(second);
+    panelHistory.closeBack(first);
+    panelHistory.closeBack(second);
     expect(go).toHaveBeenCalledTimes(1);
     expect(panelHistory.passing()).toBe(true);
     expect(first).toHaveBeenCalledTimes(1);
@@ -61,7 +64,7 @@ describe("the one step Close keeps from the router", () => {
   });
 
   it("leaves nothing to go back over once taken, until the reader goes Forward to a card again", () => {
-    panelHistory.closeOver(vi.fn());
+    panelHistory.closeBack(vi.fn());
     panelHistory.passing();
     expect(panelHistory.depth()).toBe(0);
     expect(panelHistory.closeRoot()).toBe(false);
@@ -71,22 +74,31 @@ describe("the one step Close keeps from the router", () => {
     expect(panelHistory.closeRoot()).toBe(true);
   });
 
+  it("is everyone's to hear when it lands on the day itself, and is asked for once there too", () => {
+    panelHistory.closeBack();
+    panelHistory.closeBack();
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(panelHistory.passing()).toBe(false);
+    expect(panelHistory.depth()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("is over after the limit, should the browser never take it", () => {
     const showDay = vi.fn();
-    panelHistory.closeOver(showDay);
-    vi.advanceTimersByTime(OVER_LIMIT_MS - 1);
+    panelHistory.closeBack(showDay);
+    vi.advanceTimersByTime(STEP_LIMIT_MS - 1);
     expect(vi.getTimerCount()).toBe(1);
     vi.advanceTimersByTime(1);
     expect(panelHistory.passing()).toBe(false);
     expect(showDay).not.toHaveBeenCalled();
     // And the next Close can ask again.
-    panelHistory.closeOver(showDay);
+    panelHistory.closeBack(showDay);
     expect(go).toHaveBeenCalledTimes(2);
   });
 
   it("is over once the page with the panel is gone", () => {
     const showDay = vi.fn();
-    panelHistory.closeOver(showDay);
+    panelHistory.closeBack(showDay);
     panelHistory.reset();
     expect(panelHistory.passing()).toBe(false);
     expect(showDay).not.toHaveBeenCalled();

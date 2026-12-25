@@ -76,12 +76,11 @@ export function DetailPanel({
   }, [returnTo]);
 
   const close = () => {
-    const n = panelHistory.depth();
-    if (n === 0) return router.replace(closeHref, { scroll: false });
+    if (panelHistory.depth() === 0) return router.replace(closeHref, { scroll: false });
     // The first entry of this walk is a card's own address (a shared link, a fresh load): back to it, then the day in
     // its place, so the day shows once and Back after it leaves the cards behind.
-    if (panelHistory.closeRoot()) return panelHistory.closeOver(() => router.replace(closeHref, { scroll: false }));
-    history.go(-n);
+    if (panelHistory.closeRoot()) return panelHistory.closeBack(() => router.replace(closeHref, { scroll: false }));
+    panelHistory.closeBack();
   };
 
   return (

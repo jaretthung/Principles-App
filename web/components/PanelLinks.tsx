@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import { useSearchParams } from "next/navigation";
-import { panelHistory } from "@/lib/panel-history";
+import { opensPanel, panelHistory } from "@/lib/panel-history";
 
 /**
  * Keeps lib/panel-history.ts told: in-page clicks on links that open a detail panel (data-panel-link), the browser's
@@ -9,8 +9,7 @@ import { panelHistory } from "@/lib/panel-history";
  */
 export function PanelLinks() {
   const params = useSearchParams();
-  // Every panel the pages open: a card, a reference section, a claim, an event (?case= only ever rides with ?card=).
-  const open = params.has("card") || params.has("ref") || params.has("claim") || params.has("event");
+  const open = opensPanel(params);
   const url = params.toString();
   useEffect(() => { panelHistory.settle(open); }, [open, url]);
   useEffect(() => {

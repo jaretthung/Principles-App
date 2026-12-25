@@ -9,7 +9,11 @@
  *
  * The entry at depth 0 is not always the day without a panel: a card's own address loaded fresh is depth 0 with its
  * panel open. Going back n from there would land on that card, so each entry also keeps whether its chain began on a
- * panel (ROOT), and Close then goes back n and replaces that first entry with the day (closeRoot, closeOver).
+ * panel (ROOT), and Close then goes back n and replaces that first entry with the day (closeRoot, closeBack).
+ *
+ * One fresh load is not the start of its chain: a panel link tapped before the page's code runs is a plain link, so the
+ * card is a page load of its own, over the entry of the page it was tapped on. That is one deep, as if opened in place
+ * (openedByPlainLink), or Close would put the day in the card's place and leave it in the history twice.
  *
  * The count belongs to the page that keeps it (PanelLinks): when that page goes (a link out of a panel to a page
  * without panels), the count goes with it, and the next page that keeps one starts afresh from its entry's own stamp.
@@ -22,21 +26,55 @@ const stored = (): number | null => {
   return typeof d === "number" && d >= 0 ? d : null;
 };
 
+/** The parameters that open a panel over a page (?case= only ever rides with ?card=). */
+export const PANEL_PARAMS = ["card", "ref", "claim", "event"] as const;
+export const opensPanel = (p: { has(name: string): boolean }): boolean => PANEL_PARAMS.some((k) => p.has(k));
+
+/**
+ * Whether this page load is a panel's address reached by a plain link from the same page without a panel, with that
+ * page's entry right behind it. Every sign must be there; without one, the load is the start of its chain, as before:
+ *   - the document was loaded at this panel's address by following a link: not a reload, not Back or Forward (the rest
+ *     of the address may have changed since: a past case chosen early is written into it before this is asked);
+ *   - the browser names the page it came from (a referrer policy can withhold it), and it is this one, no panel open;
+ *   - there is an entry to go back to: a link opened in a new tab has the same referrer and nothing behind it.
+ * Known gap: Next card tapped inside a card before the code runs comes from a page with a panel, so it doesn't count.
+ */
+export function openedByPlainLink(load: { type: string; loadedAt: string; url: string; referrer: string; entries: number }): boolean {
+  if (load.type !== "navigate" || load.entries < 2 || !load.referrer) return false;
+  const [at, now, from] = [new URL(load.loadedAt), new URL(load.url), new URL(load.referrer)];
+  if (at.origin !== now.origin || at.pathname !== now.pathname) return false;
+  if (PANEL_PARAMS.some((k) => at.searchParams.get(k) !== now.searchParams.get(k))) return false;
+  return from.origin === now.origin && from.pathname === now.pathname && !opensPanel(from.searchParams);
+}
+function thisLoad() {
+  const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  return { type: nav?.type ?? "", loadedAt: nav?.name ?? location.href, url: location.href, referrer: document.referrer, entries: history.length };
+}
+
+/** The document's own load is looked at once: a page reached later without a load says nothing about how it began. */
+let loadSeen = false;
 let started = false;
 let current = 0;
 let rootOpen = false;
 let pending: number | null = null;
 let traversed = false;
-/** Close's step over the first card's entry, from the moment it is asked for: what to do once there. */
-let over: (() => void) | null = null;
-let overEnds: ReturnType<typeof setTimeout> | undefined;
+/** Close's step back, from the moment it is asked for until it is taken: what to do once there, if anything. */
+let step: { showDay?: () => void } | null = null;
+let stepEnds: ReturnType<typeof setTimeout> | undefined;
 /** The browser takes the step within milliseconds. Should it ever not, the next Back has to be the reader's again. */
-export const OVER_LIMIT_MS = 2000;
-const endOver = () => { over = null; clearTimeout(overEnds); };
+export const STEP_LIMIT_MS = 2000;
+const endStep = () => { step = null; clearTimeout(stepEnds); };
 
 export const panelHistory = {
-  /** A panel link was followed from here: the entry it pushes is one deeper. */
-  opened() { pending = current + 1; },
+  /**
+   * A panel link was followed from here: the entry it pushes is one deeper. A Back or Forward still waiting to be
+   * settled, onto an entry of the depth already counted, never will be: it brought back the URL on screen (traversed).
+   * It ends here, or the new entry would be taken for the one it landed on.
+   */
+  opened() {
+    if (traversed && current === (stored() ?? 0)) traversed = false;
+    pending = current + 1;
+  },
   /**
    * The browser moved through its history (Back, Forward): the entry it lands on says its own depth, once its URL is on
    * screen (settle). Forward from the entry Close has just stepped onto brings back the URL that never left the screen,
@@ -45,6 +83,11 @@ export const panelHistory = {
   traversed() { traversed = true; if (current === 0) current = stored() ?? 0; },
   /** The URL on screen changed (or the page loaded): learn or stamp this entry's depth. */
   settle(panelOpen: boolean) {
+    const first = !loadSeen;
+    loadSeen = true;
+    if (first && panelOpen && stored() === null && openedByPlainLink(thisLoad())) {
+      history.replaceState({ ...(entry() ?? {}), [KEY]: 1, [ROOT]: false }, "");
+    }
     const s = stored();
     if (!started || traversed) {
       started = true;
@@ -67,31 +110,34 @@ export const panelHistory = {
   /** Whether the entry Close goes back to has a panel of its own, so Close must also replace it with the day. */
   closeRoot(): boolean { return current > 0 && rootOpen; },
   /**
-   * Go back to that first entry and put the day in its place, as one step: the router is not told of the entry between
+   * Go back to the entry the walk began on, once however often it is asked: the panel stays on screen until the browser
+   * has taken the step, and a second Close in that time went back twice as far, off the day. If that entry has a panel
+   * of its own (closeRoot), showDay puts the day in its place, as one step: the router is not told of the entry between
    * (components/PanelPassing.tsx). Told of it, it drew that first card again now and then, just before the day, and the
    * focus went to that card's tile instead of the one the reader closed.
    */
-  closeOver(showDay: () => void) {
-    if (over) return; // asked for already, and on its way
-    over = showDay;
-    overEnds = setTimeout(endOver, OVER_LIMIT_MS);
+  closeBack(showDay?: () => void) {
+    if (step) return; // asked for already, and on its way
+    step = { showDay };
+    stepEnds = setTimeout(endStep, STEP_LIMIT_MS);
     history.go(-current);
   },
   /**
-   * The browser moved: whether that was closeOver's step, which is finished here and is nobody else's to hear. Only a
-   * move Close has just asked for, and only onto the entry it goes to (the first one, which has no depth): every other
-   * Back and Forward is the reader's, and everyone's to hear.
+   * The browser moved: whether that was closeBack's step onto an entry the day is to replace, which is finished here and
+   * is nobody else's to hear. Only a move Close has just asked for, and only onto the entry it goes to (the first one,
+   * which has no depth): every other Back and Forward is everyone's to hear, Close's own onto the day among them.
    */
   passing(): boolean {
-    if (!over || (stored() ?? 0) !== 0) return false;
-    const showDay = over;
-    endOver();
+    if (!step || (stored() ?? 0) !== 0) return false;
+    const { showDay } = step;
+    endStep();
     // On that entry now, though the panel stays on screen until the day's data has come: a Close from here has no step
     // to take, only the day to ask for again. Counting the old depth, it went back past the day (a second tap did).
     current = 0;
+    if (!showDay) return false;
     showDay();
     return true;
   },
   /** The page that keeps the count is gone: the next one starts afresh (its first settle reads its entry's stamp). */
-  reset() { started = false; current = 0; rootOpen = false; pending = null; traversed = false; endOver(); },
+  reset() { started = false; current = 0; rootOpen = false; pending = null; traversed = false; endStep(); },
 };

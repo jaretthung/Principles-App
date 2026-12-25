@@ -5,7 +5,7 @@ import { useEffect } from "react";
  * The past-case list works with no script (CSS follows the checked radio).
  * This adds two things: a click on a case's line chooses that case, and the
  * choice is kept in the URL (?case=…) so a case can be linked and survives a
- * reload. It renders nothing.
+ * reload and Back. It renders nothing.
  */
 export function PastCasesSync({ rootId }: { rootId: string }) {
   useEffect(() => {
@@ -28,6 +28,17 @@ export function PastCasesSync({ rootId }: { rootId: string }) {
       input.checked = true;
       remember(input.value);
     };
+    // A case chosen before this ran was chosen by the radio alone, with nothing listening: the address takes it now.
+    // The case the server drew as chosen is left alone, so a page nobody has touched keeps its address.
+    const early = root.querySelector<HTMLInputElement>('input[name="case"]:checked');
+    if (early && !early.defaultChecked) remember(early.value);
+    else {
+      // Otherwise the address decides. Back to a card brings its page as the server first drew it, with its first
+      // choice, while the entry's address names the case chosen there since. A name not in the list changes nothing.
+      const named = new URL(window.location.href).searchParams.get("case");
+      const input = Array.from(root.querySelectorAll<HTMLInputElement>('input[name="case"]')).find((i) => i.value === named);
+      if (input && !input.checked) input.checked = true;
+    }
     root.addEventListener("change", onChange);
     root.addEventListener("click", onClick);
     root.setAttribute("data-live", "");
