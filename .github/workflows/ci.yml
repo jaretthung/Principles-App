@@ -1,6 +1,6 @@
 name: CI
 
-# The analyst's Python suite. Actions minutes are a monthly quota on this private repo and this suite is 15 to 27
+# The analyst's Python suite. Actions minutes are a monthly quota on this private repo and this suite is 18 to 44
 # minutes a run, so it is not run per push (the planner, 2026-12-03): every push to the default branch is preceded by
 # the full suite on the exact tree in a fresh worktree, stated with its exit line to the planner and the reviewer.
 # Here it runs as the clean-checkout proof: Mon-Fri at 21:20 UTC, before the first Daily close entry (22:15), when
@@ -34,9 +34,10 @@ jobs:
   test:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    # Runs took 14 to 25 minutes by 2026-12-03, and one was cut off at 25 with 97% done and nothing failed (f63eeab):
-    # the limit catches a hang, not a slow runner (the planner, 2026-12-03).
-    timeout-minutes: 45
+    # The limit catches a hang, not a slow runner (the planner, 2026-12-03): a run was cut off at 25 minutes with 97%
+    # done and nothing failed (f63eeab). From 2026-12-16 to 2026-12-25 green runs took 18 to 44 minutes, by the
+    # runner's processor, and the suite grows, so 45 became 90 (the planner, 2026-12-25).
+    timeout-minutes: 90
     services:
       postgres:
         image: postgres:16
@@ -66,7 +67,7 @@ jobs:
       - if: steps.same.outputs.skip != 'true'
         run: uv sync --locked --python 3.12 --extra dev
       # The runner's CPUs (pytest -n auto starts one worker per CPU) and their model: the same image ran the suite in
-      # 17 to 26 minutes on 2026-12-03, every test about 1.5 times slower on the slow runs.
+      # 17 to 18 minutes on an EPYC 9V45, 28 on a 9V74 and 38 to 39 on a 7763, 2026-12-16 to 2026-12-25.
       - name: Runner
         if: steps.same.outputs.skip != 'true'
         run: |
