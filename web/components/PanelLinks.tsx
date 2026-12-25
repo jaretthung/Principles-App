@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { opensPanel, panelHistory } from "@/lib/panel-history";
 
@@ -11,7 +11,12 @@ export function PanelLinks() {
   const params = useSearchParams();
   const open = opensPanel(params);
   const url = params.toString();
-  useEffect(() => { panelHistory.settle(open); }, [open, url]);
+  // In the render that puts the entry in the history, not after the next paint: a Back in between left an entry without
+  // its depth, and Close, once Forward had come back to it, put the day in its place with the panels still behind.
+  useLayoutEffect(() => { panelHistory.settle(open); }, [open, url]);
+  // Leaving for a page without panels: a depth counted here means nothing there, or on the next page with panels. In
+  // the same phase as settle, so the page left is done with before the next one settles.
+  useLayoutEffect(() => () => panelHistory.reset(), []);
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -27,8 +32,6 @@ export function PanelLinks() {
       document.removeEventListener("click", onClick, true);
       window.removeEventListener("popstate", onPop);
       window.removeEventListener("pagehide", panelHistory.left);
-      // Leaving for a page without panels: a depth counted here means nothing there, or on the next page with panels.
-      panelHistory.reset();
     };
   }, []);
   return null;

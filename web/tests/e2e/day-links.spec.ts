@@ -99,6 +99,39 @@ test("a chain of four: Back undoes one tap at a time, and Close leaves it once",
   await expect(page).toHaveURL(`${BASE}/glossary`);
 });
 
+test("a Back the moment an event opens, then Forward: Close still leaves the chain once", async ({ page }) => {
+  // Back is asked for as the event's entry goes into the history, and the page is kept busy until it has come: the
+  // entry has to have its depth by then (components/PanelLinks.tsx), or Close leaves the card behind the day.
+  await page.addInitScript(() => {
+    const push = history.pushState.bind(history);
+    let done = false;
+    history.pushState = (...entry) => {
+      push(...entry);
+      if (done || !location.search.includes("event=")) return;
+      done = true;
+      history.back();
+      for (const until = performance.now() + 100; performance.now() < until;);
+      document.documentElement.setAttribute("data-went-back", "");
+    };
+  });
+  await page.goto(`${BASE}/glossary`);
+  await open(page, PATH);
+  await tile(page, "TXN").click();
+  await at(page, TXN);
+  await show(page);
+  await panel(page).getByTestId("candidate-event").click();
+  await expect(page.locator("html")).toHaveAttribute("data-went-back", "");
+  await at(page, TXN);
+  await expect(panel(page).getByTestId("candidate-event")).toBeVisible();
+  await page.goForward();
+  await at(page, ADI);
+  await expect(panel(page).getByTestId("event-detail")).toBeVisible();
+  await page.getByTestId("detail-close").click();
+  await onDay(page);
+  await page.goBack();
+  await expect(page).toHaveURL(`${BASE}/glossary`);
+});
+
 test("a card's own address, then an event: Close shows the day, and one Back is the page before", async ({ page }) => {
   await page.goto(`${BASE}/glossary`);
   await open(page, TXN);
