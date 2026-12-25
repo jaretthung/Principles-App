@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { holdScripts } from "./hold-scripts";
 
 // A card's sheet drawn by the server is open before the page's code runs; once it runs, the sheet becomes a modal
@@ -118,17 +118,6 @@ test("a sheet's address with a place in it, left alone before the page's code ru
   await expect(page.locator("#detail-size-cper-past")).toBeInViewport();
 });
 
-// A tap made whole while the page's code is held: brought into view, then a real press and release at its centre.
-// Not click(): on WebKit at 1280 nothing was drawn while the code was held, and click() waited for a drawn frame until
-// the test ran out of time. The same page began to draw when scrollIntoViewIfNeeded was called; why is not known.
-async function tapBeforeCode(page: Page, target: Locator) {
-  await target.scrollIntoViewIfNeeded();
-  const box = (await target.boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.up();
-}
-
 // A case chosen before the page's code runs is chosen by the radio alone (CSS follows it), with nothing listening. The
 // address must still take it once the code runs, or a reload or a shared link opens another case.
 async function choseBeforeCode(page: Page) {
@@ -137,7 +126,7 @@ async function choseBeforeCode(page: Page) {
   const radio = page.getByTestId("past-cases").getByRole("radio", { name: /CPER Apr 26, 2024/ });
   await expect(radio).not.toBeChecked();
   await expect(modal(page)).toHaveCount(0); // the page's code has not run
-  await tapBeforeCode(page, radio);
+  await radio.click();
   await expect(radio).toBeChecked();
   await expect(modal(page)).toHaveCount(0); // and still has not
   await expect(page).toHaveURL(/\?card=size-cper$/);
@@ -183,7 +172,7 @@ async function openedBeforeCode(page: Page) {
   await page.goto("/days");
   const release = await holdScripts(page);
   await page.goto("/days/2023-12-19", { waitUntil: "commit" });
-  await tapBeforeCode(page, page.locator("#card-own-way-xlv a.tile__link"));
+  await page.locator("#card-own-way-xlv a.tile__link").click();
   await expect(page).toHaveURL(/\/days\/2023-12-19\?card=own-way-xlv$/);
   await expect(modal(page)).toHaveCount(0); // the page's code has not run
   await release();
