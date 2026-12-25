@@ -125,6 +125,13 @@ a morning edition written by code. A change to one of them makes it stale and a 
 `python -c "from mca import reason_words; reason_words.write()"` from `analyst/`, then read the page's words for what
 changed.
 
+What each instrument is called and what kind it is are in `../../web/data/instruments.json`: every universe
+instrument and every S&P 500 member, with its name, sector and sub-industry as public lists gave them on the day in
+`read` (a stored day can be older than that) and the list each row came from. `listed` is the list's own spelling, which
+is how a pack names a member outside the universe; `name` is the same name as a reader would write it. The names are
+in `src/mca/listed_names.py`; the checks, the brief and the `instruments` table don't read them. Regenerate the file
+with `python -c "from mca import names_file; names_file.write()"` from `analyst/`; a test fails if it goes stale.
+
 **Pack hash.** `pack_hash` is `sha256:` plus the hex SHA-256 of the pack's
 canonical JSON (sorted keys, no spaces, UTF-8). The analyst computes it once,
 when it saves the pack (`briefs.pack_hash`, migration 20261129000400), and
