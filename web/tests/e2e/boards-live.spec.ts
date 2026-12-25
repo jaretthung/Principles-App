@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { settled } from "./settled";
 
 // Live mode, against tests/e2e/mock-supabase.mjs, before migration 1400: the
 // stand-in has no library_versions, library_board or industry_board route and
@@ -8,7 +9,7 @@ import { A11Y_TAGS } from "./a11y";
 // available, and nothing else breaks.
 
 async function expectNoA11yViolations(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await settled(page);
   const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }

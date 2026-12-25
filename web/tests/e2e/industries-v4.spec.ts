@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { settled } from "./settled";
 import v4 from "../../fixtures/industries-v4.json" with { type: "json" };
 import { stored } from "../stored";
 import briefs from "../../fixtures/briefs.json" with { type: "json" };
@@ -27,7 +28,7 @@ const board = v4.industry_board[0]!.board as unknown as {
 
 async function expectNoA11yViolations(page: Page) {
   await expect(page).toHaveTitle(/\S/);
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await settled(page);
   const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }

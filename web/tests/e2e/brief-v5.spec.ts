@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { settled } from "./settled";
 import { practiceOff } from "./practice";
 
 // The analyst's brief-draft/5 sample (web/fixtures/rendered-briefs-v5.json): the writer's words on the
@@ -13,7 +14,7 @@ const CPI = "cpi-2026-02-25";
 
 async function settle(page: Page) {
   // Let a detail panel finish sliding in: mid-fade, text is measured at part opacity.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await settled(page);
 }
 
 async function expectNoA11yViolations(page: Page) {

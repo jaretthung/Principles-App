@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { settled as settle } from "./settled";
 import packs from "../../fixtures/briefs.json" with { type: "json" };
 import { cardId } from "../../lib/describe";
 import type { Card } from "../../lib/types";
@@ -9,7 +10,7 @@ import type { Card } from "../../lib/types";
 // Previous and Next between the day's cards, each a history entry of its own that opens at its top.
 
 async function expectNoA11yViolations(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await settle(page);
   const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
@@ -20,7 +21,6 @@ const CARDS = cardsOf(DAY);
 const ids = CARDS.map(cardId);
 const sheet = (page: Page) => page.getByTestId("detail-panel");
 const scrollTop = (page: Page) => sheet(page).evaluate((d) => d.scrollTop);
-const settle = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
 
 test.describe("the gate's bar in a card's sheet", () => {
   test("pinned at the sheet's foot wherever the reader is in the card, one bar, gone once the card is revealed", async ({ page }) => {

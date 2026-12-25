@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { settled } from "./settled";
 import notes from "../../fixtures/library-notes-synthetic.json" with { type: "json" };
 import { stored } from "../stored";
 
@@ -19,7 +20,7 @@ const FROZEN_NOTE = stored(version("cpi_hot_2y_up").note, "library_versions cpi_
 const CLAIMS_NOTE = stored(version("claims_up_2y_down").note, "library_versions claims_up_2y_down.note");
 
 async function noA11yViolations(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await settled(page);
   const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
