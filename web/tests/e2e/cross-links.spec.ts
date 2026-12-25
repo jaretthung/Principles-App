@@ -76,6 +76,54 @@ for (const from of [BOARD.date, OTHER]) {
   });
 }
 
+// A fund that leads a card on the board's day links to that card from its Returns row (lib/board-cards.ts).
+const LEADS = (briefs.briefs.find((b) => b.date === DAY)!.data_pack.cards as { id: string; ticker?: string | null }[])
+  .filter((c) => c.ticker && ON_BOARD.has(c.ticker)) as { id: string; ticker: string }[];
+
+test("a fund that leads a card on the board's day links to it: the card opens on that day, Back returns to the table, Close shows the day", async ({ page }) => {
+  expect(LEADS.length).toBeGreaterThan(0);
+  await page.goto("/industries");
+  const links = page.getByTestId("fund-card");
+  // Those rows only: not a pair's, and not a fund grouped under another's card.
+  expect(await links.evaluateAll((as) => as.map((a) => a.closest("tr")!.getAttribute("data-ticker")))).toEqual(LEADS.map((c) => c.ticker));
+  await expectNoA11yViolations(page);
+  for (const c of LEADS) {
+    // Its name begins with the words seen and says which fund and day, so no two rows' links sound the same.
+    const link = page.locator(`#fund-${c.ticker}`).getByRole("link", { name: `Card for this day (${c.ticker}, ${longDate(DAY)})`, exact: true });
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`/days/${DAY}\\?card=${c.id}$`));
+    const panel = page.getByTestId("detail-panel");
+    await expect(panel).toBeVisible();
+    await expect(panel.locator("article[data-card-id]")).toHaveAttribute("data-card-id", c.id);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/industries$/);
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(panel).toBeVisible();
+    await panel.getByRole("button", { name: "Close" }).or(panel.getByRole("link", { name: "Close" })).first().click();
+    await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/days/${DAY}$`));
+    await page.goto("/industries");
+  }
+});
+
+test("the card links are there from the first paint: no row moves while the industries page loads", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { shifts: string[] };
+    w.shifts = [];
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries() as (PerformanceEntry & { value: number; sources?: { node?: Node | null }[] })[]) {
+        w.shifts.push(`${e.value.toFixed(4)} ${(e.sources ?? []).map((s) => (s.node as Element | null)?.nodeName).join(",")}`);
+      }
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+  const res = await page.goto("/industries");
+  expect((await res!.text()).match(/data-testid="fund-card"/g)).toHaveLength(LEADS.length);
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByTestId("fund-card")).toHaveCount(LEADS.length);
+  expect(await page.evaluate(() => (window as unknown as { shifts: string[] }).shifts)).toEqual([]);
+});
+
 test("in the day at a glance, only tickers on the board are links; the rest stay plain", async ({ page }) => {
   await page.goto(`/days/${DAY}?ref=glance`);
   const panel = page.getByRole("dialog", { name: "The day at a glance" });

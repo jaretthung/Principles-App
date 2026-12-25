@@ -18,7 +18,7 @@ const read = vi.hoisted(() => ({ board: null as unknown }));
 vi.mock("@/lib/boards-read", () => ({
   readIndustries: async () => ({ state: "ok", value: { date: "2024-12-03", board: read.board } }),
 }));
-vi.mock("@/lib/briefs", () => ({ listBriefs: async () => [] }));
+vi.mock("@/lib/briefs", () => ({ listBriefs: async () => [], briefCardRefs: async () => [] }));
 
 const v4 = ind4.industry_board[0]!.board as unknown as IndustryBoard;
 const v3 = ind.industry_board[0]!.board as unknown as IndustryBoard;

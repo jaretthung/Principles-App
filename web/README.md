@@ -433,7 +433,9 @@ the server log. Fixtures mode reads `fixtures/library.json` and
   the 20-session change and where it sits in the past year, the level after
   it ("as of this snapshot"); returns, own or against the S&P 500 and sortable
   by any column, grouped as sectors, industries and commodities, with an old
-  price basis and any missing figure said beside the fund; and what each fund
+  price basis and any missing figure said beside the fund, and a link to its
+  card where the fund leads one that day (`lib/card-refs.ts`: the cards' ids and
+  tickers, never the pack); and what each fund
   has moved with, always under "Measured co-movement, not cause." in either
   window and at any width, with r² below each figure and figures under 0.05
   faint. The toggles are links, so they work without JavaScript and each

@@ -2490,6 +2490,8 @@ html[data-hide-why] [data-why-card]:not([data-revealed]) { display: none; }
 .funds tr[data-target] > * { background: var(--notice); }
 .funds tr[data-target] > th.fund { box-shadow: inset 4px 0 0 var(--notice-rule); padding-left: calc(4px + var(--space-2)); }
 .fund__target { display: block; color: var(--ink-2); font-size: var(--step--1); }
+/* The card this fund leads on the board's day: on its own line, tall enough to tap. */
+.fund__card { display: block; width: fit-content; padding-block: 0.125rem; font-size: var(--step--1); }
 .funds__group th { padding-top: var(--space-4); font-size: var(--step--1); font-weight: 650; color: var(--ink-2); border-bottom-color: var(--rule-strong); }
 .funds td[data-sign="-1"] { color: var(--down); }
 .funds td[data-sign="1"] { color: var(--up); }
