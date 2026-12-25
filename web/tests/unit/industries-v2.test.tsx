@@ -24,7 +24,7 @@ vi.mock("@/lib/boards-read", async () => {
       problem(read.board) ? { state: "unavailable" } : { state: "ok", value: { date: "2024-12-03", board: read.board } },
   };
 });
-vi.mock("@/lib/briefs", () => ({ listBriefs: async () => [] }));
+vi.mock("@/lib/briefs", () => ({ listBriefs: async () => [], briefCardRefs: async () => [] }));
 
 const v1 = boardV1 as unknown as IndustryBoard;
 const A = boardA as unknown as Record<string, unknown>;

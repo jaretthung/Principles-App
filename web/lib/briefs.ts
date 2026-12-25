@@ -14,6 +14,7 @@ import type { WrittenRow } from "./written";
 import { spyOf } from "./day-list";
 import { readConfig } from "./config";
 import { requireReader } from "./auth";
+import { CARD_REFS_SELECT, cardRefsFromRow, cardRefsOfPack, type CardRef } from "./card-refs";
 import { EVENT_IDS_SELECT, eventIdsFromRow, eventIdsOfPack } from "./events";
 
 export type DataSource = "fixtures" | "supabase";
@@ -209,6 +210,20 @@ export async function briefEventIds(date: string): Promise<{ exists: boolean; id
   }
   const brief = (await fixtureBriefs()).find((b) => b.date === date);
   return brief ? { exists: true, ids: eventIdsOfPack(brief.data_pack) } : { exists: false, ids: [] };
+}
+
+/** The id and the ticker of `date`'s cards: live, one read of one row, only those (CARD_REFS_SELECT), never the pack. */
+export async function briefCardRefs(date: string): Promise<CardRef[]> {
+  await requireReader();
+  if (dataSource() === "supabase") {
+    const { createClient } = await import("./supabase/server");
+    const db = await createClient();
+    const { data, error } = await db.from("briefs").select(CARD_REFS_SELECT).eq("date", date).limit(1);
+    if (error) throw new Error(`Could not read ${date}'s card ids: ${error.message}`);
+    const row = (data as unknown as Record<string, unknown>[] | null)?.[0];
+    return row ? cardRefsFromRow(row) : [];
+  }
+  return cardRefsOfPack((await fixtureBriefs()).find((b) => b.date === date)?.data_pack);
 }
 
 /** One day's brief, or null if there is none for that date. */

@@ -130,6 +130,36 @@ test("live, each page shows the board that matches its brief, through the pair f
   await expect(page.getByTestId("industries-no-match")).toHaveCount(0);
 });
 
+/** The industries page's one read of its day's cards: the date and each card's id and ticker by index, never the pack. */
+const CARD_REFS = /^date(,c\d+:data_pack->cards->\d+->>id,t\d+:data_pack->cards->\d+->>ticker){8}$/;
+
+test("the industries page reads its day's card ids and tickers once, light; when that read fails or never answers it is the page without the links", async ({ page }) => {
+  await signIn(page, "/industries");
+  await expect(page.getByTestId("fund-card")).toHaveCount(1);
+  await expect(page.getByTestId("fund-card")).toHaveAttribute("href", "/days/2024-12-03?card=volume-xlre");
+  const token = await accessToken(page);
+  await quiet(page);
+
+  const before = await morningReads(page, token);
+  const res = await page.request.get("/industries");
+  expect(res.ok()).toBe(true);
+  // In the page's first HTML, not added later: no row can grow after it shows.
+  expect(await res.text()).toContain('href="/days/2024-12-03?card=volume-xlre"');
+  const selects = (await morningReads(page, token)).briefs_selects.slice(before.briefs_selects.length);
+  expect(selects.filter((s) => CARD_REFS.test(s)), selects.join(" | ")).toHaveLength(1);
+  expect(selects.filter((s) => s.split(",").includes("data_pack")), "a whole pack read").toEqual([]);
+
+  // cards-hang: without its limit (lib/board-cards.ts) the page would never come.
+  for (const name of ["cards-fail", "cards-hang"]) {
+    expect((await page.request.post(`${MOCK}/mock/brief-scenario?name=${name}`, { headers: { authorization: `Bearer ${token}` } })).status(), name).toBe(204);
+    const res = await page.goto("/industries");
+    expect(res?.status(), name).toBe(200);
+    await expect(page.getByTestId("returns-table").locator("tr[data-ticker]").first(), name).toBeVisible();
+    await expect(page.getByTestId("fund-card"), name).toHaveCount(0);
+    await expect(page.getByTestId("industries-unavailable"), name).toHaveCount(0);
+  }
+});
+
 test("search reads nothing for an empty query, and each board once for a query (once per settled query)", async ({ page }) => {
   await signIn(page, "/search");
   await expect(page.getByTestId("search-input")).toBeVisible();

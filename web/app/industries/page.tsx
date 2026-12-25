@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
+import { boardCards } from "@/lib/board-cards";
 import { BRIEF_DAYS, readIndustries } from "@/lib/boards-read";
 import { delta, longDate, num } from "@/lib/format";
 import { fundRowId, hrefFor } from "@/lib/entities";
@@ -13,6 +14,7 @@ import {
   unusualNotes, unusualWords, windowN, windowText, withUnit, signAttr, UNIT_DIGITS, BETA_DIGITS, PER_TYPICAL_DIGITS, type Driver, type DriverRow, type Fund, type Ratio, type GreyRule, type IndustryBoard, type Query, type SensState,
   type ReturnKey,
 } from "@/lib/industries";
+import { LinkPending } from "@/components/LinkPending";
 import { ScrollBox } from "@/components/ScrollBox";
 import { WideFold } from "@/components/WideFold";
 import { sentenceStart } from "@/lib/library";
@@ -127,12 +129,18 @@ function SortHead({ k, q, unit, sortable }: { k: ReturnKey; q: Query; unit: stri
  * A fund's name; on the row a link asked for, the board's date under it, so the reader knows which day it is from,
  * and, when the link sat on another day, that this is not that day.
  */
-function NameCell({ f, target }: { f: Fund; target?: string }) {
+/** `card`: the card this fund leads on the board's day. The link's name starts with the words seen, then says which. */
+function NameCell({ f, target, card }: { f: Fund; target?: string; card?: { date: string; id: string } }) {
   return (
     <th scope="row" className="fund">
       <span className="fund__label">{f.label}</span> <span className="fund__ticker">{f.ticker}</span>
       {f.basis_stale && <> <span className="chip chip--provisional" data-testid="basis-stale"><Term id="old-price-basis">Old price basis</Term></span></>}
       {target && <span className="fund__target" data-testid="fund-target">{target}</span>}
+      {card && (
+        <Link className="fund__card" href={hrefFor({ kind: "card", ...card })} prefetch={false} data-testid="fund-card">
+          Card for this day<span className="visually-hidden"> ({f.ticker}, {longDate(card.date)})</span><LinkPending />
+        </Link>
+      )}
     </th>
   );
 }
@@ -191,7 +199,7 @@ function ReturnCell({ f, k, q, unit, n, marks = false }: {
   );
 }
 
-function Returns({ board, q, date }: { board: IndustryBoard; q: Query; date: string }) {
+function Returns({ board, q, date, cards }: { board: IndustryBoard; q: Query; date: string; cards: ReadonlyMap<string, string> }) {
   const groups = grouped(board.funds, q);
   const unusual = q.view === "unusual";
   // The rarity mark needs its legend: only on a board that says what a percentile is.
@@ -247,7 +255,8 @@ function Returns({ board, q, date }: { board: IndustryBoard; q: Query; date: str
               <tr className="funds__group"><th scope="colgroup" colSpan={cols}>{GROUP_TEXT[g.group] ?? g.group}</th></tr>
               {g.funds.map((f) => (
                 <tr key={f.ticker} id={fundRowId(f.ticker)} data-ticker={f.ticker} data-target={q.fund === f.ticker ? "" : undefined}>
-                  <NameCell f={f} target={q.fund === f.ticker ? targetText(date, q.from) : undefined} />
+                  <NameCell f={f} target={q.fund === f.ticker ? targetText(date, q.from) : undefined}
+                    card={cards.has(f.ticker) ? { date, id: cards.get(f.ticker)! } : undefined} />
                   {keys.map((k) => (
                     <ReturnCell key={k} f={f} k={k} q={q} unit={unusual ? board.units.ret ?? "" : unit ?? ""} n={isScored(k) ? hist.get(k)!.n : undefined} marks={marks} />
                   ))}
@@ -562,7 +571,12 @@ function SectionNav({ board }: { board: IndustryBoard }) {
 /** Returns, measured co-movement and signal ratios for every sector, industry and commodity fund. */
 export default async function IndustriesPage({ searchParams }: Props) {
   const asked = readQuery(await searchParams);
-  const [read, briefs] = await Promise.all([readIndustries(), listBriefs()]);
+  // The board's cards are read once its date is known, beside the day list, and before anything is drawn: the links
+  // are in the page's first HTML, so no row grows after it shows.
+  const [[read, cards], briefs] = await Promise.all([
+    readIndustries().then(async (r) => [r, r.state === "ok" ? await boardCards(r.value.date) : new Map<string, string>()] as const),
+    listBriefs(),
+  ]);
   const latest = briefs[0]?.date ?? null;
   const askedFund = asked.fund;
   return (
@@ -596,7 +610,7 @@ export default async function IndustriesPage({ searchParams }: Props) {
             )}
           </div>
           <Ratios board={read.value.board} />
-          <Returns board={read.value.board} q={shownQuery(asked, read.value.board)} date={read.value.date} />
+          <Returns board={read.value.board} q={shownQuery(asked, read.value.board)} date={read.value.date} cards={cards} />
           {hasDriverView(read.value.board) && <ByDriver board={read.value.board} q={shownQuery(asked, read.value.board)} date={read.value.date} />}
           <Sensitivities board={read.value.board} q={shownQuery(asked, read.value.board)} />
           {listedMissing(read.value.board).map((m) => (

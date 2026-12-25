@@ -97,6 +97,8 @@
 //   POST /mock/brief-scenario?name=N  for the caller's sign-in only, what the briefs table answers instead:
 //                          list-fails: every day-list read (a select with the verdict: alias) answers 500 57014, a
 //                            statement timeout; the newest-day, one-day and pack-hash reads answer as usual;
+//                          cards-fail: the read of a day's card ids and tickers answers the same 500, every other as usual;
+//                          cards-hang: that read is never answered, every other as usual;
 //                          no-strip: every day's pack without display.glance, so no Markets today strip is shown;
 //                          none: as usual again.
 //   POST /mock/calls-scenario?name=N  for the caller's sign-in only, what GET market_views answers instead:
@@ -172,7 +174,7 @@ const morningReads = new Map(); // access token -> { morning_briefs, briefs, bri
 const allReads = new Map(); // access token -> [{ at, method, path, query }] (GET /mock/reads)
 const readDelay = new Map(); // access token -> ms (POST /mock/read-delay)
 const noCalls = new Set(); // access tokens whose GET market_views answers no calls (POST /mock/calls-scenario)
-const briefScenario = new Map(); // access token -> "list-fails" | "no-strip" (POST /mock/brief-scenario)
+const briefScenario = new Map(); // access token -> "list-fails" | "cards-fail" | "cards-hang" | "no-strip" (POST /mock/brief-scenario)
 const readsOf = (t) => morningReads.get(t) ?? morningReads.set(t, { morning_briefs: 0, briefs: 0, briefs_selects: [] }).get(t);
 const countRead = (t, table) => { readsOf(t)[table] += 1; };
 
@@ -305,8 +307,8 @@ createServer(async (req, res) => {
   }
   if (req.method === "POST" && path === "/mock/brief-scenario") {
     const name = url.searchParams.get("name");
-    if (!tokens.has(bearer(req)) || !["list-fails", "no-strip", "none"].includes(name)) {
-      return send(res, 400, { message: "a signed-in caller and name: list-fails, no-strip or none" });
+    if (!tokens.has(bearer(req)) || !["list-fails", "cards-fail", "cards-hang", "no-strip", "none"].includes(name)) {
+      return send(res, 400, { message: "a signed-in caller and name: list-fails, cards-fail, cards-hang, no-strip or none" });
     }
     if (name === "none") briefScenario.delete(bearer(req));
     else briefScenario.set(bearer(req), name);
@@ -423,7 +425,9 @@ createServer(async (req, res) => {
     }
     countRead(bearer(req), "briefs");
     const scenario = briefScenario.get(bearer(req));
-    if (scenario === "list-fails" && (url.searchParams.get("select") ?? "").includes("verdict:")) {
+    const asked = url.searchParams.get("select") ?? "";
+    if (scenario === "cards-hang" && asked.includes("data_pack->cards->")) return;
+    if ((scenario === "list-fails" && asked.includes("verdict:")) || (scenario === "cards-fail" && asked.includes("data_pack->cards->"))) {
       return send(res, 500, { code: "57014", message: "canceling statement due to statement timeout", details: null, hint: null });
     }
     let rows = canRead(caller(req)) ? [...briefs] : [];
@@ -451,9 +455,13 @@ createServer(async (req, res) => {
       const cols = select.split(",").map((c) => c.trim()).filter(Boolean);
       // The morning briefing's light read of a day's event ids: one explainer's id by its index, aliased (eN).
       const EVENT_ID = /^(e\d+):data_pack->event_explainers->items->(\d+)->>id$/;
-      const unknown = cols.find((c) => !BRIEF_COLUMNS.includes(c) && !EVENT_ID.test(c));
+      // The industries page's light read of a day's cards: one card's id or ticker by its index (cN, tN).
+      const CARD_REF = /^([ct]\d+):data_pack->cards->(\d+)->>(id|ticker)$/;
+      const unknown = cols.find((c) => !BRIEF_COLUMNS.includes(c) && !EVENT_ID.test(c) && !CARD_REF.test(c));
       if (unknown) return send(res, 400, { code: "42703", message: `column briefs.${unknown} does not exist`, details: null, hint: null });
       out = rows.map((r) => Object.fromEntries(cols.map((c) => {
+        const ref = CARD_REF.exec(c);
+        if (ref) return [ref[1], r.data_pack?.cards?.[Number(ref[2])]?.[ref[3]] ?? null];
         const m = EVENT_ID.exec(c);
         if (!m) return [c, r[c]];
         const item = r.data_pack?.event_explainers?.items?.[Number(m[2])];

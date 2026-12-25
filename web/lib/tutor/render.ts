@@ -120,8 +120,9 @@ export function labelOf(e: Entity, labels: Labels): string {
       return labels.principle?.(e.id) ?? e.id.replace(/_/g, " ");
     case "driver":
       return e.id;
+    case "card":
     case "term":
-      // The tutor's marks name no term (entityOf), so this is for the type only: the id, read as words.
+      // The tutor's marks name no card and no term (entityOf), so this is for the type only: the id, read as words.
       return e.id.replace(/-/g, " ");
   }
 }
