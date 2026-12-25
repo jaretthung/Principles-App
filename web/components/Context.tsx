@@ -4,7 +4,7 @@ import { NewsCitation, ProvisionalMark, citationOf, newsGap, notCoveredText, pro
 import {
   asExtremeCell, asExtremeNote, bpOfFraction, commonHistory, corr, mediumDate, num, pct, z,
 } from "@/lib/format";
-import { CHECK_HELP, FEATURES, falseAlarmRate, labelParts } from "@/lib/context";
+import { asMatched, CHECK_HELP, FEATURES, falseAlarmRate, labelParts } from "@/lib/context";
 import { CHECK_LABELS } from "@/lib/describe";
 import { FundLink } from "@/components/FundLink";
 import { RangeRows } from "./RangeRows";
@@ -400,12 +400,14 @@ function SimilarConditions({ pack }: { pack: DataPack }): Section {
                   <tbody>
                     {matched.map((f) => {
                       const [before, term, after] = labelParts(f);
-                      const spans = featureSpans(pack, f.key);
+                      const { instead, carried } = asMatched(f.key, pack);
+                      const spans = instead ? null : featureSpans(pack, f.key);
                       return (
                       <tr key={f.key} data-feature={f.key}>
                         <th scope="row">{before}{term && FEATURE_TERM[term.id]?.(term.words)}{after}
-                          {spans && <span className="cell-spans" data-testid="feature-spans">{spans}</span>}</th>
-                        <td className="n">{f.fmt(features[f.key] ?? null)}</td>
+                          {spans && <span className="cell-spans" data-testid="feature-spans">{spans}</span>}
+                          {carried && <span className="cell-spans" data-testid="feature-carried">{carried}</span>}</th>
+                        {instead ? <td className="cell-words" data-testid="feature-none">{instead}</td> : <td className="n">{f.fmt(features[f.key] ?? null)}</td>}
                       </tr>
                       );
                     })}
