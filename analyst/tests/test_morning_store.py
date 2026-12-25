@@ -28,6 +28,7 @@ from test_morning_run import (
     research_reply,
     write_reply,
 )
+from test_morning_runlog import check_lock
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -68,6 +69,12 @@ def test_pg_lock_release_retry_second_paid_and_settled_zero(pg_url):
 
     with pytest.raises(psycopg.errors.UniqueViolation):
         s.record_morning_usage(_row(DAY, "released", 0, r0))            # closed once
+    s.close()
+
+
+def test_pg_the_facts_lines_lock_agrees_with_the_index(pg_url):
+    s = st.PgStore(pg_url)
+    check_lock(s)
     s.close()
 
 

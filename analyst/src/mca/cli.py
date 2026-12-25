@@ -870,6 +870,7 @@ def cmd_morning(a, s) -> int:
     from .clock import EASTERN
     from .morning import leads as L
     from .morning import run as M
+    from .morning.runlog import plain
 
     now = pd.Timestamp.now(tz="UTC")
     day = a.date or now.tz_convert(EASTERN).date().isoformat()
@@ -877,11 +878,13 @@ def cmd_morning(a, s) -> int:
     rep = Path(a.reports)
     rep.mkdir(parents=True, exist_ok=True)
 
+    feeds: dict = {}
+
     def leads_fn(cut, at):
-        return L.fetch(s, cut, at, say=print)
+        return L.fetch(s, cut, at, say=print, counts=feeds)
 
     if not a.send:
-        out = M.dry_run(store, day, rep, now=now, leads_fn=leads_fn)
+        out = M.dry_run(store, day, rep, now=now, leads_fn=leads_fn, say=print, feeds=feeds)
         print(f"{day}: dry run, nothing sent; {out['searches']} searches, estimate ${out['estimate_usd']['low']:.2f}"
               f"-${out['estimate_usd']['high']:.2f}; " + ("would send" if out["plan"]["send"] else
                                                            f"would not send: {out['plan']['note']}"))
@@ -903,22 +906,24 @@ def cmd_morning(a, s) -> int:
 
         return anthropic.Anthropic(max_retries=2)   # reads the key itself; never printed
 
-    out = M.run(store, day, client, force=a.force, second_paid=a.second_paid, now=now, leads_fn=leads_fn)
+    out = M.run(store, day, client, force=a.force, second_paid=a.second_paid, now=now, leads_fn=leads_fn, say=print,
+                feeds=feeds)
     (rep / f"morning-{day}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False, default=str) + "\n")
     line = f"{day}: {out['action']}" + (f" ({out['note']})" if out.get("note") else "")
     if out.get("reason"):
         line += f": written by code ({out['reason']})"
     if out.get("usage"):
         line += f"; cost ${out['usage'].get('cost_usd', 0):.4f}"
+    line = plain(line)   # a removed sentence or an error can quote the model or the database (runlog's rules)
     print(line)
     for x in out.get("removed") or []:
-        print(f"  removed {x['where']}: {x['why']}"[:400])
+        print(f"  removed {plain(x['where'])}: {plain(x['why'])}"[:400])
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
             f.write(line + "\n")
     if out["action"] in ("blocked", "unsaved") or out.get("error"):
         print(f"::error::the {day} morning edition needs a person: {line}" +
-              (f": {out['error']}" if out.get("error") else ""))
+              (f": {plain(out['error'])}" if out.get("error") else ""))
         return 1
     if out.get("reason") in ("failed", "unreachable") or not out.get("ok"):
         print(f"::warning::{line}")

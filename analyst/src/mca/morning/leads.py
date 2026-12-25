@@ -110,16 +110,21 @@ def gather(feeds: dict, cut, now) -> list[dict]:
     return sorted(seen.values(), key=lambda x: x["at"], reverse=True)[:MAX_LEADS]
 
 
-def fetch(settings, cut, now, say=None) -> list[dict]:
-    """Every feed, each in its own try: a failure is one line (`say`, else the log) and no leads from it."""
+def fetch(settings, cut, now, say=None, counts: dict | None = None) -> list[dict]:
+    """Every feed, each in its own try: a failure is one line (`say`, else the log) and no leads from it. `counts`
+    gets how many leads each feed asked gave, before the cut and the dedupe (gather); None for one that failed."""
     say = say or log.warning
     feeds: dict[str, list[dict]] = {}
 
     def one(name: str, fn) -> None:
         try:
             feeds[name] = fn()
+            n = len(feeds[name])
         except Exception as e:  # noqa: BLE001 - a lead feed never stops the edition
             say(f"  leads: {name} gave none ({type(e).__name__})")
+            n = None
+        if counts is not None:
+            counts[name] = n
 
     if getattr(settings, "finnhub_key", None):
         one("finnhub", lambda: finnhub_items(http.get(FINNHUB_NEWS, {"category": "general",

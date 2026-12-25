@@ -61,7 +61,7 @@ from ..brief.writer import check_stripped
 from ..store import MorningLockHeld
 from . import check as K
 from . import contract as C
-from . import cost, fresh, pack, render, request
+from . import cost, fresh, pack, render, request, runlog
 from . import draft as D
 
 SWITCH = "MCA_MORNING"
@@ -301,9 +301,10 @@ def _code(store, mp: dict, reason: str, now, out: dict, model_stored: bool = Fal
 
 
 def run(store, day, client_factory, *, force: bool = False, second_paid: bool = False, now=None, env=None,
-        leads_fn=None) -> dict:
+        leads_fn=None, say=runlog.quiet, feeds: dict | None = None) -> dict:
     """Write and save `day`'s edition (the module docstring). `client_factory()` makes the API client, called only
-    once the reservation holds. `leads_fn(cut, now)` returns the leads (leads.fetch on the runner)."""
+    once the reservation holds. `leads_fn(cut, now)` returns the leads (leads.fetch on the runner). `say` gets
+    the facts to read (runlog.line) before the reservation; `feeds` is the counts dict leads_fn fills."""
     now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="UTC")
     day = pd.Timestamp(day).date().isoformat()
     out: dict[str, Any] = {"date": day}
@@ -314,7 +315,8 @@ def run(store, day, client_factory, *, force: bool = False, second_paid: bool = 
         mp = pack.build(store, day, now)
     except pack.NoBasis as e:
         return {**out, "action": "none", "ok": False, "note": str(e)}
-    ed = store.morning_state(day)["edition"]
+    state = store.morning_state(day)
+    ed = state["edition"]
     if ed and ed["status"] == "withheld":
         return {**out, "action": "kept", "ok": True,
                 "note": "the edition is withheld: a run never replaces it (--force included)"}
@@ -342,6 +344,7 @@ def run(store, day, client_factory, *, force: bool = False, second_paid: bool = 
     head = {"estimate_usd": {"low": est["low"]["usd"]["total"], "high": high}, "searches": searches,
             "plan": plan, "leads": len(leads), "replaced_render_hash": replaced}
     out.update(head)
+    say(runlog.line(runlog.facts(mp, state, month, morning, leads, feeds, research_b, write_b)))
     if not plan["send"]:
         return _code(store, mp, "guard", now, out, model_stored, error=plan["note"], **head)
 
@@ -429,17 +432,20 @@ def run(store, day, client_factory, *, force: bool = False, second_paid: bool = 
     return _save(store, mp, r, draft, {**out, "action": "model", "ok": True})
 
 
-def dry_run(store, day, out_dir, *, now=None, leads_fn=None) -> dict:
+def dry_run(store, day, out_dir, *, now=None, leads_fn=None, say=runlog.quiet, feeds: dict | None = None) -> dict:
     """Nothing sent and nothing written to the store: the two request bodies, the estimate and the plan, written
-    to `out_dir` for reading (the planner reads the first one before any paid run)."""
+    to `out_dir` for reading (the planner reads the first one before any paid run). `say` and `feeds` as in run."""
     now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="UTC")
     mp = pack.build(store, day, now)
     leads = leads_fn(pd.Timestamp(mp["cut"]), now) if leads_fn else []
     research_b, write_b = request.research_body(mp, leads), request.write_body(mp)
     searches, est = cost.fit_searches(research_b, write_b)
     research_b = request.research_body(mp, leads, searches)
-    morning = store.morning_spend(now) if store.has_morning_tables() else 0.0
-    plan = cost.plan(est["high"]["usd"]["total"], store.total_month_spend(now), morning)
+    tables = store.has_morning_tables()
+    month, morning = store.total_month_spend(now), store.morning_spend(now) if tables else 0.0
+    plan = cost.plan(est["high"]["usd"]["total"], month, morning)
+    state = store.morning_state(mp["date"]) if tables else None
+    say(runlog.line(runlog.facts(mp, state, month, morning, leads, feeds, research_b, write_b)))
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     files = {"pack": mp, "research_request": research_b, "write_request": write_b,

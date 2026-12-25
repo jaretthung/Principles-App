@@ -204,6 +204,16 @@ cost estimate and the plan to `reports/`, and sends and saves nothing.
 `--send` writes and saves the date's edition. It runs only with
 `MCA_WRITER_SEND=1` set, and needs migration 20261209001600 applied.
 
+Both kinds of run print one line, `morning facts: ` and JSON, for a reader
+who cannot open the run's artifact; a paid run prints it before it reserves
+anything. It holds the close the edition rests on (`basis_date`, and `note`
+when a later close is not saved), the holiday's name, the agenda's day, the
+month's spend, the stored edition, the date's lock (`free`, `open` or
+`settled`), the leads as counts, and each request's size, sha256 and
+code-written instructions. A feed's text is never printed, and nothing the
+morning run prints from a model, a page or the database can start a GitHub
+workflow command or a new line (`analyst/src/mca/morning/runlog.py`).
+
 - **Switches.** `MCA_MORNING=off` writes a free edition by code. The writer
   switch `MCA_WRITER` must be `on` for the model to write.
 - **The month's spend.** A run that cannot read it stops and fails: nothing
