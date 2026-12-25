@@ -787,12 +787,12 @@
      {
       "day": "2024-12-05",
       "label": "Thursday Dec 5",
-      "text": "Jobless claims at 08:30."
+      "text": "Jobless claims at 8:30 a.m. ET."
      },
      {
       "day": "2024-12-06",
       "label": "Friday Dec 6",
-      "text": "The November jobs report at 08:30."
+      "text": "The November jobs report at 8:30 a.m. ET."
      },
      {
       "day": "2024-12-09",
@@ -1096,12 +1096,12 @@
      {
       "day": "2024-10-17",
       "label": "Thursday Oct 17",
-      "text": "Retail sales and jobless claims at 08:30."
+      "text": "Retail sales and jobless claims at 8:30 a.m. ET."
      },
      {
       "day": "2024-10-18",
       "label": "Friday Oct 18",
-      "text": "Housing starts at 08:30."
+      "text": "Housing starts at 8:30 a.m. ET."
      }
     ]
    },
@@ -1527,7 +1527,7 @@
      {
       "day": "2023-12-28",
       "label": "Thursday Dec 28",
-      "text": "Jobless claims at 08:30."
+      "text": "Jobless claims at 8:30 a.m. ET."
      },
      {
       "day": "2023-12-29",
@@ -1542,7 +1542,7 @@
      {
       "day": "2024-01-03",
       "label": "Wednesday Jan 3",
-      "text": "Job openings at 10:00."
+      "text": "Job openings at 10:00 a.m. ET."
      }
     ]
    },

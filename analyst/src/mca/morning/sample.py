@@ -187,8 +187,8 @@ def model_edition(pack: dict) -> dict:
                         _hit("The services survey is out at ten this morning {{source:1}}.", src, 1)],
          "sources": src,
          "agenda": {"day": day, "is_today": True, "items": agenda_items,
-                    "next": _next([("2024-12-05", "Jobless claims at 08:30."),
-                                   ("2024-12-06", "The November jobs report at 08:30."),
+                    "next": _next([("2024-12-05", "Jobless claims at 8:30 a.m. ET."),
+                                   ("2024-12-06", "The November jobs report at 8:30 a.m. ET."),
                                    ("2024-12-09", "No scheduled releases stored.")])},
          "removed": [{"where": "stories.s2.why", "why": "its one sentence was not supported by its source's passages"}]}
     return _finish(r)
@@ -209,8 +209,8 @@ def code_edition(pack: dict) -> dict:
                               {"key": slug("EMPIRE_STATE", day), "name": "Empire State manufacturing survey",
                                "time_et": "08:30", "kind": "release", "earnings_timing": None, "expectation": None}],
                     "next": _next([("2024-10-16", "No scheduled releases stored."),
-                                   ("2024-10-17", "Retail sales and jobless claims at 08:30."),
-                                   ("2024-10-18", "Housing starts at 08:30.")])},
+                                   ("2024-10-17", "Retail sales and jobless claims at 8:30 a.m. ET."),
+                                   ("2024-10-18", "Housing starts at 8:30 a.m. ET.")])},
          "removed": []}
     return _finish(r)
 
@@ -249,10 +249,10 @@ def holiday_edition(pack: dict) -> dict:
          "stories": stories, "quick_hits": [], "sources": src,
          "agenda": {"day": "2023-12-26", "is_today": False, "items": [],
                     "next": _next([("2023-12-27", "No scheduled releases stored."),
-                                   ("2023-12-28", "Jobless claims at 08:30."),
+                                   ("2023-12-28", "Jobless claims at 8:30 a.m. ET."),
                                    ("2023-12-29", "No scheduled releases stored."),
                                    ("2024-01-02", "No scheduled releases stored."),
-                                   ("2024-01-03", "Job openings at 10:00.")])},
+                                   ("2024-01-03", "Job openings at 10:00 a.m. ET.")])},
          "removed": []}
     return _finish(r)
 

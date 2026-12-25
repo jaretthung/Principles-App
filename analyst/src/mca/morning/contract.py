@@ -51,7 +51,7 @@ be that citation of a stored source, its text exactly "[n]".
 STORY
   key                "s1".."s5", unique in the edition (the page's #story-<key> anchor)
   tag                {key, label}, key in TAGS
-  headline           plain text, no digits
+  headline           plain text, no digits; it cites nothing
   what_happened      paragraphs; every source it cites is fresh: a timed source published after cut, a day-only
                      source dated after cut's date, never one with precision null. The pipeline's freshness rule
                      (DAY_ONLY_MIN_GAP) may be stricter for day-only sources; this is the floor every edition meets.
@@ -59,7 +59,9 @@ STORY
                      unexplained: why is null and unexplained_text is UNEXPLAINED_TEXT
   reading            null or {label: READING_LABEL, paragraphs}; never cites
   chain              {cause_type: {key, label}, via: [{key, label}], channel: paragraphs, moved: [{key, label}]}:
-                     moved keys are markets.rows ids, labelled with the row's own name
+                     moved keys are markets.rows ids, labelled with the row's own name: the markets the news bears
+                     on, never a claim that they moved (nothing here measures a price after the close). channel is
+                     our own reading: it cites nothing and no check reads it against a source.
   principles         [] or [{id, version, statement}] from the library as stored
   watch              absent, or {key, label, time_et}: key is the key of an item in this edition's agenda, so on a
                      closed day it points to an item on agenda.day, the next trading day

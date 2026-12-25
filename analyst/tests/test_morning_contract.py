@@ -6,6 +6,7 @@ through the real brief.render.segments, and checked by the real contract.check.
 
 import copy
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -58,6 +59,8 @@ def test_each_sample_edition_passes_the_contract_and_covers_what_the_page_asked_
     assert h["closed"] == {"reason": "holiday", "holiday_name": "Christmas Day",
                            "text": "US markets are closed today for Christmas Day."}
     assert h["few_stories_note"] == "Only 2 stories passed this morning's checks."
+    # a time in code's words reads as the page shows a calendar row's
+    assert not re.search(r"at \d\d:\d\d(?! [ap]\.m\. ET)", json.dumps([m, c, h]))
     assert len(h["agenda"]["next"]) == 5 and h["agenda"]["is_today"] is False and h["agenda"]["items"] == []
 
 

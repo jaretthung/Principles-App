@@ -15,7 +15,7 @@ from typing import Any
 from ..brief.writer import CACHE, WEB_SEARCH_TOOL, api_schema
 from . import contract as C
 from .cost import MORNING_SEARCHES, RESEARCH_MODEL, WRITE_MODEL
-from .draft import HEADLINE_MAX, VERSION, schema
+from .draft import HEADLINE_MAX, MOVED_RULE, VERSION, schema
 
 RESEARCH_MAX_TOKENS = 16000
 WRITE_MAX_TOKENS = 24000
@@ -51,13 +51,15 @@ sentence, at most 200 characters, in your own words: what the source reports; ne
 
 - opener: one or two sentences that restate the lead stories, citing their sources; no digits at all and no fact \
 the stories do not tell.
-- stories: three to five when the night's news supports that, fewer if not, each with a tag, a headline of at \
-most {HEADLINE_MAX} characters with no digits, what_happened (one to three sentences, citing only pages published \
-after the cut), why (one to three cited sentences saying why it matters, as a source says it) with why_state \
-"reported", or why_state "unexplained" and no why when no source says why. reading: up to two sentences of our \
-own reading; it never cites and gives no figures. cause_type, via and channel (one sentence on how it reaches \
-markets: never cites, no figures). moved: the ids of the markets rows it bears on. principle_ids: at most two \
-principles that apply, by id. watch: the key of a calendar item today that it bears on, or "".
+- stories: three to five when the night's news supports that, fewer if not, each with a tag, a headline (it \
+says plainly what what_happened says and nothing more: at most {HEADLINE_MAX} characters, no digits, no \
+marker, and none of the words below that a sentence may not use), what_happened (one to three sentences, \
+citing only pages published after the cut), why (one to three cited sentences saying why it matters, as a \
+source says it) with why_state "reported", or why_state "unexplained" and no why when no source says why. \
+reading: up to two sentences of our own reading; it never cites and gives no figures. cause_type, via and \
+channel (one sentence on how news of this kind usually reaches markets, in general terms; never that a \
+market has moved; never cites, no figures). moved: {MOVED_RULE}. principle_ids: at most two principles that \
+apply, by id. watch: the key of a calendar item today that it bears on, or "".
 - quick_hits: up to six one-sentence items, each citing exactly one source.
 
 Rules code checks, and removes any sentence that breaks them:

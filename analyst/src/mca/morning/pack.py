@@ -22,7 +22,7 @@ import pandas as pd
 import tomllib
 
 from .. import clock
-from ..explainers import slug
+from ..explainers import slug, when_words
 from ..stats.earnings import source_info
 from . import contract as C
 
@@ -169,7 +169,7 @@ def _items(events: pd.DataFrame, day) -> list[dict]:
 
 def next_line(items: list[dict]) -> str:
     """One day of agenda.next in code's words: the releases and the FOMC by time, then the count of company
-    results."""
+    results. A time reads as the page shows the calendar rows' ("8:30 a.m. ET")."""
     if not items:
         return NO_EVENTS
     by_time: dict[str | None, list[str]] = {}
@@ -179,7 +179,7 @@ def next_line(items: list[dict]) -> str:
     parts = []
     for t, names in sorted(by_time.items(), key=lambda kv: (kv[0] is None, kv[0] or "")):
         joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-        parts.append(f"{joined} at {t}" if t else joined)
+        parts.append(f"{joined} at {when_words(t, 'release')}" if t else joined)
     n = sum(1 for i in items if i["kind"] == "earnings")
     if n:
         parts.append(f"{n} company {'result' if n == 1 else 'results'}")

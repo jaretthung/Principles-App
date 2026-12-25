@@ -6,10 +6,11 @@ labels, each source's title, time and precision (fresh.py), and the order and nu
 
   opener          1-2 sentences, citing; no digits at all (years included), and only sources a story cites: it
                   restates the stories, it adds no fact (the planner's Q5)
-  stories[1..5]   tag, headline (at most 90 characters, no digits), what_happened (1-3 sentences, each citing,
-                  every cited source fresh), why_state reported | unexplained, why (1-3 citing sentences when
+  stories[1..5]   tag, headline (at most 90 characters, no digits, cites nothing: the independent check reads it
+                  against the pages what_happened cites), what_happened (1-3 sentences, each citing, every cited
+                  source fresh), why_state reported | unexplained, why (1-3 citing sentences when
                   reported, none when unexplained), reading (0-2 sentences, our reading: never cites, no figures),
-                  cause_type, via, channel (one sentence, never cites, no figures), moved (markets row ids),
+                  cause_type, via, channel (one sentence, never cites, no figures), moved (MOVED_RULE),
                   principle_ids (0-2, from the library), watch ("" or an agenda item's key)
   quick_hits      0-6 sentences, each citing exactly one source that is not before the cut
   sources         n, url, publisher, gist (brief.schema.GIST_RULE)
@@ -36,6 +37,10 @@ VERSION = "morning-draft/1"
 SENTENCE_MAX = 400
 HEADLINE_MAX = 90
 PUBLISHER_MAX = 80
+# What `moved` means, in the instructions (request.WRITE_SYSTEM) and in the schema: the key's own name could read as
+# a claim that the market moved, and no price after the close is in the pack.
+MOVED_RULE = ("the ids of the markets rows this news bears on, whether or not they have moved; you are not given any "
+              "price after the close")
 _REF = re.compile(r"\{\{\s*([^}]*?)\s*\}\}")
 _SOURCE_REF = re.compile(r"^source\s*:\s*(\d+)$")
 # The writer's own reading, which a sentence citing a source may not carry (the planner's (3); the nightly has no
@@ -73,8 +78,9 @@ def schema(mp: dict) -> dict:
             "cause_type": {"type": "string", "enum": list(C.CAUSE_LABELS)},
             "via": {"type": "array", "items": {"type": "string", "enum": list(C.VIA_LABELS)}},
             "channel": sentence,
-            "moved": ({"type": "array", "items": {"type": "string", "enum": rows}} if rows
-                      else {"type": "array", "maxItems": 0, "items": {"type": "string"}}),
+            "moved": {"type": "array", "description": MOVED_RULE,
+                      **({"items": {"type": "string", "enum": rows}} if rows
+                         else {"maxItems": 0, "items": {"type": "string"}})},
             "principle_ids": {"type": "array", "maxItems": 2, "items": {"type": "string", "enum": ids}},
             "watch": {"type": "string", "enum": ["", *keys]},
         },
@@ -197,6 +203,12 @@ def validate(draft: Any, ctx: dict) -> list[dict]:
                 for t in s.get(f) or []:
                     story_cited.update(cites(t))
 
+    def loaded(at: str, words: str) -> None:
+        if SUPERLATIVE.search(words):
+            err(at, "superlative", f"{SUPERLATIVE.search(words).group(0)!r} only inside a checked verbatim quote")
+        if ALARM.search(words):
+            err(at, "alarm", f"{ALARM.search(words).group(0)!r}: an alarm word")
+
     for at, field, text in _slots(draft):
         if not isinstance(text, str) or not text.strip():
             err(at, "text", "empty")
@@ -220,8 +232,12 @@ def validate(draft: Any, ctx: dict) -> list[dict]:
         if field == "headline":
             if c:
                 err(at, "headline", "a headline cites nothing")
+            if READING_WORDS.search(p):
+                err(at, "reading_words", f"{READING_WORDS.search(p).group(0)!r}: a headline says what happened; our "
+                                         "reading goes in `reading`")
+            loaded(at, p)       # quotation marks included: a headline has no source to check a quote in
             continue
-        if field != "headline" and len([x for x in SENT_END.split(p) if x.strip()]) > 1:
+        if len([x for x in SENT_END.split(p) if x.strip()]) > 1:
             err(at, "one_sentence", "one sentence per item")
         if field in ("reading", "channel"):
             if c:
@@ -265,11 +281,7 @@ def validate(draft: Any, ctx: dict) -> list[dict]:
                     err(at, "quote", f"a quote is at most {QUOTE_WORDS} words")
                 elif not any(_norm(q) in _norm(x) for x in all_pass):
                     err(at, "quote", f"\"{q[:60]}\" is not verbatim in a cited passage")
-        rest = _outside_quotes(text)
-        if SUPERLATIVE.search(rest):
-            err(at, "superlative", f"{SUPERLATIVE.search(rest).group(0)!r} only inside a checked verbatim quote")
-        if ALARM.search(rest):
-            err(at, "alarm", f"{ALARM.search(rest).group(0)!r}: an alarm word")
+        loaded(at, _outside_quotes(text))
 
     keys = {i["key"] for i in ctx["agenda"]["items"]}
     rows = {r["id"] for r in ctx["rows"]}

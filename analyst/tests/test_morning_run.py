@@ -81,7 +81,8 @@ def check_reply(verdicts: dict[str, str]):
                 model="claude-haiku-5-5")
 
 
-SUPPORTED = {"opener[0]": "supported", "stories[0].what_happened[0]": "supported",
+SUPPORTED = {"opener[0]": "supported", "stories[0].headline": "supported",
+             "stories[0].what_happened[0]": "supported",
              "stories[0].why[0]": "supported", "stories[0].why[1]": "supported"}
 
 
@@ -373,6 +374,54 @@ def test_the_check_removes_what_it_does_not_find_supported(tmp_path):
     assert out["action"] == "model"
     assert [x["where"] for x in out["removed"]] == ["stories[0].why[0]"]
     assert out["removed"][0]["why"].startswith("check: ")
+
+
+def test_a_story_whose_headline_the_check_does_not_find_supported_is_not_printed(tmp_path):
+    """A headline cites nothing, so the check reads it against the pages its what_happened cites, and the story
+    goes whole when they do not state it."""
+    s = _store(tmp_path)
+    d = draft(quick_hits=["The governor spoke in the evening {{source:1}}."])
+    d["stories"].append({**d["stories"][0], "headline": "Fed governor calls for a cut", "why": [],
+                         "why_state": "unexplained"})
+    v = {**SUPPORTED, "stories[1].what_happened[0]": "supported", "stories[1].headline": "not_stated",
+         "quick_hits[0]": "supported"}
+    c, f = _client(research_reply(), write_reply(d), check_reply(v))
+    out = _go(s, f)
+    assert out["action"] == "model", out
+    assert [(x["where"], x["why"].split(":")[0]) for x in out["removed"]] == [("stories[1]", "check")]
+    r = s.morning_state(DAY)["edition"]["render"]
+    assert [x["headline"] for x in r["stories"]] == ["Fed governor speaks on inflation"]
+    sent = c.sent[2]["messages"][0]["content"]
+    its = {i["id"]: i for i in json.loads(sent[len("<items>\n"):-len("\n</items>")])["items"]}
+    assert its["stories[1].headline"]["text"] == "Fed governor calls for a cut"
+    assert its["stories[1].headline"]["passages"] == its["stories[1].what_happened[0]"]["passages"] != []
+
+
+@pytest.mark.parametrize("headline, rule", [
+    ("Oil climbs to a record", "superlative"), ('Oil climbs to a "record"', "superlative"),
+    ("Stocks crash on inflation fears", "alarm"), ("Fed governor seems less sure on inflation", "reading_words")])
+def test_a_headline_keeps_the_rules_on_words(tmp_path, headline, rule):
+    """The same rules as a sentence's, quotation marks no excuse: a headline has no source to check a quote in."""
+    s = _store(tmp_path)
+    d = draft()
+    d["stories"].append({**d["stories"][0], "headline": headline})
+    v = {**SUPPORTED, **{k.replace("[0]", "[1]", 1): x for k, x in SUPPORTED.items() if k.startswith("stories")}}
+    out = _go(s, _client(research_reply(), write_reply(d), write_reply(d), check_reply(v))[1])
+    assert out["action"] == "model", out
+    [gone] = out["removed"]
+    assert gone["where"] == "stories[1]" and gone["why"].startswith(f"{rule}: ")
+
+
+@pytest.mark.parametrize("words, rule", [
+    ("Oil climbed to a record", "superlative"), ("Stocks fell in a crash", "alarm"),
+    ("The remarks suggest a slower path", "reading_words")])
+def test_a_sentence_keeps_the_rules_on_words(tmp_path, words, rule):
+    s = _store(tmp_path)
+    d = draft()
+    d["stories"][0]["what_happened"].append(words + " {{source:1}}.")
+    out = _go(s, _client(research_reply(), write_reply(d), write_reply(d), check_reply(SUPPORTED))[1])
+    [gone] = out["removed"]
+    assert gone["where"] == "stories[0].what_happened[1]" and gone["why"].startswith(f"{rule}: ")
 
 
 def test_nothing_supported_falls_to_code(tmp_path):

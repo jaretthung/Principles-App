@@ -72,15 +72,26 @@ def test_the_agenda_times_earnings_and_gives_only_earnings_an_expectation(tmp_pa
     assert crm["time_et"] is None and crm["earnings_timing"] == "after the close"
     assert crm["expectation"]["basis"] == "provider_estimate" and crm["expectation"]["text"] == "$2.44"
     assert items["DG earnings (Q3 2024)"]["time_et"] is None and items["DG earnings (Q3 2024)"]["earnings_timing"] is None
-    assert a["next"][0] == {"day": "2024-12-05", "label": "Thursday Dec 5", "text": "FOMC statement at 14:00."}
+    assert a["next"][0] == {"day": "2024-12-05", "label": "Thursday Dec 5", "text": "FOMC statement at 2:00 p.m. ET."}
 
 
 def test_next_line_counts_company_results():
     items = [{"kind": "release", "time_et": "08:30", "name": "CPI"}, {"kind": "release", "time_et": "08:30",
                                                                        "name": "Jobless claims"},
              {"kind": "earnings", "time_et": None, "name": "A"}, {"kind": "earnings", "time_et": None, "name": "B"}]
-    assert pack.next_line(items) == "CPI and Jobless claims at 08:30; 2 company results."
+    assert pack.next_line(items) == "CPI and Jobless claims at 8:30 a.m. ET; 2 company results."
     assert pack.next_line([]) == pack.NO_EVENTS
+
+
+def test_the_writer_is_told_that_moved_and_channel_claim_no_move(tmp_path):
+    """No price after the close is in the pack, and no check reads either field, so the instruction and the schema
+    the write call sends say what they mean."""
+    body = request.write_body(pack.build(_store(tmp_path), DAY, NOW))
+    system = body["system"][0]["text"]
+    assert "whether or not they have moved; you are not given any price after the close" in system
+    assert "in general terms; never that a market has moved" in system
+    story = body["output_config"]["format"]["schema"]["properties"]["stories"]["items"]["properties"]
+    assert story["moved"]["description"] in system and story["moved"]["items"]["enum"]
 
 
 # ------------------------------------------------------------------------------------------- requests
