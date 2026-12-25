@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import lib from "@/fixtures/library.json";
 import links from "@/fixtures/library-links-synthetic.json";
 import sidesFixture from "@/fixtures/library-links-sides-synthetic.json";
+import spansFixture from "@/fixtures/library-vix-spans-synthetic.json";
 import eventsLib from "@/fixtures/events-day-library-synthetic.json";
 import { ClaimDetail, TodayBlock } from "@/components/Library";
 import {
@@ -39,6 +40,20 @@ describe("a condition reading: its stored label, never the series id", () => {
   it("no value: the stored reason, in the sentence's own case", () => {
     const [r] = readingsOf("payrolls_strong_2y_up", sidesBoard);
     expect(readingLine(r!)).toBe("At this close, Payrolls, monthly change surprise: no release today.");
+  });
+
+  it("a VIX change over two sessions says so after its value, in the board's stored words; the level beside it does not", () => {
+    const b = (spansFixture.library_board as unknown as BoardRow<LibraryBoard>[])[0]!.board;
+    const [level, change] = readingsOf("vix_spike_rebound_5", b);
+    const said = "This change covers 2 sessions: no VIX close is stored for Dec 2.";
+    expect(readingLine(level!)).toBe("At this close, VIX: 51.42.");
+    expect(readingLine(change!)).toBe(`At this close, VIX, 1-day change: 0.26. ${said}`);
+    expect(readingLine({ ...change!, spans: 1 })).toBe("At this close, VIX, 1-day change: 0.26.");
+    expect(readingLine({ ...change!, sides_differ: true, board_value: 0.1 })).toMatch(/on the other side of the threshold\. This change covers 2 sessions: /);
+    // In the principle's own view, once.
+    const own = claimOf("vix_spike_rebound_5", b);
+    const html = renderToStaticMarkup(<ClaimDetail claim={own} board={b} asof={b.asof} briefDates={new Set()} showP={false} />);
+    expect(count(html, said)).toBe(1);
   });
 
   it("a board before 2026-12-03 (no label): 'condition reading', and still no id", () => {

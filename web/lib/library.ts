@@ -9,6 +9,7 @@
  * stored rows; nothing here invents one.
  */
 import { delta, mediumDate, num } from "./format";
+import { spansOf } from "./spans";
 
 export type Kind = "forward" | "tracker" | "slow";
 export type Units = "%" | "pp" | "bp";
@@ -114,6 +115,8 @@ export interface Trigger {
 export interface TodayReading {
   series: string; value: number | null; reason: string | null; carried_from?: string | null;
   label?: string | null; source?: string | null; board_value?: number | null; sides_differ?: boolean | null;
+  /** Sessions a VIX change covers, with the analyst's words when it is over one (lib/spans.ts). */
+  spans?: number | null; spans_reason?: string; spans_caveat?: string;
 }
 export interface Labelled { id: string; label: string; detail?: string | null }
 
@@ -492,15 +495,18 @@ export const sidesDiffer = (r: TodayReading) => r.sides_differ === true && typeo
 /**
  * A condition reading as one sentence, named by the board's stored label (else "condition reading"; the raw series
  * id is never shown): "At this close, Core CPI, m/m surprise: 1.50 — today’s figure, which decided. The stored
- * history reads 0.55, on the other side of the threshold." The second part only where `sides_differ` is true.
+ * history reads 0.55, on the other side of the threshold." The second part only where `sides_differ` is true. Last,
+ * where the reading is a change over more than one session, the board's own words for that.
  */
 export function readingLine(r: TodayReading): string {
   const name = r.label?.trim() || "condition reading";
   const value = typeof r.value === "number" ? readingText(r) : (r.reason?.trim() || "no value tonight");
-  if (!sidesDiffer(r)) return `At this close, ${name}: ${value}.`;
+  const spans = spansOf(r)?.change;
+  const over = spans ? ` ${spans}` : "";
+  if (!sidesDiffer(r)) return `At this close, ${name}: ${value}.${over}`;
   const stored = typeof r.board_value === "number" && Number.isFinite(r.board_value)
     ? ` The stored history reads ${num(r.board_value, 2)}, on the other side of the threshold.` : "";
-  return `At this close, ${name}: ${value} — today’s figure, which decided.${stored}`;
+  return `At this close, ${name}: ${value} — today’s figure, which decided.${stored}${over}`;
 }
 
 /**
