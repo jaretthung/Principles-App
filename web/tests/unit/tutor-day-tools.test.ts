@@ -239,14 +239,15 @@ describe("get_morning: how a story reaches prices", () => {
     const out = morningOut(okRead(m), null, m);
     if (!out.found) throw new Error("expected an edition");
     expect(out.stories[0]!.chain).toEqual([
+      "Our reading, not confirmed by a source:",
       "Cause: a central bank decision, minutes or speaker",
       "Through: interest rates",
-      "Moved: 2-year Treasury yield",
+      "Could affect: 2-year Treasury yield",
       "Talk of slower progress on prices tends to reach stocks through short-term yields.",
     ]);
     expect(JSON.stringify(out)).not.toContain("How it reaches prices");
-    // A step the page doesn't print (no via, nothing moved) isn't given either.
-    expect(out.stories[3]!.chain).toEqual(["Cause: a government or regulator's policy: tariffs, taxes, rules, spending", "A deal would take a shutdown off the table for now."]);
+    // A step the page doesn't print (no via, no market it could affect) isn't given either.
+    expect(out.stories[3]!.chain).toEqual(["Our reading, not confirmed by a source:", "Cause: a government or regulator's policy: tariffs, taxes, rules, spending", "A deal would take a shutdown off the table for now."]);
   });
 
   it("an unexplained story gives no chain, so it never sits beside the unexplained text (M3)", () => {

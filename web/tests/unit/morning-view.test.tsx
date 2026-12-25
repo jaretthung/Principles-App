@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import fixture from "@/fixtures/morning-briefs.json";
 import { eventDayOf, readEdition, type Edition } from "@/lib/morning";
 import { MorningUnavailable, MorningView } from "@/components/MorningView";
+import { READING_LABEL } from "@/lib/past-cases";
 import { EVENT_ID_SLOTS, eventIdsFromRow, eventIdsOfPack } from "@/lib/events";
 import { textOf } from "./text";
 
@@ -119,5 +120,54 @@ describe("the practice line's link to the day the briefing reads from", () => {
     expect(textOf(link(html(e, [], true))![1]!)).toBe("Make your calls first");
     expect(textOf(link(html(e, [], false))![1]!)).toBe("Try the cards first");
     expect(link(html(e))![0]).toContain(`href="/days/${e.markets.basis_date}"`);
+  });
+});
+
+// What a story's sources reported comes first and is cited; what the writer makes of it (its reading, and how it could
+// reach prices, none of it cited) comes after, under the label and the dashed rule the evening brief's reading has.
+describe("a story keeps what was reported apart from the writer's reading", () => {
+  const e = edition();
+  const h = html(e);
+  const story = (key: string, from = h) => from.split(`data-story="${key}"`)[1]!.split("</article>")[0]!;
+  const readingAt = (st: string) => st.indexOf('<div class="cause-reading"');
+
+  it("every story: one label, and all of the chain after it; what happened and why before it", () => {
+    expect(e.stories.length).toBeGreaterThan(0);
+    for (const s of e.stories) {
+      const st = story(s.key);
+      expect(textOf(st).split(READING_LABEL).length - 1, s.key).toBe(1);
+      const at = readingAt(st);
+      expect(at, s.key).toBeGreaterThan(-1);
+      const [before, after] = [textOf(st.slice(0, at)), textOf(st.slice(at))];
+      expect(before).toContain("What happened");
+      expect(before).toContain("Why");
+      expect(after.startsWith(READING_LABEL), s.key).toBe(true);
+      for (const w of ["How it reaches prices", "Cause:", s.chain!.cause_type.label, textOf(s.chain!.channel.flat().map((x) => x.text).join(""))]) {
+        expect(before, `${s.key} ${w}`).not.toContain(w);
+        expect(after, `${s.key} ${w}`).toContain(w);
+      }
+      // Nothing under the label is cited: a citation there would be a report on the wrong side of the line.
+      expect(st.slice(at).split('class="mstory__principles"')[0]).not.toContain("morning-cite");
+    }
+  });
+
+  it("a story with a reading of its own and one without: both have the label the evening brief has", () => {
+    const [own, none] = [e.stories.find((s) => s.reading)!, e.stories.find((s) => !s.reading)!];
+    expect(own.reading!.label).toBe(READING_LABEL);
+    for (const s of [own, none]) expect(story(s.key)).toContain(`<p class="cause-reading__label">${READING_LABEL}</p>`);
+  });
+
+  it("the markets a story bears on could be affected; the page never says they moved", () => {
+    const s = e.stories.find((x) => x.chain!.moved.length > 0)!;
+    expect(textOf(story(s.key))).toContain(`Could affect: ${s.chain!.moved.map((m) => m.label).join(", ")}`);
+    expect(textOf(h)).not.toContain("Moved:");
+  });
+
+  it("no reading and no chain: no label over nothing", () => {
+    const r = raw();
+    const st = (r.stories as Raw[])[0]!;
+    st.reading = null; st.chain = null;
+    const out = html(edition(r));
+    expect(story(String(st.key), out)).not.toContain(READING_LABEL);
   });
 });

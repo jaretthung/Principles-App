@@ -15,6 +15,7 @@ import { cardId } from "../describe";
 import { isTicker } from "../entities";
 import { stripRow } from "../market-strip";
 import type { Edition, RowRead, Story } from "../morning";
+import { READING_LABEL } from "../past-cases";
 import type { Brief, DataPack } from "../types";
 import { checkWritten, FIT_WARNINGS, type Cause, type DayCause, type Segment } from "../written";
 import { explainersOf } from "../events";
@@ -250,16 +251,17 @@ export type MorningOut =
     };
 
 /**
- * The page's "How it reaches prices" steps, as ordered texts: "Cause: …", "Through: …", "Moved: …" (each only when the
- * page prints it), then the channel text with its citations stripped. Given only for a reported story, the state in
+ * The page's "How it reaches prices" steps, as ordered texts: "Cause: …", "Through: …", "Could affect: …" (each only
+ * when the page prints it), then the channel text with its citations stripped; the page's label for a reading comes first,
+ * since none of it is a source's. Given only for a reported story, the state in
  * which the page shows why, so it never sits beside unexplained text (M3). The card title is not given.
  */
 function chainOut(s: Story): string[] | null {
   if (s.why_state !== "reported" || !s.chain) return null;
   const c = s.chain;
-  const steps = [`Cause: ${c.cause_type.label}`];
+  const steps = [`${READING_LABEL}:`, `Cause: ${c.cause_type.label}`];
   if (c.via.length > 0) steps.push(`Through: ${c.via.map((v) => v.label).join(", ")}`);
-  if (c.moved.length > 0) steps.push(`Moved: ${c.moved.map((v) => v.label).join(", ")}`);
+  if (c.moved.length > 0) steps.push(`Could affect: ${c.moved.map((v) => v.label).join(", ")}`);
   const channel = parasText(c.channel);
   if (channel) steps.push(channel);
   return steps;

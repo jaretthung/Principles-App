@@ -2733,11 +2733,10 @@ html[data-hide-why] .morning__practice { display: block; }
 .mstory .mstory__part { font-size: var(--step--1); font-weight: 650; color: var(--ink-2); margin-top: var(--space-4); }
 .mstory__part-inline { font-weight: 650; color: var(--ink-2); }
 .mstory__unexplained { color: var(--ink-2); }
-/* The writer's reading is inference, not report: set apart by a rule at its side, under its own label. */
-.mstory__reading { border-left: 3px solid var(--rule-strong); padding-left: var(--space-3); }
-.mstory__reading > * { margin: 0; }
-.mstory__reading > * + * { margin-top: var(--space-2); }
-.mstory__reading-label { font-size: var(--step--1); font-weight: 650; color: var(--ink-2); }
+/* The writer's reading is inference, not report: .cause-reading, as in the evening brief (a dashed rule, its label). */
+.mstory .cause-reading { margin-top: var(--space-4); }
+.mstory .cause-reading > * { margin: 0; }
+.mstory .cause-reading > * + * { margin-top: var(--space-2); }
 .mstory__channel { font-size: var(--step--1); }
 .mstory__principles ul { margin: var(--space-1) 0 0; padding-left: var(--space-5); }
 .mstory__principles li + li { margin-top: var(--space-1); }

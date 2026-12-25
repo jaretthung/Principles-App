@@ -94,6 +94,11 @@ test("the newest briefing: the opener, the markets at the close it shows, each s
   // The chain is a sequence: an ordered list, named, cause first.
   const chain = page.locator(`[data-story="${READING.key}"]`).getByRole("list", { name: "How it reaches prices" });
   await expect(chain.getByRole("listitem").first()).toContainText("Cause:");
+  await expect(chain.getByRole("listitem").last()).toHaveText(`Could affect: ${((READING.chain as Raw).moved as Raw[]).map((m) => stored(m.label, "moved.label")).join(", ")}`);
+  // All of it is the writer's reading, so it sits under that label, with the evening brief's dashed rule beside it.
+  await expect(reading.getByRole("list", { name: "How it reaches prices" })).toBeVisible();
+  await expect(reading).toHaveCSS("border-left-style", "dashed");
+  await expect(page.getByTestId("morning-reading")).toHaveCount(stories.length);
   await expect(page.getByTestId("morning-few")).toHaveCount(0);
   await fits(page, "newest");
   await noA11yViolations(page, "newest");

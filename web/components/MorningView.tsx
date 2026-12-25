@@ -7,6 +7,7 @@ import {
   agendaAnchor, isCite, publishedText, sourceAnchor, storyAnchor,
   type AgendaItem, type Edition, type EventDay, type MorningSource, type Paragraph, type Story,
 } from "@/lib/morning";
+import { READING_LABEL } from "@/lib/past-cases";
 import { isHttp } from "@/lib/written";
 import { MarketStrip } from "@/components/MarketStrip";
 
@@ -65,25 +66,29 @@ function StoryView({ s, sources, eventDay }: { s: Story; sources: ReadonlyMap<nu
       {s.why_state === "reported"
         ? <Paras ps={s.why} sources={sources} />
         : <p className="mstory__unexplained" data-testid="morning-unexplained">{s.unexplained_text}</p>}
-      {s.reading && (
-        <div className="mstory__reading" data-testid="morning-reading">
-          <p className="mstory__reading-label">{s.reading.label}</p>
-          <Paras ps={s.reading.paragraphs} sources={sources} />
-        </div>
-      )}
-      {s.chain && (
-        <div className="mstory__chain" data-testid="morning-chain">
-          <p className="mstory__chain-head" id={`${storyAnchor(s.key)}-chain`}>How it reaches prices</p>
-          <ol className="chain" aria-labelledby={`${storyAnchor(s.key)}-chain`}>
-            <li className="chain__step"><span className="chain__what">Cause:</span> {s.chain.cause_type.label}</li>
-            {s.chain.via.length > 0 && (
-              <li className="chain__step"><span className="chain__what">Through:</span> {s.chain.via.map((v) => v.label).join(", ")}</li>
-            )}
-            {s.chain.moved.length > 0 && (
-              <li className="chain__step"><span className="chain__what">Moved:</span> {s.chain.moved.map((v) => v.label).join(", ")}</li>
-            )}
-          </ol>
-          {s.chain.channel.length > 0 && <Paras ps={s.chain.channel} sources={sources} className="mstory__channel" />}
+      {/* The writer's own: its reading, and how the story could reach prices (the kind of cause, the route, the markets it
+          bears on and the sentence under them). No source is cited for any of it, and no price after the close is known,
+          so all of it sits under the evening brief's label for a reading, with that brief's dashed rule. */}
+      {(s.reading || s.chain) && (
+        <div className="cause-reading" data-testid="morning-reading">
+          <p className="cause-reading__label">{s.reading?.label ?? READING_LABEL}</p>
+          {s.reading && <Paras ps={s.reading.paragraphs} sources={sources} />}
+          {s.chain && (
+            <div className="mstory__chain" data-testid="morning-chain">
+              <p className="mstory__chain-head" id={`${storyAnchor(s.key)}-chain`}>How it reaches prices</p>
+              <ol className="chain" aria-labelledby={`${storyAnchor(s.key)}-chain`}>
+                <li className="chain__step"><span className="chain__what">Cause:</span> {s.chain.cause_type.label}</li>
+                {s.chain.via.length > 0 && (
+                  <li className="chain__step"><span className="chain__what">Through:</span> {s.chain.via.map((v) => v.label).join(", ")}</li>
+                )}
+                {/* Stored as `moved`, but it is the markets the story bears on: nothing measures whether they moved. */}
+                {s.chain.moved.length > 0 && (
+                  <li className="chain__step"><span className="chain__what">Could affect:</span> {s.chain.moved.map((v) => v.label).join(", ")}</li>
+                )}
+              </ol>
+              {s.chain.channel.length > 0 && <Paras ps={s.chain.channel} sources={sources} className="mstory__channel" />}
+            </div>
+          )}
         </div>
       )}
       {s.principles.length > 0 && (
