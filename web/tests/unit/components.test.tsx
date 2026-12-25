@@ -70,11 +70,11 @@ describe("data-quality notice", () => {
     expect(two).toContain("These names were left out of this day’s checks.");
   });
 
-  it("a no-close sentence with no key lands in the neutral group as stored: the page goes by the key", () => {
-    const html = renderToStaticMarkup(<DataQuality rows={[otherRow("AES", NO_CLOSE)]} />);
+  it("a no-close reason worded differently lands in the neutral group, never under a lead that could contradict it", () => {
+    const html = renderToStaticMarkup(<DataQuality rows={[otherRow("AES", "No close from the provider today")]} />);
     expect(html).toContain('data-testid="dq-other"');
     expect(html).not.toContain('data-testid="dq-missing"');
-    expect(text(html)).toContain(`AES: ${NO_CLOSE.replace("'", "&#x27;")}`);
+    expect(text(html)).toContain("AES: No close from the provider today");
   });
 
   it("suspect moves only: the data-error lead with each figure, singular and plural", () => {
@@ -157,8 +157,13 @@ describe("held-back names in plain words, by the analyst's reason keys", () => {
   });
 
   // Re-analysed after the close arrived later, a no-close row can carry a number.
-  it.each([[null], [0.012]])("no close, with return %j: the no-close group, the name alone, no figure", (ret) => {
-    const html = show(NO_CLOSE, ["no_close"], ret);
+  it.each([
+    [["no_close"], null],
+    [["no_close"], 0.012],
+    [undefined, null],
+    [undefined, 0.012],
+  ])("no close, keys %j, with return %j: the no-close group, the name alone, no figure", (keys, ret) => {
+    const html = show(NO_CLOSE, keys, ret);
     expect(group(html)).toEqual(["missing"]);
     expect(html).toContain("<li>Regional banks (KRE)</li>");
   });
@@ -177,7 +182,7 @@ describe("held-back names in plain words, by the analyst's reason keys", () => {
     ["no key", MOVE, []],
     ["the field missing, a known part joined to a new one", `${MOVE}; something new`, undefined],
     ["the field missing, a screen part with more words", `${MOVE} fund`, undefined],
-    ["the field missing, no close", NO_CLOSE, undefined],
+    ["the field missing, no close not at the beginning", `held: ${NO_CLOSE}`, undefined],
     ["the field missing, another known reason", REFETCH, undefined],
     ["null for the field", MOVE, null],
     ["the field of another shape", NO_CLOSE, "no_close"],
