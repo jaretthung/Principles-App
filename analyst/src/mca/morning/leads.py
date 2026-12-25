@@ -51,10 +51,12 @@ def _lead(title, publisher, url, at, authoritative: bool) -> dict | None:
             "url": url.strip(), "at": at, "authoritative": authoritative}
 
 
-def fed_items(xml_text: str) -> list[dict]:
-    """The leads in one Fed RSS feed: each item's title, link and pubDate (authoritative, to the minute)."""
+def fed_items(xml: bytes | str) -> list[dict]:
+    """The leads in one Fed RSS feed: each item's title, link and pubDate (authoritative, to the minute).
+    As the server's bytes, so the parser reads the encoding itself: the feeds come as text/xml with no charset and a
+    byte-order mark, which requests would decode as ISO-8859-1 (fetch)."""
     out = []
-    for item in ET.fromstring(xml_text).iter("item"):
+    for item in ET.fromstring(xml).iter("item"):
         pub = (item.findtext("pubDate") or "").strip()
         try:
             at = _iso(parsedate_to_datetime(pub)) if pub else None
@@ -130,7 +132,7 @@ def fetch(settings, cut, now, say=None, counts: dict | None = None) -> list[dict
         one("finnhub", lambda: finnhub_items(http.get(FINNHUB_NEWS, {"category": "general",
                                                                      "token": settings.finnhub_key})))
     for url in FED_FEEDS:
-        one(url.rsplit("/", 1)[-1], lambda url=url: fed_items(http.get(url, expect="text", retries=2)))
+        one(url.rsplit("/", 1)[-1], lambda url=url: fed_items(http.get(url, expect="bytes", retries=2)))
     if getattr(settings, "eodhd_key", None):
         day = pd.Timestamp(now).tz_convert("UTC").date()
         one("eodhd", lambda: eodhd_items(eodhd.news(EODHD_SYMBOL, settings.eodhd_key,

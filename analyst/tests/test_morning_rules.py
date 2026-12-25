@@ -4,10 +4,14 @@ lock's rules in the file store, and the contract's refusal of [?]."""
 
 from __future__ import annotations
 
+import codecs
+import io
 from datetime import UTC, datetime
 
 import pandas as pd
 import pytest
+import requests
+import urllib3
 from mca import gate
 from mca import store as st
 from mca.brief import cost as brief_cost
@@ -112,6 +116,39 @@ def test_fed_items_keep_dated_web_links_and_are_authoritative():
     got = leads.fed_items(FED_XML)
     assert [(x["url"].rsplit("/", 1)[-1], x["at"], x["authoritative"]) for x in got] == [
         ("monetary20241204a.htm", "2024-12-04T02:31:00+00:00", True)]
+
+
+class _FedServer(requests.adapters.BaseAdapter):
+    """The Fed's server as it answers: 200, type text/xml with no charset, UTF-8 with a byte-order mark. requests
+    itself builds the response, so its choice of encoding is the real one."""
+
+    def __init__(self, body: bytes):
+        super().__init__()
+        self.body = body
+
+    def send(self, request, **kw):
+        raw = urllib3.HTTPResponse(body=io.BytesIO(self.body), status=200, headers={"Content-Type": "text/xml"},
+                                   preload_content=False)
+        return requests.adapters.HTTPAdapter().build_response(request, raw)
+
+    def close(self):
+        pass
+
+
+def test_the_fed_feeds_are_read_as_the_server_sends_them(monkeypatch):
+    # Dry run 51721153456, 2026-12-25: both feeds gave none (ParseError). With no charset requests decodes text/* as
+    # ISO-8859-1, so the byte-order mark became three letters before the XML and every title's quotes were garbled.
+    xml = FED_XML.replace('version="1.0"?', 'version="1.0" encoding="utf-8"?').replace(
+        "Federal Reserve issues FOMC statement", "The Board\u2019s \u201cstatement\u201d")
+    s = requests.Session()
+    s.mount("https://www.federalreserve.gov/", _FedServer(codecs.BOM_UTF8 + xml.encode("utf-8")))
+    monkeypatch.setattr(leads.http, "_SESSION", s)
+    said, counts = [], {}
+    got = leads.fetch(type("S", (), {"finnhub_key": None, "eodhd_key": None})(), CUT, pd.Timestamp(WRITTEN),
+                      said.append, counts)
+    assert said == [] and counts == {"press_all.xml": 1, "speeches.xml": 1}
+    assert [(x["title"], x["at"], x["authoritative"]) for x in got] == [
+        ("The Board\u2019s \u201cstatement\u201d", "2024-12-04T02:31:00+00:00", True)]
 
 
 def test_finnhub_items_and_gather_dedupe_keeping_the_fed():
