@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { settled } from "./settled";
 import ind from "../../fixtures/industries.json" with { type: "json" };
 import lib from "../../fixtures/library.json" with { type: "json" };
 import { stored } from "../stored";
@@ -17,7 +18,7 @@ import { withUnit } from "../../lib/industries";
 async function expectNoA11yViolations(page: Page) {
   // After a toggle (a client-side navigation) the new page's title is set a moment after its content.
   await expect(page).toHaveTitle(/\S/);
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await settled(page);
   const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }

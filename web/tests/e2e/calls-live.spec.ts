@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { settled } from "./settled";
 import { holdScripts } from "./hold-scripts";
 import { accessToken, auth } from "./live-reads";
 
@@ -12,7 +13,7 @@ const LIVE_MOCK = "http://127.0.0.1:54399";
 // database's answer, yes or no, is shown as it is.
 
 async function expectNoA11yViolations(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await settled(page);
   const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
@@ -155,7 +156,7 @@ test("the base rate by the form follows the horizon picked, moves nothing, and i
 test("the pinned bar: Record your call takes the reader to the form, and while they are in it the bar is not pinned, with nothing moving", async ({ page }) => {
   await signIn(page, "/days/2024-10-11?card=size-acn");
   const sheet = page.getByTestId("detail-panel");
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await settled(page);
   const bar = sheet.getByTestId("why-bar");
   const position = () => bar.evaluate((e) => getComputedStyle(e).position);
   const callTop = () => sheet.getByTestId("your-call").evaluate((e) => (e as HTMLElement).offsetTop);

@@ -1,13 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { settled } from "./settled";
 
 // Cards timed again later (brief_retimes), from fixtures/brief-retimes.json:
 // on 2024-10-11, PEP was retimed against the day's pack, MA's bars never came,
 // and INTC has a row for an older pack, which must never show.
 
 async function expectNoA11yViolations(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await settled(page);
   const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }

@@ -9,8 +9,9 @@ import { teaser } from "@/lib/morning-read";
  * with practice mode on (html[data-hide-why], set before first paint) the opener gives way to a line that says only
  * whether the briefing is this morning's: CSS decides, so nothing flashes and nothing needs script. With no opener to
  * show (an unknown version), that line shows either way. An edition written by code has no opener and no story: its
- * line says what the page has instead, never that a briefing is ready. Never hidden whole; absent only when there is
- * no briefing or it can't be read. `now`: the request's time, for "this morning" in New York.
+ * line says what the page has instead, never that a briefing is ready, and its link calls it a page. Never hidden
+ * whole; absent only when there is no briefing or it can't be read. `now`: the request's time, for "this morning" in
+ * New York.
  */
 export async function MorningTeaser({ now }: { now: number }) {
   const t = await teaser();
@@ -29,7 +30,7 @@ export async function MorningTeaser({ now }: { now: number }) {
         </p>
       )}
       <p className="mteaser__go">
-        <Link href="/morning" data-testid="morning-teaser-link">Read the morning briefing for {longDate(t.date)}<LinkPending /></Link>
+        <Link href="/morning" data-testid="morning-teaser-link">{t.codeOnly ? "Open the morning page" : "Read the morning briefing"} for {longDate(t.date)}<LinkPending /></Link>
       </p>
     </aside>
   );

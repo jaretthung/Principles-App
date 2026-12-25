@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { settled } from "./settled";
 import { practiceOff } from "./practice";
 
 // Events today in live mode, against tests/e2e/mock-supabase.mjs: 2024-12-03
@@ -11,7 +12,7 @@ const DAY = "/days/2024-12-03";
 const CPI = "cpi-2026-02-25";
 
 async function expectNoA11yViolations(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await settled(page);
   const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }

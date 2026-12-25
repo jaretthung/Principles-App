@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { settled } from "./settled";
 import sides from "../../fixtures/library-links-sides-synthetic.json" with { type: "json" };
 import links from "../../fixtures/library-links-synthetic.json" with { type: "json" };
 import { stored } from "../stored";
@@ -30,7 +31,7 @@ const revealed = (page: Page, ids: string[]) =>
 const card = (page: Page, id: string) => page.locator(`[data-testid=today-card][data-why-key=${id}]`);
 
 async function noA11yViolations(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await settled(page);
   const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
