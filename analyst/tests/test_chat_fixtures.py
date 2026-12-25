@@ -107,7 +107,8 @@ def test_chat_spend_counts_in_the_nightly_and_morning_guards(tmp_path, pack):
 
 # brief/cost.py's chat names and morning/numbers.py came in with the chat migration. The guards count chat spend
 # from chat_usage (store.chat_spend) without them, so mca.chat_fixtures is the chat names' only reader under src.
-# morning/numbers.py has one more, the morning draft's validator; the nightly reads neither.
+# morning/numbers.py has three more, all the morning edition's own: its draft's validator, the page passages and the
+# independent check. The nightly reads neither.
 CHAT_COST_NAMES = frozenset({
     "CHAT_MODEL", "CHAT_MAX_TOKENS", "CHAT_MAX_INPUT_TOKENS", "CHAT_MAX_ROUNDS", "CHAT_CALL_MAX_USD",
     "CHAT_DAY_USD", "CHAT_MONTH_USD", "CHAT_QUIZ_BUSY_SECONDS", "CHAT_ADVISORY_KEY", "chat_request_high",
@@ -158,4 +159,5 @@ def test_the_nightly_reads_none_of_the_chat_names_or_morning_numbers():
     assert {n for n in vars(cost) if n.startswith("CHAT_")} | {"chat_request_high"} == CHAT_COST_NAMES
     cost_readers, numbers_readers = _readers()
     assert cost_readers - {"mca/brief/cost.py"} == {"mca/chat_fixtures.py"}
-    assert numbers_readers == {"mca/chat_fixtures.py", "mca/morning/draft.py"}
+    assert numbers_readers == {"mca/chat_fixtures.py", "mca/morning/check.py", "mca/morning/draft.py",
+                               "mca/morning/passages.py"}
