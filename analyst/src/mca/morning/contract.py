@@ -29,7 +29,8 @@ Edition
   quick_hits         [{paragraphs, undated}]: undated when the one source it cites has no time (day precision or
                      none), and the page labels it so
   sources            [{n, publisher, title, published_at, precision, url, gist, background}]: n numbers them from 1
-                     and every n is cited; precision minute | hour | day, or null with published_at null; url http(s);
+                     and every n is cited; gist null: none is printed;
+                     precision minute | hour | day, or null with published_at null; url http(s);
                      published_at is ISO with its offset at minute and hour precision, "YYYY-MM-DD" at day precision,
                      and never after written_at; background: cited only by a why, published before cut (a day-only
                      date before cut's date), never with precision null. Every source provably before cut is
@@ -295,7 +296,8 @@ def _check(r: dict, need, bad: list[str]) -> None:
         else:
             need(not before, f"source {i}: published before cut, so it is background")
         for k in ("publisher", "title", "gist"):
-            need(isinstance(s.get(k), str) and bool(s[k]), f"source {i}: {k} missing")
+            need(isinstance(s.get(k), str) and bool(s[k]) or k == "gist" and s.get(k, "") is None,
+                 f"source {i}: {k} missing")
 
     def paras(where: str, ps, may_cite: bool = True) -> list[int]:
         ok = isinstance(ps, list) and all(isinstance(p, list) and p for p in ps)

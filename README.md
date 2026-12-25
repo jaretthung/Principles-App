@@ -262,7 +262,9 @@ own words:
   call, code writes the edition, and the usage entry's `error` says why.
 - The run's last line gives the pages found, tried, read and readable.
   `too_few yes` means under three readable pages, or under half of those
-  tried: no further paid edition until a person has looked.
+  tried: no further paid edition until a person has looked. It also counts
+  the gists (the line under each source): asked of the independent check,
+  and not printed. A gist that is not printed changes nothing else.
 - A paid run prints `morning run ...` lines with its counts: queries and pages
   found (each once), pages tried, read and readable, why others were not, a
   draft's problems by rule, and for each sentence its passages and the check's answer. No address,

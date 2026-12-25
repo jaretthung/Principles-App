@@ -13,7 +13,7 @@ labels, each source's title, time and precision (fresh.py), and the order and nu
                   cause_type, via, channel (one sentence, never cites, no figures), moved (MOVED_RULE),
                   principle_ids (0-2, from the library), watch ("" or an agenda item's key)
   quick_hits      0-6 sentences, each citing exactly one source that is not before the cut
-  sources         n, url, publisher, gist (brief.schema.GIST_RULE)
+  sources         n, url, publisher, gist (brief.schema.GIST_RULE; null once it is not to be printed)
 
 A source is a page the run read (read.py): what a sentence says must have a passage in the prose of a page it cites, a
 figure must stand there beside the sentence's own subject (passages.states_figure), and a quotation word for word. A
@@ -22,6 +22,10 @@ page nobody read supports nothing, whatever the research notes say of it.
 `validate` returns every problem with the path of the sentence it removes (`at`). A first draft with problems
 gets one rewrite with them listed; a second draft's problems are removed (`remove`): a sentence alone, or the
 whole story when its headline or its vocabulary fails, or when its what_happened empties.
+
+A gist is a caption under a source's link, and no sentence rests on it. One that breaks its rule (a figure, copied
+words, no text, too long) is a problem of a first draft like any other; in the last draft it is not printed
+(`hide_gists`), and the source and the sentences that cite it stay. Alone it is not worth a paid rewrite (run.py).
 """
 
 from __future__ import annotations
@@ -180,6 +184,24 @@ def _slots(draft: dict):
         yield f"quick_hits[{j}]", "quick_hit", t
 
 
+def gist_problems(draft: dict, ctx: dict) -> dict[int, str]:
+    """Place in `sources` -> what is wrong with that source's gist, as far as code can tell."""
+    out = {}
+    for i, s in enumerate(draft.get("sources") or []):
+        if isinstance(s, dict) and (bad := gist_errors([{"gist": s.get("gist")}], ctx["shown"])):
+            out[i] = bad[0]["detail"]
+    return out
+
+
+def hide_gists(draft: dict, ns: set[int]) -> dict:
+    """The draft with the gists of the sources `ns` null: not printed. Nothing else changes."""
+    d = copy.deepcopy(draft)
+    for s in d.get("sources") or []:
+        if isinstance(s, dict) and s.get("n") in ns:
+            s["gist"] = None
+    return d
+
+
 def validate(draft: Any, ctx: dict) -> list[dict]:
     """Every problem as {at, rule, detail}: `at` is the sentence's path (or a story's, or a source's)."""
     errs: list[dict] = []
@@ -207,12 +229,8 @@ def validate(draft: Any, ctx: dict) -> list[dict]:
             bad_sources[n] = "its page was not read, or holds no running text, so nothing can be told from it"
         elif not isinstance(s.get("publisher"), str) or not s["publisher"].strip():
             bad_sources[n] = "it has no publisher"
-    for g in gist_errors([{"gist": s.get("gist")} for s in draft.get("sources") or [] if isinstance(s, dict)],
-                         ctx["shown"]):
-        idx = int(re.search(r"\[(\d+)\]", g["where"]).group(1)) - 1
-        s = (draft.get("sources") or [])[idx]
-        if isinstance(s, dict) and type(s.get("n")) is int:
-            bad_sources.setdefault(s["n"], g["detail"])
+    for i, why in gist_problems(draft, ctx).items():
+        err(f"sources[{i}].gist", "gist", why)
     if not ctx["shown"]:      # gist_errors passes a gist it has nothing to compare with
         for n in info:
             bad_sources.setdefault(n, "its gist is not checked for copied words: no page text was shown")
@@ -353,7 +371,7 @@ def remove(draft: dict, errors: list[dict], why_prefix: str = "") -> tuple[dict,
     """The draft with every erring sentence removed, and the record ({where, why}) of what went. A story goes
     whole when its headline, channel or vocabulary fails or its what_happened empties; a reported story whose
     why empties becomes unexplained. Source-level problems remove nothing themselves: each sentence citing a
-    refused source carries its own error."""
+    refused source carries its own error, and a gist's problem (sources[i].gist) removes nothing at all."""
     d = copy.deepcopy(draft)
     removed: list[dict] = []
     drop_story: set[int] = set()

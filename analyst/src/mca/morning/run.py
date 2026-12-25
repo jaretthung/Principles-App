@@ -20,7 +20,8 @@ Before anything is sent:
 
 Then: research (RESEARCH_MODEL, web search), the page reads (read.py; no page with running text ends the run before
 the write call is paid for), the write call (WRITE_MODEL; a draft with problems gets one rewrite with them listed, and
-the second draft's problems are removed sentence by sentence), the independent check (remove-only), the render, and
+the second draft's problems are removed sentence by sentence; a first draft whose only problems are its sources' gists
+gets no rewrite: those gists are not printed), the independent check (remove-only), the render, and
 contract.check. No page read, nothing left (no story), a render that fails the contract, or a call that fails: code
 writes it (reason failed, or unreachable when the model could not be reached), and the usage entry's error says which.
 Each step prints its counts (runlog.step). The pages' text lives in memory for the run alone.
@@ -140,6 +141,7 @@ def context(mp: dict, research: dict, started, leads: list[dict] | None) -> dict
 # A sentence's path, or a story's own fields: what draft.remove takes away.
 _SENTENCE = re.compile(r"^(opener|quick_hits)\[\d+\]$|^stories\[\d+\]\.(what_happened|why|reading)\[\d+\]$")
 _STORY = re.compile(r"^stories\[(\d+)\]")
+_GIST = re.compile(r"^sources\[\d+\]\.gist$")
 _OVER = re.compile(r"^(\d+) items, more than (\d+)$")
 
 
@@ -171,6 +173,8 @@ def stripped_errors(d: dict, problems: list[str]) -> tuple[list[dict], str | Non
             out.append({"at": at, "rule": "schema", "detail": detail})
         elif m := _STORY.match(at):
             out.append({"at": f"stories[{m.group(1)}]", "rule": "schema", "detail": detail})
+        elif _GIST.match(at):
+            continue    # draft.gist_problems says it too, and _write does not print it
         elif (m := re.match(r"^sources\[(\d+)\]", at)) and isinstance(_get(d, f"sources[{m.group(1)}]"), dict):
             n = _get(d, f"sources[{m.group(1)}]").get("n")
             out += [{"at": a, "rule": "refused_source", "detail": f"cites source {n}: {detail}"}
@@ -227,8 +231,9 @@ def _read(client, research: dict, ctx: dict, ledger: list, at, say, check) -> tu
 
 
 def _write(client, mp: dict, body: dict, notes: str, shown: list[dict], ctx: dict, ledger: list) -> dict:
-    """Up to cost.WRITE_ATTEMPTS drafts: the first draft's problems go back once, listed; the last usable draft's
-    problems are removed. Returns {attempts, draft (after removals) or None, removed, problems}."""
+    """Up to cost.WRITE_ATTEMPTS drafts: the first draft's problems go back once, listed, unless they are its gists'
+    alone; the last usable draft's problems are removed, and its bad gists are null. Returns {attempts, draft (after
+    removals) or None, removed, problems}."""
     body = copy.deepcopy(body)
     content = body["messages"][0]["content"]
     fill = {request.NOTES: notes or "(the research step returned no notes)", request.PAGES: request.pages_block(shown)}
@@ -263,8 +268,11 @@ def _write(client, mp: dict, body: dict, notes: str, shown: list[dict], ctx: dic
             problems += stripped + [f"{e['at']}: {e['rule']}: {e['detail']}" for e in errors]
         elif d is not None and not problems:
             problems.append("the reply is not an object")
-        attempts.append({"call": rec, "draft": d, "stripped": stripped, "errors": errors, "problems": problems})
-        if not problems:
+        gists = isinstance(d, dict) and bool(problems) and all(e["rule"] == "gist" for e in errors) and all(
+            _GIST.match(_at(p.partition(": ")[0])) for p in stripped)
+        attempts.append({"call": rec, "draft": d, "stripped": stripped, "errors": errors, "problems": problems,
+                         "only_gists": gists})
+        if not problems or gists:
             break
         body = {**body, "messages": [{**body["messages"][0],
                                       "content": [*base, {"type": "text", "text": S._retry_text(d, problems)}]}]}
@@ -275,6 +283,8 @@ def _write(client, mp: dict, body: dict, notes: str, shown: list[dict], ctx: dic
         if bad:
             continue
         kept, removed, left = reduce(a["draft"], ctx, sch, a["errors"] + mapped)
+        if kept is not None:
+            kept = D.hide_gists(kept, {kept["sources"][i].get("n") for i in D.gist_problems(kept, ctx)})
         return {"attempts": attempts, "draft": kept, "removed": removed, "problems": left}
     return {"attempts": attempts, "draft": None, "removed": [], "problems": attempts[-1]["problems"]}
 
@@ -292,7 +302,8 @@ def _draft(client, mp: dict, body: dict, research: dict, shown: list[dict], ctx:
     for i, a in enumerate(w["attempts"], 1):
         say(runlog.step(f"draft {i}", {
             "stop_reason": a["call"]["stop_reason"], "sentences": _sentences(a["draft"]) if isinstance(a["draft"], dict)
-            else None, "problems": len(a["problems"]), "by_rule": dict(Counter(e["rule"] for e in a["errors"]))}))
+            else None, "problems": len(a["problems"]), "by_rule": dict(Counter(e["rule"] for e in a["errors"])),
+            "only_gists": a["only_gists"]}))
     draft, removed = w["draft"], w["removed"]
     if draft is None or not draft.get("stories"):
         return draft, removed, ("no usable draft" if draft is None else "no story was left after code's removals")
@@ -303,6 +314,10 @@ def _draft(client, mp: dict, body: dict, research: dict, shown: list[dict], ctx:
     result["check"] = {k: chk.get(k) for k in ("ok", "error", "verdicts")}
     for c in chk["counts"]:
         say(runlog.step("checked", c))
+    result["gists"] = K.gist_counts(chk["gists"])
+    say(runlog.step("gists", {**result["gists"], "rewrite_spared": w["attempts"][-1]["only_gists"],
+                              "by_source": {str(n): why for n, why in chk["gists"].items()}}))
+    draft = D.hide_gists(draft, {n for n, why in chk["gists"].items() if why != "supported"})
     draft, gone = D.remove(draft, chk["errors"], "check: ")
     last = w["attempts"][-1]["draft"]
     say(runlog.step("sentences", {"written": _sentences(last) if isinstance(last, dict) else None,
@@ -462,7 +477,7 @@ def run(store, day, client_factory, *, force: bool = False, second_paid: bool = 
     entry = usage_entry(now, "model" if reason is None else "code", reason, ledger, error=error,
                         finished_at=clock_now().isoformat(), removed=len(removed),
                         searches_billed=result.get("research", {}).get("searches_billed"),
-                        pages=result.get("pages"), **head)
+                        pages=result.get("pages"), gists=result.get("gists"), **head)
     if unfinished > 0:
         # A stream opened and its final message never came: it may have been billed, for an amount nobody here
         # knows. The reservation stays open (it counts at the high estimate and holds the date) for a person to

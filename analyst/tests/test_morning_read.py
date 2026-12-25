@@ -244,7 +244,7 @@ def test_copied_words_are_never_called_fine_when_nothing_was_there_to_compare(er
     assert ("source 1", "source") in errors(draft(), BOTH, shown=())
     d = draft()
     d["sources"][0]["gist"] = "Governor Smith spoke at a dinner in Chicago and took no questions after it."
-    assert any(w == "source 1" for w, _ in errors(d, BOTH, shown=[FED]))
+    assert errors(d, BOTH, shown=[FED]) == [("sources[0].gist", "gist")]
 
 
 # ------------------------------------------------------------------------------------------- the check's input

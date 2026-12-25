@@ -257,8 +257,18 @@ def test_the_summary_line_counts_the_pages(run_cli, monkeypatch, tmp_path):
     c, _ = _client(*read_replies(), write_reply(draft()), check_reply(SUPPORTED))
     _, out = run_cli("--send", client=c)
     [line] = [x for x in out.splitlines() if x.startswith(f"{DAY}: ")]
-    assert line.endswith("; pages: 2 found, 2 tried, 2 read, 2 readable, too_few yes")
+    assert line.endswith("; pages: 2 found, 2 tried, 2 read, 2 readable, too_few yes; gists: 0 asked, 2 not printed "
+                         "(no_passage 2)")
     assert (tmp_path / "summary").read_text() == line + "\n"
+
+
+def test_the_summary_line_counts_the_gists(run_cli):
+    d = draft()
+    d["sources"][0]["gist"] = "Governor Smith's remarks on inflation at a dinner."
+    d["sources"][1]["gist"] = "How two-year Treasury yields have moved this quarter."
+    c, _ = _client(*read_replies(), write_reply(d), check_reply({**SUPPORTED, "gist:1": "supported"}))
+    _, out = run_cli("--send", client=c)
+    assert "too_few yes; gists: 2 asked, 1 not printed (check 1)\n" in out
 
 
 @pytest.mark.parametrize("where", ["morning_spend", "save_morning"])

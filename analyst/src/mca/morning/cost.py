@@ -58,7 +58,7 @@ ASSUMPTIONS: dict[str, dict[str, Any]] = {
     "write_attempts": {"low": 1, "high": WRITE_ATTEMPTS, "why": "high: one rewrite"},
     "pages_into_write": {"low": 5 * 1000, "high": READ_PAGES * 1700,
                          "why": "each read page's excerpt (passages.EXCERPT_CHARS), address and title"},
-    "check_input": {"low": 8000, "high": 77_000, "why": "each sentence and its passages; high: CHECK_CHARS, the rest"},
+    "check_input": {"low": 8000, "high": 78_000, "why": "each sentence and its passages; high: CHECK_CHARS, the rest"},
     "check_output": {"low": 300, "high": CHECK_MAX_TOKENS, "why": "high: the call's max_tokens"},
 }
 

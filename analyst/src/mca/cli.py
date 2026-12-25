@@ -934,6 +934,11 @@ def cmd_morning(a, s) -> int:
             n = out["usage"]["pages"]
             line += (f"; pages: {n['pages_found']} found, {n['tried']} tried, {n['read']} read, {n['readable']} "
                      f"readable, too_few {'yes' if n['too_few'] else 'no'}")
+        if out["usage"].get("gists"):
+            n = out["usage"]["gists"]
+            why = ", ".join(f"{k} {n[k]}" for k in ("check", "no_passage", "figure_or_copy", "no_room", "over_ceiling")
+                            if n[k])
+            line += f"; gists: {n['asked']} asked, {n['not_printed']} not printed" + (f" ({why})" if why else "")
     line = plain(line)   # a removed sentence or an error can quote the model or the database (runlog's rules)
     print(line)
     for x in out.get("removed") or []:
