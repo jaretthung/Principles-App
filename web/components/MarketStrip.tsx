@@ -91,6 +91,12 @@ export function MarketStrip({ rows, links, title = "Markets today" }: {
                     </span>
                   )}
                 </span>
+                {/* Under the row's own figures: a change over two sessions is not the day's alone. */}
+                {r.spans && (
+                  <span className="mstrip__spans" aria-hidden="true" data-testid="strip-spans">
+                    {[r.spans.change, r.spans.size].filter(Boolean).map((s) => <span key={s}>{s}</span>)}
+                  </span>
+                )}
               </>
             )}
           </li>

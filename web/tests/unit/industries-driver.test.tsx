@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import ind from "@/fixtures/industries.json";
 import ind4 from "@/fixtures/industries-v4.json";
+import spansFixture from "@/fixtures/industries-spans-synthetic.json";
 import {
   DRIVERS, columnHistory, driverAmount, driverGroups, driverTodayText, driverTypicalText, greyRule, hasDriverView, levelsWords, rarityAt, rarityWords, sensState,
   type Fund, type IndustryBoard,
@@ -81,6 +82,19 @@ describe("a driver's amounts and its head line", () => {
     expect(driverTodayText(b, "y10")).toBe("Its latest daily change: +1.0 bp.");
     expect(warn).toHaveBeenCalledWith("[industries] driver y10: stale with no observed date");
     warn.mockRestore();
+  });
+
+  it("a change over two sessions says so, in the board's stored words, for that driver only", async () => {
+    const b = spansFixture.industry_board[0]!.board as unknown as IndustryBoard;
+    const note = (html: string) => /data-testid="driver-spans[a-z-]*">([^<]*)</.exec(html)?.[1];
+    const html = await page(b, { driver: "y10" });
+    // Each after what it is about: the change, then the typical day's move it is read against.
+    expect(html).toContain(
+      '+12.2 bp.</p><p class="quiet-line" data-testid="driver-spans">This change covers 2 sessions: no 10-year Treasury yield is stored for Dec 2.</p><p data-testid="driver-typical">');
+    expect(html).toMatch(/data-testid="driver-typical">[^<]*<\/p><p class="quiet-line" data-testid="driver-spans-size">The change’s size is measured against a history of mostly one-session changes; this change covers 2 sessions\.</);
+    for (const d of DRIVERS.filter((x) => x !== "y10")) expect(note(await page(b, { driver: d })), d).toBeUndefined();
+    // A board stored before the analyst recorded it says nothing about it.
+    for (const d of DRIVERS) expect(note(await page(v4, { driver: d })), d).toBeUndefined();
   });
 
   it("the key names the fitted figure in the board's unit, or says the unit is not given", async () => {

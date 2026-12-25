@@ -6,6 +6,7 @@
  * colour. `display` is optional, so a pack without it gives null and the page keeps its older numbers strip.
  */
 import { delta, mediumDate, monthDay, num, printedSign, rarity, z as zText } from "@/lib/format";
+import { spansOf, type Spans } from "@/lib/spans";
 
 /** The drawn scale: the axis runs to ±3 usual daily swings, and a mark past it sits at the end with a break. */
 export const Z_SCALE = 3;
@@ -54,6 +55,8 @@ export interface StripRow {
    * ("2 of 2,520 days", "Rarest of 2,520 days") always shows.
    */
   badge: { rate: string | null; counts: string } | null;
+  /** That the change covers more than one session, in the pack's own words, or null (lib/spans.ts). */
+  spans: Spans | null;
   /** The whole row in one sentence, for screen readers. */
   sentence: string;
 }
@@ -105,7 +108,7 @@ export function stripRow(raw: unknown, asof: string): StripRow {
   const id = str(row.id) ?? "?";
   const name = str(row.name) ?? id;
   const short = str(row.short) ?? SHORT_NAMES[id] ?? name;
-  const base = { id, short, name, level: null, change: null, from: null, stale: false, x: null, beyond: 0 as const, tone: "neutral" as const, badge: null };
+  const base = { id, short, name, level: null, change: null, from: null, stale: false, x: null, beyond: 0 as const, tone: "neutral" as const, badge: null, spans: null };
   const kind = KINDS.has(row.kind as Kind) ? (row.kind as Kind) : null;
   const gone = (why: string): StripRow => ({ ...base, missing: sentenceCase(why), sentence: `${name}: ${why}.` });
   if (!kind) return gone("not available");
@@ -146,9 +149,12 @@ export function stripRow(raw: unknown, asof: string): StripRow {
   const asOf = stale ? `, as of ${mediumDate(observed!)}` : "";
   // The rarity is said whole, with its counts and the history it is counted over, wherever the badge shows.
   const unusual = zv === null ? "No score for the day" : `Robust z ${zText(zv)}${beyond ? ", past the drawn scale" : ""}${badge ? `. ${r.text}` : ""}`;
+  const over = spansOf(row);
+  // What its size was measured against goes with a size only.
+  const spans = over && { change: over.change, size: zv === null ? null : over.size };
   return {
-    ...base, level: lv.shown, change: ch.shown, from, stale, missing: null, x, beyond, tone, badge,
-    sentence: `${name}: ${said}${asOf}. ${unusual}.`,
+    ...base, level: lv.shown, change: ch.shown, from, stale, missing: null, x, beyond, tone, badge, spans,
+    sentence: `${name}: ${said}${asOf}. ${spans?.change ? `${spans.change} ` : ""}${unusual}.${spans?.size ? ` ${spans.size}` : ""}`,
   };
 }
 

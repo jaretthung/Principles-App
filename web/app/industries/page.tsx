@@ -18,6 +18,7 @@ import { LinkPending } from "@/components/LinkPending";
 import { ScrollBox } from "@/components/ScrollBox";
 import { WideFold } from "@/components/WideFold";
 import { sentenceStart } from "@/lib/library";
+import { spansOf } from "@/lib/spans";
 import { Term } from "@/components/Term";
 import { caveatOf } from "@/lib/glossary";
 
@@ -490,6 +491,7 @@ function DriverTable({ label, board, d, n, rule, groups }: {
 function ByDriver({ board, q, date }: { board: IndustryBoard; q: Query; date: string }) {
   const d = q.driver;
   const m = board.driver_moves?.[d];
+  const spans = spansOf(m);
   const rule = greyRule(board);
   const n = windowN(board, q.window);
   const odd: string[] = [];
@@ -517,7 +519,9 @@ function ByDriver({ board, q, date }: { board: IndustryBoard; q: Query; date: st
       <div className="driver__head" data-testid="driver-head">
         <p className="driver__name">{m?.label ?? DRIVER_HEAD[d]}</p>
         <p data-testid="driver-today">{driverTodayText(board, d)}</p>
+        {spans?.change && <p className="quiet-line" data-testid="driver-spans">{spans.change}</p>}
         <p data-testid="driver-typical">{driverTypicalText(board, d, q.window)}</p>
+        {spans?.size && <p className="quiet-line" data-testid="driver-spans-size">{spans.size}</p>}
       </div>
       {/* Why no funds are listed: the typical move's own count is in the head line; every fund short is said here,
           since the tables' "too few (n = …)" go with them. */}

@@ -22,7 +22,7 @@ import { Term } from "@/components/Term";
 import { WhyLink } from "@/components/WhyLink";
 import { caveatOf } from "@/lib/glossary";
 import { Beside, LatelyFacts, OtherMarkets } from "@/components/CardFacts";
-import { beside, whatItIs, type FactsPack } from "@/lib/card-facts";
+import { beside, cardSpans, whatItIs, type FactsPack } from "@/lib/card-facts";
 
 const SHOWN_MEMBERS = 8;
 
@@ -91,6 +91,7 @@ function reportedBy(card: WrittenCard, sources: WrittenSource[]): string | null 
  */
 export function CardTile({ card, rank, written, withheld = false, date, at, news, pack }: CardProps & { date: string; at?: string; pack?: FactsPack }) {
   const what = pack ? whatItIs(card, pack) : null;
+  const spans = cardSpans(card, pack);
   const id = cardAnchor(card);
   const r = rarityOf(card);
   const name = cardName(card);
@@ -115,6 +116,7 @@ export function CardTile({ card, rank, written, withheld = false, date, at, news
           {describe(card.lead, name)}
         </p>
       )}
+      {spans?.change && <p className="card__spans" data-testid="tile-spans">{spans.change}</p>}
       <CauseLineView line={line} />
       {(from || relation) && (
         <p className="card__sources tile__from">
@@ -129,6 +131,7 @@ export function CardTile({ card, rank, written, withheld = false, date, at, news
         </p>
       )}
       <Figures card={card} r={r} />
+      {spans?.size && rarityBadge(r, card.lead.n_history) && <p className="card__spans" data-testid="tile-spans-size">{spans.size}</p>}
     </article>
   );
 }
@@ -191,6 +194,9 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   const fitAgain = written && retime?.outcome === "retimed" ? causeFitText(retime.cause_fit) : null;
 
   const what = pack ? whatItIs(card, pack) : null;
+  const spans = cardSpans(card, pack);
+  // Under the sentence for the move; what its size was measured against goes under how rare it was.
+  const spansChange = spans?.change ? <p className="card__spans" data-testid="card-spans">{spans.change}</p> : null;
   const rows = pack ? beside(card, pack) : [];
   // The row of moves already prints these checks' own figure; a volume or streak card's figure is another number.
   const inRow = rows.length > 0 && ["size", "own_way", "broken_pair"].includes(card.check);
@@ -223,6 +229,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
             {/* The writer's words can say why ("…after new export rules"), so in practice mode, until this card is
                 open, the pack's own sentence and rarity stand in, as on the tile (CSS: article[data-card-id]). */}
             {!said && <p className="card__what card__what--pack" data-testid="what-happened-pack">{describe(lead, name)}</p>}
+            {spansChange}
             <p className="card__rarity">
               <span className="card__rarity--pack" data-testid="rarity-pack">{r.text}. </span>
               <span className="card__z">{robustZ} {z(lead.z)}.</span>{" "}
@@ -232,6 +239,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         ) : (
           <>
             {!said && <p className="card__what" data-testid="what-happened">{describe(lead, name)}</p>}
+            {spansChange}
             <p className="card__rarity">
               {r.text}.{" "}
               <span className="card__z">{robustZ} {z(lead.z)}.</span>{" "}
@@ -239,6 +247,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
             </p>
           </>
         )}
+        {spans?.size && <p className="card__spans" data-testid="card-spans-size">{spans.size}</p>}
         {citesNews(card, news) && <p className="card__sources" data-testid="card-news-citation"><NewsCitation news={news} />.</p>}
         {card.check === "news_spike" && provisionalText(news) && (
           <p className="card__sources" data-testid="card-news-provisional">

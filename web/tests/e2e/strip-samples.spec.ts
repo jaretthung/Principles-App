@@ -7,12 +7,14 @@ import noDisplay from "../../fixtures/briefs-no-display.json" with { type: "json
 
 // The latest fixture day in two other states, each from its own server (MCA_PACK_SAMPLE, playwright.config.ts):
 //   3107  Markets today with an earlier day's values (stale) and a market with no value (missing);
-//   3108  an older pack, with no `display`, as every day stored before 2026-12-02 looks.
+//   3108  an older pack, with no `display`, as every day stored before 2026-12-02 looks;
+//   3121  a VIX change over two sessions: no VIX close is stored for the session before.
 // Each sample carries its own pack_hash, so the day's written brief, rendered from the other pack, is withheld.
 
 const HEALTHY = "http://localhost:3100";
 const STALE = "http://localhost:3107";
 const NO_DISPLAY = "http://localhost:3108";
+const VIX_SPANS = "http://localhost:3121";
 const DAY = "2024-12-03";
 
 type GlanceRow = { id: string; stale?: boolean | null; missing?: string | null; observed?: string | null };
@@ -193,5 +195,58 @@ test.describe("an older pack, with no display", () => {
     await page.goto(`${NO_DISPLAY}/days/${DAY}`);
     const results = await new AxeBuilder({ page }).include("[data-testid=day-top]").withTags(A11Y_TAGS).analyze();
     expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+  });
+});
+
+test.describe("a VIX change over two sessions", () => {
+  const SAID = "This change covers 2 sessions: no VIX close is stored for Dec 2.";
+  const SIZE = "The change’s size is measured against a history of mostly one-session changes; this change covers 2 sessions.";
+
+  test("its row says so under its figures, inside the row, and the row beside it keeps its figures on its first line", async ({ page }) => {
+    await page.goto(`${VIX_SPANS}/days/${DAY}`);
+    await expect(page.locator("[data-day]")).toHaveAttribute("data-day", DAY);
+    const strip = page.getByTestId("market-strip");
+    // Two lines, so the count of sessions is never read twice in one.
+    await expect(strip.getByTestId("strip-spans")).toHaveCount(1);
+    await expect(strip.getByTestId("strip-spans").locator("> span")).toHaveText([SAID, SIZE]);
+    const vix = strip.locator("[data-id=VIX]");
+    await expect(vix.getByTestId("strip-spans")).toBeVisible();
+    await expect(vix.locator(".visually-hidden")).toContainText(SAID);
+    await expect(vix.locator(".visually-hidden")).toContainText(SIZE);
+    const at = await vix.evaluate((row) => {
+      const box = (e: Element) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+      const part = (s: string) => box(row.querySelector(s)!);
+      // The row drawn beside this one, where the rows sit in two blocks.
+      const beside = [...row.parentElement!.children].find((r) => r !== row && Math.abs(box(r).top - box(row).top) < 1);
+      return {
+        row: box(row), note: part(".mstrip__spans"), change: part(".mstrip__change"),
+        beside: beside ? box(beside.querySelector(".mstrip__change")!).top : null,
+      };
+    });
+    expect(at.note.top).toBeGreaterThanOrEqual(at.change.bottom - 1);
+    expect(at.note.bottom).toBeLessThanOrEqual(at.row.bottom + 0.5);
+    expect(at.note.left).toBeGreaterThanOrEqual(at.row.left - 0.5);
+    expect(at.note.right).toBeLessThanOrEqual(at.row.right + 0.5);
+    if (page.viewportSize()!.width >= 1152) {
+      expect(at.beside).not.toBeNull();
+      expect(Math.abs(at.beside! - at.change.top)).toBeLessThanOrEqual(1);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    expect((await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze()).violations).toEqual([]);
+  });
+
+  test("the VIX's card says so before the reader's call, and the day at a glance beside its figure", async ({ page }) => {
+    await page.goto(`${VIX_SPANS}/days/${DAY}?card=fear-gauge-vix`);
+    const said = page.getByTestId("card-spans");
+    await expect(said).toBeVisible();
+    await expect(said).toHaveText(SAID);
+    await expect(page.getByTestId("card-spans-size")).toHaveText(SIZE);
+    await expect(page.getByTestId("card-spans-size")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-hide-why", /.*/);
+    expect((await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze()).violations).toEqual([]);
+    await page.goto(`${VIX_SPANS}/days/${DAY}?ref=glance`);
+    await expect(page.getByTestId("macro-spans")).toHaveText([SAID]);
+    await expect(page.getByTestId("macro-spans")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 });

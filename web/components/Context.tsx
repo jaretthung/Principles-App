@@ -15,6 +15,7 @@ import { Glance } from "./Glance";
 import { RELEASE_NAMES } from "@/lib/principles";
 import { Term } from "@/components/Term";
 import { heldToday } from "@/lib/events";
+import { glanceRow, spansOf } from "@/lib/spans";
 
 /**
  * Background for the cards: ten sections, the day at a glance first, each
@@ -28,7 +29,7 @@ export const FUND_LINK_SECTIONS: ReadonlySet<string> = new Set(["glance", "secto
 /** `funds`: the tickers on the industries board, whose names link to their rows there (FUND_LINK_SECTIONS only). */
 export function referenceSections(pack: DataPack, date: string, funds: ReadonlySet<string> = new Set()): Section[] {
   return [
-    Glance({ rows: pack.glance, macro: pack.macro_glance, date, funds }),
+    Glance({ rows: pack.glance, macro: pack.macro_glance, date, funds, rowOf: (id) => glanceRow(pack, id) }),
     Sectors({ pack, date, funds }),
     Drivers({ pack }),
     Movers({ pack }),
@@ -347,6 +348,14 @@ const FEATURE_TERM: Record<string, (words: string) => ReactNode> = {
   "dollar-index": (w) => <Term id="dollar-index">{w}</Term>,
 };
 
+/** The measures that are a Markets today row's own change, by the row's id: where it covers over one session, so do they. */
+const FEATURE_ROW: Record<string, string> = { vix_chg_1d: "VIX", y10_chg_1d_bp: "DGS10" };
+/** A row still on an earlier day's value is another change: the measure holds none of it. */
+function featureSpans(pack: DataPack, key: string): string | null {
+  const row = FEATURE_ROW[key] ? glanceRow(pack, FEATURE_ROW[key]) : undefined;
+  return row && row.stale !== true ? spansOf(row)?.change ?? null : null;
+}
+
 function SimilarConditions({ pack }: { pack: DataPack }): Section {
   const an = pack.analogs;
   const days = an?.days ?? [];
@@ -384,9 +393,11 @@ function SimilarConditions({ pack }: { pack: DataPack }): Section {
                   <tbody>
                     {matched.map((f) => {
                       const [before, term, after] = labelParts(f);
+                      const spans = featureSpans(pack, f.key);
                       return (
                       <tr key={f.key} data-feature={f.key}>
-                        <th scope="row">{before}{term && FEATURE_TERM[term.id]?.(term.words)}{after}</th>
+                        <th scope="row">{before}{term && FEATURE_TERM[term.id]?.(term.words)}{after}
+                          {spans && <span className="cell-spans" data-testid="feature-spans">{spans}</span>}</th>
                         <td className="n">{f.fmt(features[f.key] ?? null)}</td>
                       </tr>
                       );

@@ -46,6 +46,10 @@ export interface DriverMove {
   typical: Partial<Record<Window, DriverTypical | null>>;
   /** The id of the Markets today row that shows this driver (the day page's strip), when the board names one. */
   strip_id?: string | null;
+  /** Sessions the change covers, with the analyst's words when it is over one (lib/spans.ts); absent: not recorded. */
+  spans?: number | null;
+  spans_reason?: string;
+  spans_caveat?: string;
 }
 export interface Fund {
   ticker: string;
