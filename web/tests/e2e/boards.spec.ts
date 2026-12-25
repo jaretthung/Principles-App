@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import { settled } from "./settled";
@@ -271,9 +271,16 @@ test.describe("principles", () => {
         await expect(seen()).toHaveCount(held);
         await page.keyboard.press("ArrowDown");
       } else {
-        await yes.check();
+        // The mouse itself: check() scrolls the page when its first try is refused, and what is asked here is whether the
+        // page moves by itself.
+        const click = async (radio: Locator) => {
+          const box = (await radio.boundingBox())!;
+          await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        };
+        await click(yes);
+        await expect(yes).toBeChecked();
         await expect(seen()).toHaveCount(held);
-        await no.check();
+        await click(no);
       }
       await expect(no).toBeChecked();
       await expect(seen()).toHaveCount(missed);
