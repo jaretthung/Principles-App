@@ -59,7 +59,7 @@ function closedNote(closed: NonNullable<Edition["closed"]>, date: string, today:
 
 /** Why an edition was written by code, by its stored reason (analyst/src/mca/morning/contract.py REASONS): on its own
  *  day, and on any other. */
-const WHY_BY_CODE: ReadonlyMap<string, readonly [onTheDay: string, later: string]> = new Map([
+export const WHY_BY_CODE: ReadonlyMap<string, readonly [onTheDay: string, later: string]> = new Map([
   ["morning_off", ["The morning briefing is switched off, so overnight news was not looked for.", "The morning briefing was switched off, so overnight news was not looked for."]],
   ["writer_off", ["The writer is switched off, so overnight news was not looked for.", "The writer was switched off, so overnight news was not looked for."]],
   ["unreachable", ["The writing model could not be reached this morning, so overnight news was not looked for.", "The writing model could not be reached that morning, so overnight news was not looked for."]],
