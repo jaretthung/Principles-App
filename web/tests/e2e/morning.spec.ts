@@ -190,6 +190,9 @@ test("a briefing written by code: its words for why, the markets and their note,
   await expect(page.getByTestId("morning")).toHaveAttribute("data-written-by", "code");
   await expect(page.getByTestId("morning-fallback")).toHaveText(FALLBACK);
   await expect(page.getByTestId("morning-opener")).toHaveCount(0);
+  // Practice mode is on, as it starts: with no cause on the page, nothing warns of one.
+  await expect(page.locator("html")).toHaveAttribute("data-hide-why");
+  await expect(page.getByTestId("morning-practice")).toHaveCount(0);
   await expect(page.getByTestId("morning-markets-note")).toHaveText(stored((CODE.markets as Raw).note, "markets.note"));
   await expect(page.getByTestId("morning-story")).toHaveCount(0);
   await expect(page.getByTestId("morning-source")).toHaveCount(0);

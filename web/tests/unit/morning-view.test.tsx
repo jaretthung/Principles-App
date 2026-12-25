@@ -124,6 +124,17 @@ describe("the practice line's link to the day the briefing reads from", () => {
     expect(textOf(link(html(e, [], false))![1]!)).toBe("Try the cards first");
     expect(link(html(e))![0]).toContain(`href="/days/${e.markets.basis_date}"`);
   });
+
+  it("is left out with its link when the edition tells no cause: written by code, so no opener and no story", () => {
+    const code = edition(clone((fixture.editions as unknown as Raw[]).find((x) => x.written_by === "code")!));
+    expect(code.markets.basis_date).not.toBeNull();
+    expect(html(code)).not.toContain("morning-practice");
+    expect(link(html(code, [], true))).toBeNull();
+    // Any part that can tell a cause brings it back.
+    for (const part of [{ opener: e.opener }, { stories: e.stories }, { quick_hits: e.quick_hits }]) {
+      expect(html({ ...code, ...part }), Object.keys(part)[0]).toContain('data-testid="morning-practice"');
+    }
+  });
 });
 
 // What a story's sources reported comes first and is cited; what the writer makes of it (its reading, and how it could

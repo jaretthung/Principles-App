@@ -186,6 +186,8 @@ export function MorningView({ e, older, newer, eventDay, canCall, today, newest 
   const sources = new Map(e.sources.map((s) => [s.n, s]));
   const basis = e.markets.basis_date;
   const rows = basis ? e.markets.rows.map((r) => stripRow(r, basis)) : [];
+  // An edition written by code has markets and a calendar only: no cause to give away, so no practice line.
+  const tellsCauses = e.opener !== null || e.stories.length > 0 || e.quick_hits.length > 0;
   return (
     <article className="morning" data-testid="morning" data-date={e.date} data-written-by={e.written_by}>
       <header className="morning__mast">
@@ -201,13 +203,15 @@ export function MorningView({ e, older, newer, eventDay, canCall, today, newest 
             {e.reading_minutes && <>About {e.reading_minutes} minute{e.reading_minutes === 1 ? "" : "s"} to read.</>}
           </p>
         )}
-        <p className="morning__practice" data-testid="morning-practice">
-          Practice mode: reading this first gives away{" "}
-          {basis && basis !== dayBefore(today) ? `the causes behind the moves of ${longDate(basis)}` : "yesterday’s causes"}.
-          {/* The day the briefing reads from: its cards are where the calls are made, or, for a reader who can't record
-              one, decided in the head. */}
-          {basis && <> <Link href={hrefFor({ kind: "day", date: basis })} data-testid="morning-calls-first">{canCall ? "Make your calls first" : "Try the cards first"}<LinkPending /></Link></>}
-        </p>
+        {tellsCauses && (
+          <p className="morning__practice" data-testid="morning-practice">
+            Practice mode: reading this first gives away{" "}
+            {basis && basis !== dayBefore(today) ? `the causes behind the moves of ${longDate(basis)}` : "yesterday’s causes"}.
+            {/* The day the briefing reads from: its cards are where the calls are made, or, for a reader who can't record
+                one, decided in the head. */}
+            {basis && <> <Link href={hrefFor({ kind: "day", date: basis })} data-testid="morning-calls-first">{canCall ? "Make your calls first" : "Try the cards first"}<LinkPending /></Link></>}
+          </p>
+        )}
       </header>
 
       {e.closed && <p className="notice morning__closed" data-testid="morning-closed">{closedNote(e.closed, e.date, today)}</p>}
