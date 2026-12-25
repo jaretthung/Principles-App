@@ -862,7 +862,8 @@ SECOND_PAID_SWITCH = "MCA_SECOND_PAID"   # set to 1 only by manual.yml's second_
 def cmd_morning(a, s) -> int:
     """The morning edition (mca.morning.run). Without --send a dry run: the two requests, the estimate and the
     plan written to --reports; nothing sent, nothing saved. --send writes and saves the date's edition (paid at
-    most once a date unless --second-paid); it needs MCA_WRITER_SEND=1, which only manual.yml's send box sets."""
+    most once a date unless --second-paid); it needs MCA_WRITER_SEND=1, which only manual.yml's send box sets.
+    --probe writes no edition (mca.morning.probe): free without the send box, paid with it."""
     import os
 
     import pandas as pd
@@ -873,6 +874,10 @@ def cmd_morning(a, s) -> int:
     from .morning.runlog import plain
 
     now = pd.Timestamp.now(tz="UTC")
+    if a.probe and (a.send or a.force or a.second_paid or not a.date):
+        print("--probe goes with --date (a day with no trading, which its cost is booked under) and with none of --send, "
+              "--force and --second-paid. Nothing sent.")
+        return 2
     day = a.date or now.tz_convert(EASTERN).date().isoformat()
     store = _store(s)
     rep = Path(a.reports)
@@ -882,6 +887,24 @@ def cmd_morning(a, s) -> int:
 
     def leads_fn(cut, at):
         return L.fetch(s, cut, at, say=print, counts=feeds)
+
+    def client():
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            raise RuntimeError("ANTHROPIC_API_KEY is empty in the morning step")
+        import anthropic
+
+        return anthropic.Anthropic(max_retries=2)   # reads the key itself; never printed
+
+    if a.probe:
+        from .morning import probe
+
+        out = probe.run(store, day, client, send=os.environ.get(SEND_SWITCH) == "1", now=now, leads_fn=leads_fn,
+                        say=print)
+        print(plain(f"{day}: morning probe: {out['action']}" + (f" ({out['note']})" if out.get("note") else "")
+                    + (f"; cost ${out['spent_usd']:.4f}" if "spent_usd" in out else "")))
+        if out.get("error"):
+            print(f"::error::the morning probe needs a person: {plain(out['error'])}")
+        return 0 if out["ok"] else 1
 
     if not a.send:
         out = M.dry_run(store, day, rep, now=now, leads_fn=leads_fn, say=print, feeds=feeds)
@@ -898,13 +921,6 @@ def cmd_morning(a, s) -> int:
         print(f"--second-paid needs {SECOND_PAID_SWITCH}=1, which only the manual workflow's second_paid box sets. "
               "Nothing sent.")
         return 2
-
-    def client():
-        if not os.environ.get("ANTHROPIC_API_KEY"):
-            raise RuntimeError("ANTHROPIC_API_KEY is empty in the morning step")
-        import anthropic
-
-        return anthropic.Anthropic(max_retries=2)   # reads the key itself; never printed
 
     out = M.run(store, day, client, force=a.force, second_paid=a.second_paid, now=now, leads_fn=leads_fn, say=print,
                 feeds=feeds)
@@ -2158,6 +2174,10 @@ def main(argv: list[str] | None = None) -> int:
                                                           "one); does not lift the one-paid-edition lock")
     mo.add_argument("--second-paid", action="store_true",
                     help=f"a second paid edition for the date; needs {SECOND_PAID_SWITCH}=1 (manual second_paid box)")
+    mo.add_argument("--probe", action="store_true",
+                    help="no edition: one small research call and the reading of the pages it found, printed as counts "
+                         f"and shapes. Free (the estimate only) unless {SEND_SWITCH}=1; needs --date, a day with no "
+                         "trading, which its cost is booked under")
     mo.add_argument("--reports", default="reports")
     mo.set_defaults(fn=cmd_morning)
     ep = sub.add_parser("evalpacks", help="the evaluation days' packs, rebuilt in memory from stored data, to "

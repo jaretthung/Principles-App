@@ -241,6 +241,24 @@ workflow command or a new line (`analyst/src/mca/morning/runlog.py`).
   or delete a row. Until it is closed, that date gets no paid edition except
   by a hand second_paid run.
 
+**The probe.** `mca morning --probe --date D` writes no edition. It shows, as
+counts and shapes only, what the research call gives back and how many of the
+pages it finds can be read through the API's web fetch tool: never an
+address, a title, a query, a note or a page's words. By itself it is free:
+the checks and the cost estimate. With `MCA_WRITER_SEND=1` (the manual run's
+send box) it is paid: two searches and up to eight pages, at most $0.25 by
+its high estimate. `D` is a day with no trading, because the cost is booked in
+`morning_usage` under it and takes that date's one paid edition. Both switches
+hold it, `--send` does not go with it, and an open reservation is closed as
+above.
+
+- Before a page is read, the runner asks its address what it serves (HEAD,
+  or one GET whose body is never read when a site does not support HEAD), and
+  only HTML and plain text are read. A site's refusal is respected.
+- Not in the high estimate: a site that says HTML to the runner and serves
+  the tool a PDF, which could cost up to $0.50. Reading stops after such a
+  page (`analyst/src/mca/morning/pages.py`).
+
 ## Next: Phase 2
 
 Claude writes the cards from the data pack (`briefs.data_pack`) using web

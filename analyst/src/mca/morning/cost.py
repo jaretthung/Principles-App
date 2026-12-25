@@ -34,6 +34,14 @@ MORNING_SEARCHES = 8                   # max_uses of the research call's web sea
 SEARCH_FLOOR = 6                       # searches are lowered to fit the cap, never below this
 CHECK_MAX_TOKENS = 4000
 WRITE_ATTEMPTS = 2
+READ_PAGES = 8                         # pages read through the web fetch tool (pages.py), one call each
+READ_TRIES = 6                         # times a page may count as input in its call, at the high end: the documentation
+                                       # does not say how often a forced call repeats; max_tokens leaves room for six
+# The reading model's rates for a call whose prompt is over LONG_PROMPT tokens (platform.claude.com, the pricing page,
+# read 2026-12-25). brief/cost.py prices prompts under it: no other call comes near, but a PDF read as a page can.
+LONG_PROMPT = 100_000
+LONG_READ = {"input": 0.50, "output": 2.50, "cache_read": 0.05}
+READ_OWN_TOKENS = 800                  # a page call's own text: the tool, the system words and the address
 
 ASSUMPTIONS: dict[str, dict[str, Any]] = {
     "chars_per_token": {"low": 4.0, "high": 2.6, "why": "as brief/cost.py"},
@@ -134,3 +142,43 @@ def fit_searches(research: dict, write: dict) -> tuple[int, dict]:
         if est["high"]["usd"]["total"] <= MORNING_CAP_USD:
             return s, est
     return SEARCH_FLOOR, estimate(research, write, SEARCH_FLOOR)
+
+
+def prompt_tokens(usage: dict) -> int:
+    """Every input token of one call: fresh, written to the cache and read from it."""
+    return sum(int(usage.get(k) or 0)
+               for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+
+
+def long_read(record: dict) -> dict:
+    """A page call's record (send._call_record), priced at LONG_READ when its prompt was over LONG_PROMPT."""
+    u, spend = record["usage"], record["spend"]
+    if prompt_tokens(u) <= LONG_PROMPT:
+        return record
+    usd = {"input": (u.get("input_tokens") or 0) * LONG_READ["input"] / 1e6,
+           "cache_write": (u.get("cache_creation_input_tokens") or 0) * LONG_READ["input"] * CACHE_WRITE / 1e6,
+           "cache_read": (u.get("cache_read_input_tokens") or 0) * LONG_READ["cache_read"] / 1e6,
+           "output": (u.get("output_tokens") or 0) * LONG_READ["output"] / 1e6}
+    return {**record, "spend": {**spend, "usd": {**spend["usd"], **{k: round(v, 6) for k, v in usd.items()}},
+                                "total_usd": round(sum(usd.values()), 6)}}
+
+
+def probe_estimate(body: dict) -> dict:
+    """Low and high cost of the probe (probe.py) from its research request: that one call, then READ_PAGES pages.
+    High: the call's whole max_tokens; every page at the tool's limit and a tenth over (the limit is approximate),
+    counted READ_TRIES times. Low: a short answer and five ordinary pages, each counted once."""
+    from .pages import CONTENT_TOKENS, READ_MAX_TOKENS, READ_MODEL
+
+    cap = next(t["max_uses"] for t in body["tools"] if t.get("name") == "web_search")
+    both = estimate(body, {}, cap)
+    rp, p = PRICES[RESEARCH_MODEL], PRICES[READ_MODEL]
+    size = {"low": (5, 2500, 1, 50), "high": (READ_PAGES, CONTENT_TOKENS * 1.1, READ_TRIES, READ_MAX_TOKENS)}
+    out = {}
+    for case, (n, tokens, tries, reply) in size.items():
+        usd = {
+            "research_input": both[case]["usd"]["research_input"], "web_search": both[case]["usd"]["web_search"],
+            "research_output": (body["max_tokens"] if case == "high" else 2000) * rp["output"] / 1e6,
+            "pages": n * (tries * (tokens + READ_OWN_TOKENS) * p["input"] + reply * p["output"]) / 1e6,
+        }
+        out[case] = {**{k: round(v, 4) for k, v in usd.items()}, "total": round(sum(usd.values()), 4)}
+    return out
