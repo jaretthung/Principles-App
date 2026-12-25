@@ -9,7 +9,7 @@
  *
  * The entry at depth 0 is not always the day without a panel: a card's own address loaded fresh is depth 0 with its
  * panel open. Going back n from there would land on that card, so each entry also keeps whether its chain began on a
- * panel (ROOT), and Close then goes back n and replaces that first entry with the day (closeRoot, closeOver).
+ * panel (ROOT), and Close then goes back n and replaces that first entry with the day (closeRoot, closeBack).
  *
  * One fresh load is not the start of its chain: a panel link tapped before the page's code runs is a plain link, so the
  * card is a page load of its own, over the entry of the page it was tapped on. That is one deep, as if opened in place
@@ -58,16 +58,23 @@ let current = 0;
 let rootOpen = false;
 let pending: number | null = null;
 let traversed = false;
-/** Close's step over the first card's entry, from the moment it is asked for: what to do once there. */
-let over: (() => void) | null = null;
-let overEnds: ReturnType<typeof setTimeout> | undefined;
+/** Close's step back, from the moment it is asked for until it is taken: what to do once there, if anything. */
+let step: { showDay?: () => void } | null = null;
+let stepEnds: ReturnType<typeof setTimeout> | undefined;
 /** The browser takes the step within milliseconds. Should it ever not, the next Back has to be the reader's again. */
-export const OVER_LIMIT_MS = 2000;
-const endOver = () => { over = null; clearTimeout(overEnds); };
+export const STEP_LIMIT_MS = 2000;
+const endStep = () => { step = null; clearTimeout(stepEnds); };
 
 export const panelHistory = {
-  /** A panel link was followed from here: the entry it pushes is one deeper. */
-  opened() { pending = current + 1; },
+  /**
+   * A panel link was followed from here: the entry it pushes is one deeper. A Back or Forward still waiting to be
+   * settled, onto an entry of the depth already counted, never will be: it brought back the URL on screen (traversed).
+   * It ends here, or the new entry would be taken for the one it landed on.
+   */
+  opened() {
+    if (traversed && current === (stored() ?? 0)) traversed = false;
+    pending = current + 1;
+  },
   /**
    * The browser moved through its history (Back, Forward): the entry it lands on says its own depth, once its URL is on
    * screen (settle). Forward from the entry Close has just stepped onto brings back the URL that never left the screen,
@@ -103,31 +110,34 @@ export const panelHistory = {
   /** Whether the entry Close goes back to has a panel of its own, so Close must also replace it with the day. */
   closeRoot(): boolean { return current > 0 && rootOpen; },
   /**
-   * Go back to that first entry and put the day in its place, as one step: the router is not told of the entry between
+   * Go back to the entry the walk began on, once however often it is asked: the panel stays on screen until the browser
+   * has taken the step, and a second Close in that time went back twice as far, off the day. If that entry has a panel
+   * of its own (closeRoot), showDay puts the day in its place, as one step: the router is not told of the entry between
    * (components/PanelPassing.tsx). Told of it, it drew that first card again now and then, just before the day, and the
    * focus went to that card's tile instead of the one the reader closed.
    */
-  closeOver(showDay: () => void) {
-    if (over) return; // asked for already, and on its way
-    over = showDay;
-    overEnds = setTimeout(endOver, OVER_LIMIT_MS);
+  closeBack(showDay?: () => void) {
+    if (step) return; // asked for already, and on its way
+    step = { showDay };
+    stepEnds = setTimeout(endStep, STEP_LIMIT_MS);
     history.go(-current);
   },
   /**
-   * The browser moved: whether that was closeOver's step, which is finished here and is nobody else's to hear. Only a
-   * move Close has just asked for, and only onto the entry it goes to (the first one, which has no depth): every other
-   * Back and Forward is the reader's, and everyone's to hear.
+   * The browser moved: whether that was closeBack's step onto an entry the day is to replace, which is finished here and
+   * is nobody else's to hear. Only a move Close has just asked for, and only onto the entry it goes to (the first one,
+   * which has no depth): every other Back and Forward is everyone's to hear, Close's own onto the day among them.
    */
   passing(): boolean {
-    if (!over || (stored() ?? 0) !== 0) return false;
-    const showDay = over;
-    endOver();
+    if (!step || (stored() ?? 0) !== 0) return false;
+    const { showDay } = step;
+    endStep();
     // On that entry now, though the panel stays on screen until the day's data has come: a Close from here has no step
     // to take, only the day to ask for again. Counting the old depth, it went back past the day (a second tap did).
     current = 0;
+    if (!showDay) return false;
     showDay();
     return true;
   },
   /** The page that keeps the count is gone: the next one starts afresh (its first settle reads its entry's stamp). */
-  reset() { started = false; current = 0; rootOpen = false; pending = null; traversed = false; endOver(); },
+  reset() { started = false; current = 0; rootOpen = false; pending = null; traversed = false; endStep(); },
 };

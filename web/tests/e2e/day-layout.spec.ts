@@ -94,6 +94,27 @@ test("a card's URL works on its own: refresh, share, and the browser's Back", as
   await expect(page.getByTestId("detail-panel")).toHaveCount(0);
 });
 
+// Two taps on Close before the browser has taken the first one's step: a slow phone, or a very quick double tap.
+for (const cards of [1, 2]) {
+  test(`cards opened from the day, ${cards} deep: two Closes in one go are one, and stay on the day`, async ({ page }) => {
+    await page.goto("/days");
+    await page.goto("/days/2023-12-19");
+    await page.locator("article.tile a.tile__link").first().click();
+    await expect(page.locator("#panel-title")).toBeFocused();
+    if (cards === 2) {
+      await page.getByTestId("panel-next").click();
+      await expect(page.locator(".detail__label")).toHaveText(/^Card 2 of /);
+      await expect(page.locator("#panel-title")).toBeFocused();
+    }
+    await page.getByTestId("detail-close").evaluate((a: HTMLElement) => { a.click(); a.click(); });
+    await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/days\/2023-12-19$/);
+    await expect(page.locator("article.tile a.tile__link").nth(cards - 1)).toBeFocused();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/days$/);
+  });
+}
+
 // A card's own address, Next, then Close: the browser is back on the first card's entry at once, and the panel stays on
 // screen until the day's data has come. On a slow phone that is long enough for another tap.
 test.describe("while the day a Close asked for is still on its way", () => {
@@ -123,11 +144,11 @@ test.describe("while the day a Close asked for is still on its way", () => {
       await expect(page.getByTestId("detail-panel")).toHaveCount(1);
     };
     /** The day shows, on the tile of the card closed, and Back after it leaves the cards behind. */
-    const endsOnTheDay = async () => {
+    const endsOnTheDay = async (closed = ids[1]) => {
       release();
       await expect(page).toHaveURL(new RegExp(`${DAY}$`));
       await expect(page.getByTestId("detail-panel")).toHaveCount(0);
-      await expect(page.locator(`#card-${ids[1]} a.tile__link`)).toBeFocused();
+      await expect(page.locator(`#card-${closed} a.tile__link`)).toBeFocused();
       await page.goBack();
       await expect(page).toHaveURL(/\/days$/);
     };
@@ -162,6 +183,20 @@ test.describe("while the day a Close asked for is still on its way", () => {
     await page.getByTestId("detail-close").click();
     await waiting();
     await endsOnTheDay();
+  });
+
+  test("Forward to the card they closed, then Next: Close there leaves no card behind the day either", async ({ page }) => {
+    const { ids, waiting, endsOnTheDay } = await closing(page);
+    await page.getByTestId("detail-close").click();
+    await waiting();
+    await page.goForward();
+    await expect(page).toHaveURL(new RegExp(`\\?card=${ids[1]}$`));
+    await page.getByTestId("panel-next").click();
+    await expect(page).toHaveURL(new RegExp(`\\?card=${ids[2]}$`));
+    await expect(page.locator("#panel-title")).toBeFocused();
+    await page.getByTestId("detail-close").click();
+    await waiting();
+    await endsOnTheDay(ids[2]);
   });
 });
 
