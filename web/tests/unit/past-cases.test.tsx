@@ -9,7 +9,7 @@ import type { Card, PastCase, PastCases as Cases, PriceHistory } from "@/lib/typ
 import {
   CAUSE_STATE_TEXT, PLOT, caseKey, causeState, endOf, eventLine, moveLine, outcomeLines, outcomeWords, pathOf,
   relationText, scaleFor, selectedIndex, sessionText, tickText, valueText, whenText, historyScale, logTicks, historyPath,
-  markerCaseKey, priceText, citedText, researchedCause, researchedLine, type CaseStudy,
+  markerCaseKey, ofLatest, shareText, citedText, researchedCause, researchedLine, type CaseStudy,
 } from "@/lib/past-cases";
 import { CASE_STUDY_SELECT, selectRow } from "@/lib/case-studies";
 import { PastCases } from "@/components/PastCases";
@@ -313,14 +313,18 @@ describe("past cases: the long chart", () => {
     expect(historyPath(h.closes, s).match(/M/g)).toHaveLength(1);
   });
 
-  it("log ticks are round and inside the range; prices print plainly", () => {
+  it("log ticks are round and inside the range, and print plainly", () => {
     expect(logTicks(3, 900)).toEqual([5, 10, 20, 50, 100, 200, 500]);
     expect(logTicks(40, 60)).toEqual([40, 50, 60]);
-    expect(priceText(1234)).toBe("$1,234");
-    expect(priceText(12.5)).toBe("$12.5");
-    expect(priceText(0.85)).toBe("$0.85");
+    expect([1000, 100, 12.5, 0.05].map(shareText)).toEqual(["1,000%", "100%", "12.5%", "0.05%"]);
     expect(markerCaseKey("NVDA:2020-01-27")).toBe("NVDA-2020-01-27");
     expect(markerCaseKey(null)).toBeNull();
+  });
+
+  it("draws the closes against the latest one, and nothing without a latest close", () => {
+    expect(ofLatest([50, 25, 100])).toEqual([50, 25, 100]);
+    expect(ofLatest([10, 5, 20])).toEqual([50, 25, 100]);
+    for (const bad of [[], [1, 0], [1, NaN]]) expect(ofLatest(bad)).toEqual([]);
   });
 
   it("marks every similar day; a shown case's marker chooses that case, the rest are in a table", () => {
@@ -329,7 +333,12 @@ describe("past cases: the long chart", () => {
       <PastCases cases={cases} date={earnings.date} headingId="h" history={h} ticker={earnings.card.ticker} />,
     );
     const t = text(html);
-    expect(t).toContain(`NVDA since ${h.dates[0]!.slice(0, 4)}, each week’s close adjusted for splits and dividends, on a log scale`);
+    expect(t).toContain(`NVDA since ${h.dates[0]!.slice(0, 4)}, each week’s close as a percent of the latest, with dividends and splits counted, on a log scale`);
+    // Adjusted closes are nobody's price, so no dollars on the chart.
+    expect(/<figure class="pc-history".*?<\/figure>/s.exec(html)![0]).not.toContain("$");
+    // The VIX is an index: it pays nothing and never splits.
+    const vix = text(renderToStaticMarkup(<PastCases cases={cases} date={earnings.date} headingId="h" history={h} ticker="VIX" />));
+    expect(vix).toContain("each week’s close as a percent of the latest, on a log scale");
     const caseMarks = h.markers.filter((m) => m.case);
     expect(html.match(/class="pc-hit pc-hit--mark"/g)).toHaveLength(caseMarks.length);
     for (const m of caseMarks) {

@@ -92,7 +92,7 @@ test("the whole history marks every similar day; a case's marker, clicked, choos
   await page.goto("/days/2024-05-07?card=size-cper");
   const cases = page.getByTestId("past-cases");
   const history = cases.getByTestId("price-history");
-  await expect(history.getByRole("img", { name: /CPER since 2010, each week’s close adjusted for splits and dividends, on a log scale/ })).toBeVisible();
+  await expect(history.getByRole("img", { name: /CPER since 2010, each week’s close as a percent of the latest, with dividends and splits counted, on a log scale/ })).toBeVisible();
   await expect(history.locator(".pc-hit--mark")).toHaveCount(6);
   await expect(cases).toHaveAttribute("data-live", "");
   // A marker is a dot drawn as a zero-length path, so its box is empty: click where it is painted.
