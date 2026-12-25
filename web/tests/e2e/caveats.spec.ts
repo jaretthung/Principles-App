@@ -1,12 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import { caveatOf } from "@/lib/glossary";
 import { CAVEATS, type CaveatView } from "../caveats";
+import { practiceOff } from "./practice";
 
 // A caveat about how far a figure can be trusted is never popover-only (the planner's rule): on each view in
 // tests/caveats.ts it is visible as the page stands, no popover opened. innerText, not textContent, so text a closed
 // popover or a hidden element holds does not count. Runs at 1280, at 320 and in dark.
 
 async function open(page: Page, v: CaveatView) {
+  // A principle's figures and their caveats wait together in practice mode (principles-practice.spec.ts).
+  if (v.url.startsWith("/principles")) await practiceOff(page);
   await page.goto(v.url);
   if (v.card) await page.locator(v.card).click();
   const scope = page.getByTestId(v.scope).first();

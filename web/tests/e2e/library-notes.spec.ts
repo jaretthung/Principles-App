@@ -4,6 +4,7 @@ import { A11Y_TAGS } from "./a11y";
 import { settled } from "./settled";
 import notes from "../../fixtures/library-notes-synthetic.json" with { type: "json" };
 import { stored } from "../stored";
+import { practiceOff } from "./practice";
 
 // The principles page with the build session's notes case (fixtures/library-notes-synthetic.json, served on 3119 by
 // MCA_LIBRARY_SAMPLE=notes): cpi_hot_2y_up's stored row keeps the wording frozen before its note was reworded, and the
@@ -24,6 +25,9 @@ async function noA11yViolations(page: Page) {
   const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 }
+
+// The note is part of the record, which practice mode holds back (principles-practice.spec.ts).
+test.beforeEach(async ({ page }) => { await practiceOff(page); });
 
 test("the fixture is the case: two wordings for cpi_hot_2y_up, and no note on claims_up_2y_down's board entry", () => {
   expect(BOARD_NOTE).not.toBe(FROZEN_NOTE);

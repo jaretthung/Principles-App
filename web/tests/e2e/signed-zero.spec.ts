@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import fixtures from "../../fixtures/briefs.json" with { type: "json" };
 import lib from "../../fixtures/library.json" with { type: "json" };
 import { printedSign } from "../../lib/format";
+import { practiceOff } from "./practice";
 
 // A sign claims a direction, so a figure that prints as zero carries none (lib/format.ts signed()). 2024-12-03's
 // matched conditions store the 10-year minus 2-year gap's 20-day change as −0.11 bp: it prints "0 bp", never "+0 bp".
@@ -64,11 +65,13 @@ test("a claim chart point whose move prints as zero is the flat mark; its neighb
   expect(entry.history.outcomes.find((o) => o.date === "2011-10-26")!.move).toBe(0.0008);
   expect(moves.filter((m) => printedSign(m, 2) === 0)).toEqual([0.0008]);
 
+  await practiceOff(page);
   await page.goto(`/principles?claim=${CLAIM}`);
   await expectFlatPoint(page);
 });
 
 test("the same, with the claim opened by a click from the list (client navigation)", async ({ page }) => {
+  await practiceOff(page);
   await page.goto("/principles");
   await page.locator(`[data-testid=claim-row][data-claim=${CLAIM}]`).getByRole("link").first().click();
   await expect(page).toHaveURL(new RegExp(`\\?claim=${CLAIM}$`));

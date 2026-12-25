@@ -192,6 +192,38 @@ export function PrinciplesGate({ date, revealKey, count, focusId, children }: {
 }
 
 /**
+ * One answer about a principle (why it should work, how often it held, when it fails), under its own heading, held back
+ * in practice mode behind a Show. It is asked again each time the principle is opened: nothing is stored, and the open
+ * state goes when the panel does. The parts of the record that stand further down the panel carry data-why-with="record"
+ * and follow this gate's state in CSS (globals.css), so one Show opens them all, before the page's code runs too.
+ */
+export function OnceGate({ part, what, focusId, children }: {
+  part: "chain" | "record" | "fails";
+  /** What Show shows, for its name: "Show when it fails". */
+  what: string;
+  /** The heading above, which stays in view: focus goes there when the button goes. */
+  focusId: string;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => { markLive(); }, []);
+  useEffect(() => {
+    if (open) document.getElementById(focusId)?.focus({ preventScroll: true });
+  }, [open, focusId]);
+  return (
+    <div className="why-gate why-gate--once" data-open={open ? "" : undefined} data-why-once={part} data-testid={`once-${part}`}>
+      <div className="why-gate__bar" data-bar="once">
+        <button type="button" className="button button--outline" data-testid={`show-${part}`} data-why-show="" data-why-focus={focusId}
+          onClick={() => setOpen(true)}>
+          Show<span className="visually-hidden"> {what}</span>
+        </button>
+      </div>
+      <div className="why-gate__body">{children}</div>
+    </div>
+  );
+}
+
+/**
  * The one way the page's code marks what this browser has opened on the nodes that carry it as an attribute (a
  * card's tile and its panel, a card's lines on the principles page, the day itself; lib/hide-why.ts MARKED). It
  * marks them when one mounts, however it arrived: a page load, a tile or link clicked (a client-side navigation,

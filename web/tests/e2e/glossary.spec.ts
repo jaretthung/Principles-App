@@ -212,7 +212,7 @@ for (const width of [320, 390]) {
     for (const name of ["Industries", "Principles"]) {
       await bar.getByRole("link", { name }).click();
       await expect(bar.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
-      await sheetOk(() => page.locator("main .term-pop").first().click());
+      await sheetOk(() => page.locator("main .term-pop").filter({ visible: true }).first().click());
     }
   });
 }

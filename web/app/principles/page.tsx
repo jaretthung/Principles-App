@@ -8,6 +8,7 @@ import { longDate } from "@/lib/format";
 import { DetailPanel } from "@/components/DetailPanel";
 import { PanelLinks } from "@/components/PanelLinks";
 import { ClaimDetail, LABELS_ID, ThemeTable, TodayBlock, TrackKey, WatchRow } from "@/components/Library";
+import { PrinciplesPractice } from "@/components/Practice";
 import { Term } from "@/components/Term";
 import { caveatOf } from "@/lib/glossary";
 
@@ -62,7 +63,7 @@ export default async function PrinciplesPage({ searchParams }: Props) {
     <div className="library wide">
       <PanelLinks />
       <h1>Principles</h1>
-      <p className="lede">Each principle’s <Term id="hit-rate">hit rate</Term>, beside the <Term id="base-rate">base rate</Term> for the same days.</p>
+      <p className="lede library__lede">Each principle’s <Term id="hit-rate">hit rate</Term>, beside the <Term id="base-rate">base rate</Term> for the same days.</p>
       {board ? (
         latest && latest > row!.date && (
           <p className="notice notice--compact" data-testid="library-stale">
@@ -79,6 +80,8 @@ export default async function PrinciplesPage({ searchParams }: Props) {
 
       {board && <TodayBlock claims={all} board={board} briefDates={briefDates} />}
 
+      {scored.length > 0 && <PrinciplesPractice at="list" />}
+      {/* How to read the records: held back with them in practice mode (globals.css), as is the line under the title. */}
       {scored.length > 0 && (
         <div className="library__reading" data-testid="library-reading">
           <p data-testid="reading-sentence">

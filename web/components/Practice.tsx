@@ -46,3 +46,21 @@ export function PracticeLine({ canCall }: { canCall: boolean }) {
     </div>
   );
 }
+
+/**
+ * The same line and switch for the principles: on the list, where the records wait, and in an opened principle, whose
+ * answers each wait behind their own Show (components/WhyGate.tsx, OnceGate).
+ */
+export function PrinciplesPractice({ at }: { at: "list" | "principle" }) {
+  return (
+    <div className="practice practice--principles" data-testid={`practice-${at}`}>
+      <p className="practice__on" data-testid="practice-on">
+        <Term id="practice-mode">Practice mode</Term> is on:{" "}
+        {at === "list"
+          ? "how often each principle held stays hidden until you open it and choose to show it."
+          : "think each part through, then show it."}
+      </p>
+      <PracticeSwitch />
+    </div>
+  );
+}
