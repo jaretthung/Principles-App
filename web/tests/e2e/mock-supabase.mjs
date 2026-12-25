@@ -98,6 +98,8 @@
 //                            statement timeout; the newest-day, one-day and pack-hash reads answer as usual;
 //                          no-strip: every day's pack without display.glance, so no Markets today strip is shown;
 //                          none: as usual again.
+//   POST /mock/calls-scenario?name=N  for the caller's sign-in only, what GET market_views answers instead:
+//                          empty: no calls, as for an owner who has recorded none yet; none: as usual again.
 //
 // Guest sign-in (a password, for one shared account on the invite list):
 //
@@ -163,6 +165,7 @@ const MORNING_SELECT = { date: (r) => r.date, status: (r) => r.status, render: (
 const morningReads = new Map(); // access token -> { morning_briefs, briefs, briefs_selects }
 const allReads = new Map(); // access token -> [{ at, method, path, query }] (GET /mock/reads)
 const readDelay = new Map(); // access token -> ms (POST /mock/read-delay)
+const noCalls = new Set(); // access tokens whose GET market_views answers no calls (POST /mock/calls-scenario)
 const briefScenario = new Map(); // access token -> "list-fails" | "no-strip" (POST /mock/brief-scenario)
 const readsOf = (t) => morningReads.get(t) ?? morningReads.set(t, { morning_briefs: 0, briefs: 0, briefs_selects: [] }).get(t);
 const countRead = (t, table) => { readsOf(t)[table] += 1; };
@@ -281,6 +284,16 @@ createServer(async (req, res) => {
       return send(res, 400, { message: "a signed-in caller and ms, a whole number from 0 to 5000" });
     }
     readDelay.set(bearer(req), ms);
+    res.writeHead(204);
+    return res.end();
+  }
+  if (req.method === "POST" && path === "/mock/calls-scenario") {
+    const name = url.searchParams.get("name");
+    if (!tokens.has(bearer(req)) || !["empty", "none"].includes(name)) {
+      return send(res, 400, { message: "a signed-in caller and name: empty or none" });
+    }
+    if (name === "empty") noCalls.add(bearer(req));
+    else noCalls.delete(bearer(req));
     res.writeHead(204);
     return res.end();
   }
@@ -475,7 +488,7 @@ createServer(async (req, res) => {
     }
     if (req.method === "GET") {
       // Reads are per user: the calls here are all the owner's.
-      const rows = caller(req) === user ? [...views].sort((a, b) => b.created_at.localeCompare(a.created_at)) : [];
+      const rows = caller(req) === user && !noCalls.has(bearer(req)) ? [...views].sort((a, b) => b.created_at.localeCompare(a.created_at)) : [];
       return send(res, 200, rows, { "content-range": `0-${Math.max(rows.length - 1, 0)}/*` });
     }
     const row = await body(req);

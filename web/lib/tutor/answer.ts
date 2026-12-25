@@ -48,7 +48,7 @@ import {
 } from "./grade";
 import { checkOwner, checkRequest, readJsonBody, refusalResponse, siteOrigin, type OwnerClient } from "./guard";
 import { lessonKeepable } from "./keepable";
-import { jsonFormat, type ApiTextBlock, type TutorModel, type TutorOff } from "./model";
+import { apiStatus, jsonFormat, keyRefusedStatus, type ApiTextBlock, type TutorModel, type TutorOff } from "./model";
 import { sendAndSettle } from "./request";
 import { gateRequest, LIMITS } from "./spend";
 import { tutorPageState } from "./state";
@@ -84,6 +84,8 @@ export type NotGraded =
   | { reason: "cant_grade" }
   /** The request never reached the model; nothing is held. */
   | { reason: "unavailable" }
+  /** The API refused the key (401 or 403); nothing is held, and trying again can't help. */
+  | { reason: "key_refused" }
   /** It may have reached the model: up to heldUsd is held against today's limit. */
   | { reason: "failed"; heldUsd: number }
   /** The reply wasn't a grade of the item's shape (or was cut short). */
@@ -177,8 +179,15 @@ async function gate(r: Ready, params: GradeParams, log: (e: string) => void): Pr
   try {
     const { model, system, thinking, output_config, messages } = params;
     inputTokens = (await r.model.client.messages.countTokens({ model, system, thinking, output_config, messages })).input_tokens;
-  } catch {
+  } catch (e) {
     log("count_failed");
+    const status = apiStatus(e);
+    if (status !== null) log(`api_status:${status}`);
+    const refused = keyRefusedStatus(e);
+    if (refused !== null) {
+      log(`model_refused:${refused}`);
+      return refuse(503, "key_refused");
+    }
     return refuse(503, "unavailable");
   }
   const g = gateRequest(inputTokens, r.callMaxUsd, r.model.price, LIMITS.maxTokens);

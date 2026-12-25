@@ -96,3 +96,12 @@ export const requireReader = cache(async (): Promise<Reader> => {
   const path = safeNext((await headers()).get(PATH_HEADER));
   redirect(path === "/days" ? "/sign-in" : `/sign-in?next=${encodeURIComponent(path)}`);
 });
+
+/**
+ * Whether this reader can record a call: on the live site, unless they are an invited reader (a guest is one). The
+ * synthetic copy has the form switched off. Wording that promises a call (practice mode's lines) asks this first.
+ */
+export async function mayRecordCalls(): Promise<boolean> {
+  if (readConfig().mode !== "supabase") return false;
+  return !isInvitedReader(await currentReader());
+}

@@ -1,12 +1,56 @@
 /**
- * How many panel links were followed inside this page since it was last
- * shown without a panel. Closing the panel goes back that many steps, so
- * Back after closing never reopens it; a panel reached from outside (a
- * shared link, a refresh) closes by replacing the URL instead.
+ * How deep in panels the history entry on screen is: 0 for the page without a panel (or a panel reached from
+ * outside: a shared link, a fresh load), 1 for a panel opened from the page, 2 for one opened from that panel (a card's
+ * Next), and so on. Closing goes back that many entries, so Back after closing never reopens a panel.
+ *
+ * The depth is kept on the history entry itself (history.state), so it is right after the browser's Back and Forward
+ * too: open a card, Next, Back, Close lands on the day, not before it. Next.js keeps other keys on the entries it
+ * pushes for us only when told to, so each new entry is stamped once its URL is on screen (settle).
+ *
+ * The entry at depth 0 is not always the day without a panel: a card's own address loaded fresh is depth 0 with its
+ * panel open. Going back n from there would land on that card, so each entry also keeps whether its chain began on a
+ * panel (ROOT), and Close then goes back n and replaces that first entry with the day (closeRoot).
  */
-let steps = 0;
+const KEY = "panelDepth";
+const ROOT = "panelRootOpen";
+const entry = () => history.state as Record<string, unknown> | null;
+const stored = (): number | null => {
+  const d = entry()?.[KEY];
+  return typeof d === "number" && d >= 0 ? d : null;
+};
+
+let started = false;
+let current = 0;
+let rootOpen = false;
+let pending: number | null = null;
+let traversed = false;
+
 export const panelHistory = {
-  opened() { steps += 1; },
-  take(): number { const n = steps; steps = 0; return n; },
-  reset() { steps = 0; },
+  /** A panel link was followed from here: the entry it pushes is one deeper. */
+  opened() { pending = current + 1; },
+  /** The browser moved through its history (Back, Forward): the entry it lands on says its own depth. */
+  traversed() { traversed = true; },
+  /** The URL on screen changed (or the page loaded): learn or stamp this entry's depth. */
+  settle(panelOpen: boolean) {
+    const s = stored();
+    if (!started || traversed) {
+      started = true;
+      traversed = false;
+      pending = null;
+      current = panelOpen ? s ?? 0 : 0;
+      // A stamped entry says how its chain began; an unstamped one with a panel open is that first entry itself.
+      rootOpen = panelOpen && (current === 0 || entry()?.[ROOT] === true);
+      return;
+    }
+    if (!panelOpen) { current = 0; rootOpen = false; pending = null; return; }
+    current = pending ?? current;
+    pending = null;
+    if (current > 0 && (s !== current || entry()?.[ROOT] !== rootOpen)) {
+      history.replaceState({ ...(entry() ?? {}), [KEY]: current, [ROOT]: rootOpen }, "");
+    }
+  },
+  /** How many entries Close goes back: 0 means close by replacing the URL instead. */
+  depth(): number { return current; },
+  /** Whether the entry Close goes back to has a panel of its own, so Close must also replace it with the day. */
+  closeRoot(): boolean { return current > 0 && rootOpen; },
 };

@@ -124,16 +124,16 @@ export default defineConfig({
     { name: "ind4-desktop", testMatch: INDUSTRIES_V4_SPEC, use: desktop },
     { name: "ind4-320", testMatch: INDUSTRIES_V4_SPEC, use: narrow },
     // A count of database reads: one width is enough.
-    { name: "board-reads", testMatch: BOARD_READS_SPEC, use: { ...desktop, baseURL: `http://localhost:${LIVE_BOARDS}` } },
+    { name: "board-reads-desktop", testMatch: BOARD_READS_SPEC, use: { ...desktop, baseURL: `http://localhost:${LIVE_BOARDS}` } },
     // A link waiting on the server (components/LinkPending.tsx): its bar's timing, and what a click reads.
-    { name: "link-pending", testMatch: LINK_PENDING_SPEC, use: { ...desktop, baseURL: `http://localhost:${LIVE_BOARDS}` } },
+    { name: "link-pending-desktop", testMatch: LINK_PENDING_SPEC, use: { ...desktop, baseURL: `http://localhost:${LIVE_BOARDS}` } },
     // The day view's reads, started together (unit 8b): the same reads, in fewer trips.
-    { name: "read-order", testMatch: READ_ORDER_SPEC, use: { ...desktop, baseURL: `http://localhost:${LIVE_BOARDS}` } },
+    { name: "read-order-desktop", testMatch: READ_ORDER_SPEC, use: { ...desktop, baseURL: `http://localhost:${LIVE_BOARDS}` } },
     // The browser bundle, read from disk: no page, one run.
     { name: "bundle-desktop", testMatch: BUNDLE_SPEC, use: desktop },
     // The tutor against its stand-ins: one shared conversation store, so one project, run in order; the spec sets the
     // narrow width and the dark scheme itself.
-    { name: "tutor-live", testMatch: TUTOR_SPEC, fullyParallel: false, use: { ...desktop, baseURL: `http://localhost:${LIVE_TUTOR}` } },
+    { name: "tutor-desktop", testMatch: TUTOR_SPEC, fullyParallel: false, use: { ...desktop, baseURL: `http://localhost:${LIVE_TUTOR}` } },
     ...webkit,
   ],
   // Started in order: the first builds the app, the others reuse that build.

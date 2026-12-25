@@ -14,8 +14,8 @@ const edition = (r: Raw = raw()): Edition => {
   if ("withheld" in read) throw new Error(read.withheld);
   return read.edition;
 };
-const html = (e: Edition, ids: string[] = []) =>
-  renderToStaticMarkup(<MorningView e={e} older={null} newer={null} eventDay={eventDayOf(e.agenda.day, ids)} />);
+const html = (e: Edition, ids: string[] = [], canCall = false) =>
+  renderToStaticMarkup(<MorningView e={e} older={null} newer={null} eventDay={eventDayOf(e.agenda.day, ids)} canCall={canCall} />);
 /** Each agenda item's markup, by its key. */
 const agendaItems = (h: string) => new Map([...h.matchAll(/<li class="magenda__item" id="[^"]+" data-testid="morning-agenda-item" data-key="([^"]+)">([\s\S]*?)<\/li>/g)].map((m) => [m[1]!, m[2]!]));
 
@@ -109,5 +109,15 @@ describe("/morning with nothing it can show (M3)", () => {
     const h = renderToStaticMarkup(<MorningUnavailable doubted={null} older={null} />);
     expect(textOf(h)).toContain("There’s no morning briefing yet.");
     expect(h).not.toContain("<a ");
+  });
+});
+
+describe("the practice line's link to the day the briefing reads from", () => {
+  const e = edition();
+  const link = (h: string) => h.match(/<a [^>]*data-testid="morning-calls-first"[^>]*>([\s\S]*?)<\/a>/);
+  it("promises a call only to a reader who can record one", () => {
+    expect(textOf(link(html(e, [], true))![1]!)).toBe("Make your calls first");
+    expect(textOf(link(html(e, [], false))![1]!)).toBe("Try the cards first");
+    expect(link(html(e))![0]).toContain(`href="/days/${e.markets.basis_date}"`);
   });
 });

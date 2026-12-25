@@ -206,8 +206,53 @@ describe("one owner turn, against the fake endpoint", () => {
   it("every status on the release list, answered before any stream event, releases", async () => {
     for (const status of RELEASE_STATUSES) {
       const { db, run } = setup(`Hi. [[fake:status=${status}]]`);
-      expect((await run()).end).toEqual({ kind: "unavailable" });
+      // 401 and 403 refuse the key itself: the owner is told to check it, not to try again.
+      const kind = status === 401 || status === 403 ? "key_refused" : "unavailable";
+      expect([status, (await run()).end]).toEqual([status, { kind }]);
       expect([status, db.calls]).toEqual([status, ["reserve", "release"]]);
+      fake.reset();
+    }
+  });
+
+  it("a refused key on the stream (401, 403): released, logged with the status only, and the turn ends key_refused", async () => {
+    for (const status of [401, 403]) {
+      const { db, logged, run } = setup(`Hi. [[fake:status=${status}]]`);
+      expect([status, (await run()).end]).toEqual([status, { kind: "key_refused" }]);
+      expect([status, db.reservations[0]!.state]).toEqual([status, "released"]);
+      expect([status, logged]).toEqual([status, [`api_status:${status}`, `model_refused:${status}`]]);
+      fake.reset();
+    }
+  });
+
+  it("a refused key on the count (401, 403), before any reserve: nothing reserved or sent, logged with the status only", async () => {
+    for (const status of [401, 403]) {
+      const { db, logged, run } = setup(`Hi. [[fake:count_status=${status}]]`);
+      expect([status, (await run()).end]).toEqual([status, { kind: "key_refused" }]);
+      expect([status, db.calls]).toEqual([status, []]);
+      expect([status, messageRequests()]).toEqual([status, []]);
+      expect([status, logged]).toEqual([status, ["count_failed", `api_status:${status}`, `model_refused:${status}`]]);
+      fake.reset();
+    }
+  });
+
+  it("a wrong key: the fake's count answers 401, so the turn ends key_refused with nothing reserved or sent, and the key is never logged", async () => {
+    const wrong = tutorModel({ ANTHROPIC_API_KEY: "sk-ant-wrong-key-for-tests", TUTOR_FAKE_URL: fake.url });
+    if (wrong.off) throw new Error(wrong.reason);
+    const { db, logged, run } = setup("Hi.", { client: wrong.client });
+    expect((await run()).end).toEqual({ kind: "key_refused" });
+    expect(db.calls).toEqual([]);
+    expect(countRequests().map((q) => q.keyOk)).toEqual([false]);
+    expect(messageRequests()).toEqual([]);
+    expect(logged).toEqual(["count_failed", "api_status:401", "model_refused:401"]);
+    expect(logged.join(" ")).not.toContain("sk-ant");
+  });
+
+  it("any other count failure stays unavailable: 500 and 529 are logged with their status, and nothing is reserved", async () => {
+    for (const status of [500, 529]) {
+      const { db, logged, run } = setup(`Hi. [[fake:count_status=${status}]]`);
+      expect([status, (await run()).end]).toEqual([status, { kind: "unavailable" }]);
+      expect([status, db.calls]).toEqual([status, []]);
+      expect([status, logged]).toEqual([status, ["count_failed", `api_status:${status}`]]);
       fake.reset();
     }
   });

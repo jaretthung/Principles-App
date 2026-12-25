@@ -16,9 +16,48 @@ const EVENTS = "http://localhost:3109";
 const DAY = "2023-12-19";
 const URL = `${EVENTS}/days/${DAY}`;
 const row = (id: string) => `[data-testid=event-row][data-event="${id}-2026-02-25"]`;
+/** The band is folded into one line above the cards, closed on arrival: open it as a reader would. */
+const openReleases = (page: Page) => page.getByTestId("releases-summary").click();
+
+test("the releases are one closed line above the cards that names them; a release's panel closes back into it", async ({ page }) => {
+  await page.goto(URL);
+  const line = page.getByTestId("releases");
+  await expect(line).not.toHaveAttribute("open", "");
+  await expect(page.getByTestId("events-band")).toBeHidden();
+  // The summary is the band's own names, in its order, each once, parted by semicolons.
+  const names = await page.locator(".event-row__name").evaluateAll((as) => [...new Set(as.map((a) => a.textContent))]);
+  expect(names.length).toBeGreaterThan(1);
+  await expect(page.getByTestId("releases-summary")).toHaveText(`This day’s releases: ${names.join("; ")}`);
+  const [lineTop, cardsTop] = await Promise.all([line, page.locator("#cards-title")].map((l) => l.evaluate((e) => e.getBoundingClientRect().top)));
+  expect(lineTop).toBeLessThan(cardsTop!);
+  // A tap opens it; an event's panel opened from it closes back to the event's link, the line still open.
+  await page.getByTestId("releases-summary").click();
+  await expect(line).toHaveAttribute("open", "");
+  await page.locator(`${row("cpi")} .event-row__name`).click();
+  await expect(page).toHaveURL(/\?event=cpi-2026-02-25$/);
+  // Escape closes the panel once it is modal, which its code makes it after it shows (the address changes first):
+  // the sign is its heading taking the focus. Escape before then does nothing, so each Escape below waits for it.
+  await expect(page.locator("#panel-title")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(new RegExp(`/days/${DAY}$`));
+  await expect(line).toHaveAttribute("open", "");
+  await expect(page.locator(`${row("cpi")} .event-row__name`)).toBeFocused();
+  // Arrived at by its address with the line closed (a shared link), Close opens the line to give focus back.
+  await page.reload();
+  await expect(line).not.toHaveAttribute("open", "");
+  await page.goto(`${URL}?event=cpi-2026-02-25`);
+  await expect(page.getByTestId("detail-panel")).toBeVisible();
+  // Drawn by the server, it is a plain open dialog until the page's code runs (a held-scripts run shows Escape lost).
+  await expect(page.locator("#panel-title")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(new RegExp(`/days/${DAY}$`));
+  await expect(line).toHaveAttribute("open", "");
+  await expect(page.locator(`${row("cpi")} .event-row__name`)).toBeFocused();
+});
 
 test("each release: the consensus lead first, then its series against the proxy, on one shared scale", async ({ page }) => {
   await page.goto(URL);
+  await openReleases(page);
   const band = page.getByTestId("events-band");
   await expect(band.getByTestId("surprise-legend")).toHaveText(
     "Surprise is measured against a simple stand-in, not a consensus forecast. Dot: today, in typical surprises (1 = one typical surprise); blue above the stand-in, orange below, at 1 or more. Ticks: earlier releases.", { useInnerText: true });
@@ -72,7 +111,7 @@ test("every other row is a name, a time and one line; guidance stays on the row"
   await expect(page.locator(row("fomc"))).toHaveText("Fed rate decision (FOMC) · 2:00 p.m. ETMore hawkish than expected, as the news read the Fed’s tone");
   await expect(page.locator('[data-event="earnings-adi-2026-02-24"]')).toContainText("Beat Finnhub's estimate: EPS $2.10; guidance raised");
   await expect(page.locator('[data-event="earnings-adi-2026-02-24"]')).not.toContainText("$1.95");
-  await expect(page.locator(row("earnings-txn"))).toContainText("after the close, reacts next session");
+  await expect(page.locator(row("earnings-txn"))).toContainText("after the close, reacts next trading day");
 });
 
 test("the panel keeps what left the row: previous and its revision, and the estimate's value", async ({ page }) => {
@@ -111,6 +150,7 @@ const BUNDLE = /\/_next\/static\/.*\.js(\?|$)/;
 
 test("practice on: a release shows only how many principles it tested; Show opens them, moves focus, and is remembered", async ({ page }) => {
   await page.goto(URL);
+  await openReleases(page);
   await expect(page.locator("html")).toHaveAttribute("data-hide-why", "");
   // One gate per release with links: CPI 3, JOBS 2, claims 1. RETAIL_SALES has a link but no event today.
   await expect(page.getByTestId("tested-gate")).toHaveCount(3);
@@ -133,6 +173,7 @@ test("practice on: a release shows only how many principles it tested; Show open
   expect(results.violations).toEqual([]);
 
   await page.reload();
+  await openReleases(page);
   await expect(page.locator(gate("cpi")).getByTestId("event-tested")).toBeVisible();
   await expect(page.locator(gate("jobs")).getByTestId("event-tested")).toBeHidden();
 });
@@ -140,6 +181,7 @@ test("practice on: a release shows only how many principles it tested; Show open
 test("the lines: the library's words, fired as the board says it, not fired with the analyst's reason", async ({ page }) => {
   await practiceOff(page);
   await page.goto(URL);
+  await openReleases(page);
   const lines = (id: string) => page.locator(`${gate(id)} [data-testid=event-tested] > li`);
   await expect(lines("cpi")).toHaveText(CPI_LINES);
   await expect(lines("jobs")).toHaveText(JOBS_LINES);
@@ -154,6 +196,7 @@ test("the lines: the library's words, fired as the board says it, not fired with
 test("practice off: the lines show outright, with no count and no Show", async ({ page }) => {
   await practiceOff(page);
   await page.goto(URL);
+  await openReleases(page);
   await expect(page.locator("html")).not.toHaveAttribute("data-hide-why", "");
   for (const id of ["cpi", "jobs", "jobless-claims"]) {
     await expect(page.locator(gate(id)).getByTestId("event-tested")).toBeVisible();
@@ -166,6 +209,8 @@ test("with only the head script, Show still opens a release's lines", async ({ p
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route(BUNDLE, (r) => r.abort());
   await page.goto(URL);
+  // The line opens natively: no script needed.
+  await openReleases(page);
   const claims = page.locator(gate("jobless-claims"));
   await expect(claims.getByTestId("event-tested")).toBeHidden();
   await claims.getByTestId("tested-show").click();
@@ -178,6 +223,7 @@ test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
   test("nothing is held back: every release's lines show, with no Show", async ({ page }) => {
     await page.goto(URL);
+    await openReleases(page);
     for (const id of ["cpi", "jobs", "jobless-claims"]) {
       await expect(page.locator(gate(id)).getByTestId("event-tested")).toBeVisible();
       await expect(page.locator(gate(id)).getByTestId("tested-bar")).toBeHidden();
@@ -240,6 +286,7 @@ for (const arrival of ["a full load", "a click from the days list"] as const) {
       await page.locator(`a.day-link[href="/days/${DAY}"]`).click();
       await expect(page).toHaveURL(new RegExp(`/days/${DAY}$`));
     }
+    await openReleases(page);
     const cpi = page.locator(gate("cpi"));
     const jobs = page.locator(gate("jobs"));
     const claims = page.locator(gate("jobless-claims"));

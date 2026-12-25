@@ -10,7 +10,7 @@ import { FundLink } from "@/components/FundLink";
 import { RangeRows } from "./RangeRows";
 import { ScrollBox } from "@/components/ScrollBox";
 import { section, type Section } from "./Ctx";
-import { curveSourceText, lateClosesText, recoveredText } from "@/lib/provenance";
+import { curveSourceText, heldBackNameMap, lateClosesText, recoveredText, substitutedText } from "@/lib/provenance";
 import { Glance } from "./Glance";
 import { RELEASE_NAMES } from "@/lib/principles";
 import { Term } from "@/components/Term";
@@ -414,13 +414,13 @@ function Edges({ pack }: { pack: DataPack }): Section {
   ));
 }
 
-/* ---------- 8. Next session ---------- */
+/* ---------- 8. Next trading day ---------- */
 
 function NextSession({ pack }: { pack: DataPack }): Section {
   const next = pack.events_next ?? [];
-  return section("next", "Scheduled for the next session", next.length ? `${num(next.length, 0)} scheduled` : "Nothing scheduled", (
+  return section("next", "Scheduled for the next trading day", next.length ? `${num(next.length, 0)} scheduled` : "Nothing scheduled", (
     <>
-      {next.length === 0 ? <Empty>Nothing scheduled in the data for the next session.</Empty> : (
+      {next.length === 0 ? <Empty>Nothing scheduled in the data for the next trading day.</Empty> : (
         <ul className="plain-list events">{next.map((e, i) => <EventItem key={i} e={e} withDate />)}</ul>
       )}
     </>
@@ -480,6 +480,9 @@ function ChecksRun({ pack }: { pack: DataPack }): Section {
       ))}
       {lateClosesText(pack.completeness).map((t) => (
         <p key={t} className="quiet-line" data-testid="checks-late-close">{t}</p>
+      ))}
+      {substitutedText(pack.completeness, heldBackNameMap(pack as { held_back_names?: unknown; display?: unknown })).map((t) => (
+        <p key={t} className="quiet-line" data-testid="checks-substituted">{t}</p>
       ))}
     </>
   ));

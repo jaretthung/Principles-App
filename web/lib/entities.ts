@@ -8,14 +8,17 @@
  *   reader came from (an equality test, no date arithmetic). The hash scrolls to the row.
  * - driver: the industries page's By driver view on that driver; `from`, the day the link sits on, as for a fund.
  * - principle: its detail on the principles page.
+ * - term: its entry on /glossary.
  */
 import type { Driver } from "./industries";
+import { glossaryHref } from "./glossary";
 
 export type Entity =
   | { kind: "day"; date: string }
   | { kind: "fund"; ticker: string; from?: string }
   | { kind: "driver"; id: Driver; from?: string }
-  | { kind: "principle"; id: string };
+  | { kind: "principle"; id: string }
+  | { kind: "term"; id: string };
 
 /** The id of a fund's row on /industries, which the fund's links scroll to. */
 export const fundRowId = (ticker: string) => `fund-${ticker}`;
@@ -36,5 +39,7 @@ export function hrefFor(e: Entity): string {
       return `/industries?driver=${e.id}${e.from ? `&from=${e.from}` : ""}#driver-title`;
     case "principle":
       return `/principles?claim=${encodeURIComponent(e.id)}`;
+    case "term":
+      return glossaryHref(e.id);
   }
 }

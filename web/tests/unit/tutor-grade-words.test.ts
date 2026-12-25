@@ -49,6 +49,7 @@ describe("the page's order of marks, and why an answer has no grade yet", () => 
     expect(ok("month_guard")).toBe(SPEND_WORDS.monthCap);
     expect(ok("failed", { heldUsd: 0.1234 })).toBe("That reply failed. Up to $0.13 is held against today's limit.");
     expect(ok("unavailable")).toBe(CHAT_WORDS.unavailable);
+    expect(ok("key_refused")).toBe(CHAT_WORDS.keyRefused);
     expect(ok("bad_grade")).toBe("The grade didn't come back in a form the app can store. Try again.");
     expect(ok("declined")).toBe(GRADE_WORDS.declined);
     expect(ok("store_failed")).toBe(GRADE_WORDS.notSaved);
@@ -64,6 +65,7 @@ describe("the page's order of marks, and why an answer has no grade yet", () => 
     expect(gradeLine({ status: 401, reason: "signed_out" })).toBe(CHAT_WORDS.signedOut);
     expect(gradeLine({ status: 503, reason: "off" })).toBe(CHAT_WORDS.off);
     expect(gradeLine({ status: 503, reason: "unavailable" })).toBe(CHAT_WORDS.unavailable);
+    expect(gradeLine({ status: 503, reason: "key_refused" })).toBe(CHAT_WORDS.keyRefused);
     expect(gradeLine({ status: 502, reason: "store_failed" })).toBe(QUIZ_WORDS.notTaken);
     expect(gradeLine({ status: 0, reason: null })).toBe(QUIZ_WORDS.notTaken);
   });

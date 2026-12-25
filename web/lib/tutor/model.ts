@@ -43,6 +43,15 @@ export function apiStatus(e: unknown): number | null {
 }
 
 /**
+ * The statuses with which the API refuses the key itself (a wrong, revoked or unpermitted key): 401 and 403. Trying
+ * again can't help, so the owner is told to check the key, never to wait. Both are on RELEASE_STATUSES too.
+ */
+export function keyRefusedStatus(e: unknown): 401 | 403 | null {
+  const status = apiStatus(e);
+  return status === 401 || status === 403 ? status : null;
+}
+
+/**
  * What a failed request does to its reservation: "released" only for an API error with a status on the list, raised
  * before any stream event; "held" for everything else. Pure, so each case is tested directly.
  */
@@ -139,9 +148,15 @@ export function guardedFetch(key: string, base: string, inner: typeof fetch = fe
   };
 }
 
+/**
+ * The key variable's name, for the owner's "not set up yet" line (lib/tutor/state.ts). Only its name leaves this
+ * file, which stays the one place that names it and the one place that reads its value.
+ */
+export const KEY_VARIABLE = "ANTHROPIC_API_KEY";
+
 /** Whether a model call could be made here, without making a client: the key is set and the base is good. */
 export function modelConfigured(env: Env = process.env): { off: false } | TutorOff {
-  if (!env.ANTHROPIC_API_KEY) return { off: true, reason: "no_key" };
+  if (!env[KEY_VARIABLE]) return { off: true, reason: "no_key" };
   if (apiBase(env) == null) return { off: true, reason: "bad_fake_url" };
   return { off: false };
 }
@@ -150,7 +165,7 @@ export function modelConfigured(env: Env = process.env): { off: false } | TutorO
 export function tutorModel(env: Env = process.env, inner: typeof fetch = fetch): TutorModel | TutorOff {
   const ready = modelConfigured(env);
   if (ready.off) return ready;
-  const key = env.ANTHROPIC_API_KEY as string;
+  const key = env[KEY_VARIABLE] as string;
   const base = apiBase(env) as string;
   const client = new Anthropic({
     apiKey: key,

@@ -311,7 +311,7 @@ export function WatchRow({ claim, watchText }: { claim: Claim; watchText: string
               </p>
             )}
             {typeof r.days_inverted_last_250 === "number" && (
-              <p className="quiet-line">Inverted on {num(r.days_inverted_last_250, 0)} of the past 250 sessions.</p>
+              <p className="quiet-line">Inverted on {num(r.days_inverted_last_250, 0)} of the past 250 trading days.</p>
             )}
             {/* library/2: the rubric's own words for a watched entry; an older board, the reading's note. */}
             <p className="watch__note" data-testid="watch-note">{watchText ?? r.note ?? noteOf(claim) ?? "Watched, not scored: there is no hit rate for this principle."}</p>

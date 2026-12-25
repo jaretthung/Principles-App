@@ -27,7 +27,7 @@ export const DIRECTIONS = ["up", "down", "over", "under"] as const;
 export type Direction = (typeof DIRECTIONS)[number];
 export const RELATIVE: readonly Direction[] = ["over", "under"];
 
-/** Horizons offered, in market sessions (the database allows 1–252). */
+/** Horizons offered, in trading days (market sessions; the database allows 1–252). */
 export const HORIZONS = [1, 5, 20, 60] as const;
 
 /** A cause the owner can name: the brief's kinds, less none_found (the database refuses it). */
@@ -48,10 +48,13 @@ export interface CallRow {
 
 export type CallErrors = Partial<Record<FormField, string>>;
 
+/** What the reader chose and typed, as posted: sent back with a refusal so the form shows it again, never cleared. */
+export type CallValues = Partial<Record<"instrument" | "direction" | "benchmark" | "horizon" | "reason" | "cause_type", string>>;
+
 export type CallState =
   | { status: "idle" }
-  | { status: "invalid"; errors: CallErrors }
-  | { status: "refused"; message: string; detail?: string }
+  | { status: "invalid"; errors: CallErrors; values?: CallValues }
+  | { status: "refused"; message: string; detail?: string; values?: CallValues }
   | { status: "saved"; id: number | null; row: CallRow };
 
 export const IDLE: CallState = { status: "idle" };
@@ -132,6 +135,16 @@ export function callOrigin(form: FormData): { date: string; cardId: string } | n
   return /^\d{4}-\d{2}-\d{2}$/.test(date) && card.length > 0 && card.length <= 200 ? { date, cardId: card } : null;
 }
 
+/** The form's own fields as posted, each capped at what its input allows, for the form to show again. */
+export function typedValues(form: FormData): CallValues {
+  const out: CallValues = {};
+  for (const k of ["instrument", "direction", "benchmark", "horizon", "reason", "cause_type"] as const) {
+    const v = form.get(k);
+    if (typeof v === "string") out[k] = v.slice(0, k === "reason" ? REASON_MAX : 40);
+  }
+  return out;
+}
+
 /** Checks the form; only the granted columns come out. */
 export function parseCall(form: FormData): { ok: true; row: CallRow } | { ok: false; errors: CallErrors } {
   const errors: CallErrors = {};
@@ -140,7 +153,7 @@ export function parseCall(form: FormData): { ok: true; row: CallRow } | { ok: fa
 
   const d = text(form, "direction");
   const direction = (DIRECTIONS as readonly string[]).includes(d) ? (d as Direction) : null;
-  if (!direction) errors.direction = "Choose up, down, over or under.";
+  if (!direction) errors.direction = "Choose a direction.";
 
   let benchmark: string | null = null;
   if (direction && RELATIVE.includes(direction)) {
@@ -151,7 +164,7 @@ export function parseCall(form: FormData): { ok: true; row: CallRow } | { ok: fa
 
   const h = Number(text(form, "horizon"));
   const horizon = (HORIZONS as readonly number[]).includes(h) ? h : null;
-  if (horizon === null) errors.horizon = "Choose how many sessions: 1, 5, 20 or 60.";
+  if (horizon === null) errors.horizon = "Choose how many trading days: 1, 5, 20 or 60.";
 
   const reason = text(form, "reason");
   if (!reason) errors.reason = "Write the reason in a line: it is what you will check the call against.";
@@ -194,9 +207,9 @@ export async function saveCall(db: InsertClient, row: CallRow): Promise<CallStat
   return { status: "saved", id: data?.id ?? null, row: clean };
 }
 
-/** "ACN up over 5 sessions", "ACN over SPY over 20 sessions": the call in words. */
+/** "ACN up over 5 trading days", "SMH to beat SPY over 20 trading days": the call in words. */
 export function callText(r: Pick<CallRow, "instrument" | "benchmark" | "direction" | "horizon">): string {
-  const span = `${r.horizon} ${r.horizon === 1 ? "session" : "sessions"}`;
+  const span = `${r.horizon} trading ${r.horizon === 1 ? "day" : "days"}`;
   if (r.direction === "over") return `${r.instrument} to beat ${r.benchmark} over ${span}`;
   if (r.direction === "under") return `${r.instrument} to trail ${r.benchmark} over ${span}`;
   return `${r.instrument} ${r.direction} over ${span}`;

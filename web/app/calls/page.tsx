@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { configOrError } from "@/lib/config";
 import { listCalls } from "@/lib/calls-read";
 import { currentReader, isInvitedReader } from "@/lib/auth";
@@ -33,7 +34,8 @@ export default async function CallsPage() {
         </p>
       ) : calls.length === 0 ? (
         <p className="quiet-line" data-testid="calls-empty">
-          No calls yet. Open a flagged card on any day and record your call before reading why.
+          No calls yet. Open a flagged card on any day and record your call before reading why.{" "}
+          <Link href="/" data-testid="calls-empty-today">Start with today’s cards</Link>
         </p>
       ) : (
         <>
@@ -76,7 +78,7 @@ export default async function CallsPage() {
 const MIXED = "Not averaged: up/down and benchmark calls differ";
 
 function RunningRecord({ lines }: { lines: RecordLine[] }) {
-  const span = (h: number) => `${h} ${h === 1 ? "session" : "sessions"}`;
+  const span = (h: number) => `${h} trading ${h === 1 ? "day" : "days"}`;
   return (
     <section aria-labelledby="record-title" className="record" data-testid="running-record">
       <h2 id="record-title">Your record so far</h2>

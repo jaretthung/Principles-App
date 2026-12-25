@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { panelHistory } from "@/lib/panel-history";
 
@@ -13,9 +14,12 @@ import { panelHistory } from "@/lib/panel-history";
  * (or stays on a control in it the reader is already using), Escape or the
  * backdrop closes it, and focus returns to what opened it.
  */
+/** A neighbour the panel's bar links to (a card's Previous card and Next card): where it goes and what it is called. */
+export interface PanelStep { href: string; name: string }
+
 export function DetailPanel({
-  closeHref, returnTo, label, children,
-}: { closeHref: string; returnTo?: string; label: string; children: ReactNode }) {
+  closeHref, returnTo, label, prev, next, children,
+}: { closeHref: string; returnTo?: string; label: string; prev?: PanelStep | null; next?: PanelStep | null; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
 
@@ -37,8 +41,6 @@ export function DetailPanel({
     if (d.open) d.close();
     d.showModal();
     for (const s of d.getAnimations()) if (slide === undefined) s.finish(); else if (slide !== null) s.currentTime = slide;
-    // Otherwise the heading, not the first link: a reader starts at the top.
-    (theirs ?? document.getElementById("panel-title"))?.focus({ preventScroll: true });
     // An address with a place in it opens there. A sheet already scrolled is left as it is: on a full load the browser
     // has scrolled it to the place itself before this runs, and the reader may have scrolled on from there. Only a
     // sheet still at its top (opened here, or before the browser got to the place) is taken to it. If the page's code
@@ -46,20 +48,42 @@ export function DetailPanel({
     // Known limit: a reader who scrolled back to the very top before the code ran is taken to the place.
     const hash = location.hash.slice(1);
     if (hash && at === 0) document.getElementById(decodeURIComponent(hash))?.scrollIntoView();
+    // Otherwise the heading takes the focus, not the first link: a reader starts at the top.
+    const focus = () => (theirs ?? document.getElementById("panel-title"))?.focus({ preventScroll: true });
+    // showModal gave the first link the focus, and WebKit (Safari) then queues a scroll to whatever holds the focus when
+    // that runs, preventScroll or not. If that were the heading, a scrolled sheet would go back to its top. So there the
+    // heading waits for the queue: the scroll finds the first link, which is always in view, and moves nothing.
+    // Putting the scroll back in the next animation frame is not enough: that frame can come after the sheet has been
+    // painted at its top (it sat there for about 160 ms in local WebKit runs).
+    let later: ReturnType<typeof setTimeout> | undefined;
+    if (theirs || d.scrollTop === 0) focus();
+    else {
+      const given = document.activeElement;
+      later = setTimeout(() => { if (document.activeElement === given) focus(); }, 0);
+    }
     return () => {
+      clearTimeout(later);
       // Back to the tile that opened it, once the page shows without the panel.
       if (!returnTo) return;
       requestAnimationFrame(() => {
         const t = document.getElementById(returnTo);
+        // A link inside a closed line (the day's releases) opens it first: focus can't go to what isn't shown.
+        const d = t?.closest("details");
+        if (d && !d.open) d.open = true;
         (t?.querySelector<HTMLElement>("a[data-panel-link]") ?? t)?.focus();
       });
     };
   }, [returnTo]);
 
   const close = () => {
-    const n = panelHistory.take();
-    if (n > 0) history.go(-n);
-    else router.replace(closeHref, { scroll: false });
+    const n = panelHistory.depth();
+    if (n === 0) return router.replace(closeHref, { scroll: false });
+    // The first entry of this walk is a card's own address (a shared link, a fresh load): back to it, then the day in
+    // its place, so the day shows once and Back after it leaves the cards behind.
+    if (panelHistory.closeRoot()) {
+      addEventListener("popstate", () => router.replace(closeHref, { scroll: false }), { once: true });
+    }
+    history.go(-n);
   };
 
   return (
@@ -74,6 +98,21 @@ export function DetailPanel({
     >
       <div className="detail__bar">
         <span className="detail__label">{label}</span>
+        {(prev || next) && (
+          // Each is a panel link of its own (a new entry, so Back steps through the cards), and opens at its top.
+          <nav className="detail__steps" aria-label="Cards">
+            {prev && (
+              <Link className="detail__step" href={prev.href} scroll={false} rel="prev" data-panel-link="" data-testid="panel-prev" aria-label={`Previous card: ${prev.name}`}>
+                Previous card
+              </Link>
+            )}
+            {next && (
+              <Link className="detail__step" href={next.href} scroll={false} rel="next" data-panel-link="" data-testid="panel-next" aria-label={`Next card: ${next.name}`}>
+                Next card
+              </Link>
+            )}
+          </nav>
+        )}
         <a
           className="detail__close"
           href={closeHref}

@@ -56,7 +56,7 @@ test("a click on a case's line chooses it", async ({ page }) => {
   // Dispatched on the line itself: lines overlap, so a click at a point could land on another.
   await cases.locator('.pc-chart__frame[data-unit="pct"] .pc-hit[data-pick="4"]').dispatchEvent("click");
   await expect(cases.getByRole("radio", { name: /CPER Apr 26, 2024/ })).toBeChecked();
-  await expect(chosen(page)).toContainText("Only 7 sessions so far, so the line stops there.");
+  await expect(chosen(page)).toContainText("Only 7 trading days so far, so the line stops there.");
   await expect(page).toHaveURL(/[?&]case=CPER-2024-04-26/);
 });
 
@@ -107,7 +107,7 @@ test("the paths switch between % and usual daily swings, and each case's numbers
 });
 
 test("a later move that prints as zero carries no sign, whichever side of zero it is stored on", async ({ page }) => {
-  // The stored figure first: CPER's 2018-03-29 case is −0.04 usual daily swings 20 sessions on, which prints as 0.0.
+  // The stored figure first: CPER's 2018-03-29 case is −0.04 usual daily swings 20 trading days on, which prints as 0.0.
   type Item = { ticker: string; date: string; outcome: { swings_20: number | null } };
   type Card = { id: string; past_cases?: { items?: Item[] } };
   const brief = (packs.briefs as unknown as { date: string; data_pack: { cards: Card[] } }[]).find((b) => b.date === "2024-05-07")!;
@@ -117,9 +117,9 @@ test("a later move that prints as zero carries no sign, whichever side of zero i
   await page.goto("/days/2024-05-07?card=size-cper&case=CPER-2018-03-29");
   await expect(chosen(page)).toHaveAttribute("data-case", "CPER-2018-03-29");
   const next = chosen(page).getByTestId("case-next").getByRole("listitem");
-  await expect(next.filter({ hasText: "20 sessions on:" })).toHaveText("20 sessions on: 0.0 usual daily swings");
+  await expect(next.filter({ hasText: "20 trading days on:" })).toHaveText("20 trading days on: 0.0 usual daily swings");
   // A non-zero move beside it keeps its sign.
-  await expect(next.filter({ hasText: "5 sessions on:" })).toHaveText("5 sessions on: +2.9 usual daily swings");
+  await expect(next.filter({ hasText: "5 trading days on:" })).toHaveText("5 trading days on: +2.9 usual daily swings");
 });
 
 test("a card with no similar past days says why, in words", async ({ page }) => {

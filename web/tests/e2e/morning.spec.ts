@@ -213,6 +213,11 @@ test("no briefing for a date, or a date that isn't one: not found", async ({ pag
 test("practice mode: the page is open, with one quiet line while it is on; none when it is off", async ({ page }) => {
   await page.goto("/morning");
   await expect(page.getByTestId("morning-practice")).toBeVisible();
+  // The line links the day the briefing reads from, where yesterday's cards are. The synthetic copy records no call, so
+  // the link promises none (google-live.spec.ts holds the owner's wording).
+  const first = page.getByTestId("morning-calls-first");
+  await expect(first).toHaveText("Try the cards first");
+  await expect(first).toHaveAttribute("href", (await page.getByTestId("morning-day-link").getAttribute("href"))!);
   await expect(page.getByTestId("morning-story").first()).toBeVisible();
   await practiceOff(page);
   await page.goto("/morning");

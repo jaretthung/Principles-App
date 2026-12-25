@@ -281,7 +281,7 @@ describe("context sections", () => {
     expect(html.match(/<section class="ctx-test"/g)).toHaveLength(10);
     expect(html).toContain("No sector funds in the data today.");
     expect(html).toContain("Not enough history to find similar days.");
-    expect(html).toContain("Nothing scheduled in the data for the next session.");
+    expect(html).toContain("Nothing scheduled in the data for the next trading day.");
   });
   it("list events, reactions and next-session events, linking only https sources", () => {
     const pack = {

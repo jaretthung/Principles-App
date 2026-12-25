@@ -75,7 +75,7 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
                 {" "}
                 <span className="event-row__when">
                   {"· "}{e.when ?? "time not given"}
-                  {state === "pending" && <>, reacts next session</>}
+                  {state === "pending" && <>, reacts next trading day</>}
                 </span>
               </p>
               {state === "withheld" ? (

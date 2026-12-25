@@ -93,7 +93,12 @@ async function anchoredBeforeCode(page: Page) {
 
 test("a sheet's address with a place in it, scrolled on before the page's code runs, stays where the reader scrolled it", async ({ page }) => {
   const { release, anchored } = await anchoredBeforeCode(page);
-  await sheet(page).evaluate((d) => d.scrollBy(0, 120));
+  // A real wheel, as a reader scrolls: WebKit can undo a scroll made by script here, taking the sheet back to the
+  // address's place before the page's code runs (seen on CI). If the wheel moves nothing, this fails here.
+  const box = (await sheet(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 120);
+  await expect.poll(() => scrollTop(page), { message: "the wheel scrolled the sheet" }).toBe(anchored + 120);
   const moved = await scrollTop(page);
   expect(moved).toBe(anchored + 120);
   await release();

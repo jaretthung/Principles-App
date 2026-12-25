@@ -1,6 +1,15 @@
 import type { Completeness as C } from "@/lib/types";
 import { heldBackText } from "@/lib/provenance";
 
+/** What Completeness shows, or null when it shows nothing: the day's notices line names it. */
+export function completenessKind(value: C | null | undefined, names?: Record<string, unknown> | null):
+  "missing" | "unrecorded" | "held_back" | null {
+  if (!value) return null;
+  if (value.complete === false) return "missing";
+  if (value.complete === null) return "unrecorded";
+  return heldBackText(value, names) ? "held_back" : null;
+}
+
 /**
  * Whether all of the day's data arrived. A day missing some is a notice, one
  * reason per failure, beside the held-back moves; a day whose completeness was

@@ -106,7 +106,8 @@ for (const [where, url, principles] of [["the fixtures' day", `/days/${DAY}`, fa
     expect(shown).toEqual([]);
     await expect(page.locator(".why-gate [data-testid=fund-link], article.card [data-testid=fund-link]")).toHaveCount(0);
     if (principles) {
-      // Shown once the reader opens that release, and only its own.
+      // Shown once the reader opens the day's releases and that release's gate, and only its own.
+      await page.getByTestId("releases-summary").click();
       const cpi = page.locator('[data-testid=event-row][data-event="cpi-2026-02-25"] [data-testid=tested-gate]');
       await cpi.getByTestId("tested-show").click();
       await expect(cpi.locator('a[href^="/principles?claim="]').first()).toBeVisible();

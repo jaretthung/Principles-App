@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { accountLine } from "./account";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import { practiceOff } from "./practice";
@@ -80,7 +81,10 @@ test("the owner signs in with the emailed code, reads live briefs, and signs out
   // A client-side navigation commits the new title a frame after the page (Next's metadata),
   // so wait for it before axe, which would otherwise catch the page untitled in between.
   await expect(page).toHaveTitle("Tuesday, July 16, 2024, unusual | Market Close Analyst");
-  await expect(page.getByTestId("account")).toContainText(`Signed in as ${OWNER}`);
+  // One account line shows: the header on a wide screen, the page's foot on a phone.
+  await expect(accountLine(page)).toHaveCount(1);
+  await expect(accountLine(page)).toHaveAttribute("data-testid", page.viewportSize()!.width <= 640 ? "account-footer" : "account");
+  await expect(accountLine(page)).toContainText(`Signed in as ${OWNER}`);
   await expect(page.locator("article.card").first()).toBeVisible();
   await expect(page.getByTestId("synthetic-note")).toHaveCount(0);
   // The written brief is read from the live row (rendered, validator, pack_hash) and shown.
@@ -116,7 +120,7 @@ test("the owner signs in with the emailed code, reads live briefs, and signs out
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/sign-in\?signed_out=1$/);
   await expect(page.getByRole("status")).toHaveText("You’re signed out.");
-  await expect(page.getByTestId("account")).toHaveCount(0);
+  await expect(page.getByTestId(/^account(-footer)?$/)).toHaveCount(0);
   await page.goto("/days");
   await expect(page).toHaveURL(/\/sign-in$/);
 });
@@ -183,9 +187,11 @@ test("signing in from the day list lands on the day list", async ({ page }) => {
 // Requirement changed by the planner's decision for Markets today (unit 3). This test used to ask for the first card
 // tile half in view at 1280x768 (tile top <= ~660). The strip now sits at the top of every day, the same place on
 // every day, so on this day the tile starts at 822. What it still guards: a no-brief day wastes no space before the
-// cards. The cards heading is in the first screen, nothing empty sits between the strip and it (only the events
-// note that renders, in a gap measured at 69px), and there is no empty column beside anything.
-test("a day with no written brief wastes no space: Markets today, the events note, then the cards heading in the first screen", async ({ page }, info) => {
+// cards. The cards heading is wholly in the first screen with room under it (the planner's ruling: its bottom edge at
+// least 16px above the screen's foot, not merely a sliver in view), nothing empty sits between the strip and it (only
+// the events note that renders, in a gap measured at 69px), the notices line is under the heading, and there is no
+// empty column beside anything.
+test("a day with no written brief wastes no space: Markets today, the events note, then the cards heading, whole, in the first screen", async ({ page }, info) => {
   test.skip(info.project.name === "live-320", "a laptop screen: the question is the first screen at 1280x768");
   // A laptop screen, on the live day with statistics only (no written brief yet).
   await page.setViewportSize({ width: 1280, height: 768 });
@@ -194,6 +200,7 @@ test("a day with no written brief wastes no space: Markets today, the events not
   await expect(page).toHaveURL(new RegExp(`/days/${day}$`));
   await expect(page.getByTestId("brief")).toHaveCount(0);
   await expect(page.getByTestId("market-strip")).toBeVisible();
+  await expect(page.getByTestId("events-none")).toBeVisible();
   await expect(page.locator("#cards-title")).toBeInViewport();
 
   // Between the strip and the cards heading: only what renders (this day, the one-line events note), and no more space
@@ -207,10 +214,19 @@ test("a day with no written brief wastes no space: Markets today, the events not
     });
     // Outermost only: an element whose parent is also in the gap is part of it.
     const outer = inGap.filter((e) => !inGap.includes(e.parentElement!));
-    return { gap: head.top - strip.bottom, what: outer.map((e) => e.getAttribute("data-testid") ?? e.tagName.toLowerCase()) };
+    const notices = document.querySelector("[data-testid=day-notices]")!;
+    return {
+      gap: head.top - strip.bottom,
+      headBottom: head.bottom,
+      what: outer.map((e) => e.getAttribute("data-testid") ?? e.tagName.toLowerCase()),
+      noticesUnderHead: !!(document.querySelector("#cards-title")!.compareDocumentPosition(notices) & Node.DOCUMENT_POSITION_FOLLOWING),
+    };
   });
   expect(between.what).toEqual(["events-none"]);
   expect(between.gap).toBeLessThanOrEqual(72);
+  // The whole heading, with at least 16px of the screen under it.
+  expect(between.headBottom).toBeLessThanOrEqual(768 - 16);
+  expect(between.noticesUnderHead).toBe(true);
 
   // No empty column: with no story, there is no top block to sit beside.
   await expect(page.getByTestId("day-top")).toHaveCount(0);

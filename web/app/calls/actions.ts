@@ -3,7 +3,7 @@ import { readConfig } from "@/lib/config";
 import { createClient } from "@/lib/supabase/server";
 import { getBrief } from "@/lib/briefs";
 import { cardId } from "@/lib/describe";
-import { callOrigin, callTargetOf, checkTarget, parseCall, saveCall, type CallState, type InsertClient } from "@/lib/calls";
+import { callOrigin, callTargetOf, checkTarget, parseCall, saveCall, typedValues, type CallState, type InsertClient } from "@/lib/calls";
 
 /**
  * Records a call. Runs on the server with the signed-in reader's session and
@@ -15,6 +15,12 @@ import { callOrigin, callTargetOf, checkTarget, parseCall, saveCall, type CallSt
  * of the day and card it was made from, never taken from the form.
  */
 export async function recordCall(_prev: CallState, form: FormData): Promise<CallState> {
+  const state = await record(form);
+  // Whatever stopped it, what the reader chose and typed comes back with the answer: the form never clears it.
+  return state.status === "invalid" || state.status === "refused" ? { ...state, values: typedValues(form) } : state;
+}
+
+async function record(form: FormData): Promise<CallState> {
   if (readConfig().mode !== "supabase") {
     return { status: "refused", message: "Calls are recorded only on the live site. This copy shows synthetic data." };
   }

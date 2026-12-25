@@ -138,7 +138,7 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
             <section aria-labelledby="event-before" data-testid="event-positioning">
               <h3 id="event-before">Before the report</h3>
               <p>
-                Over the {e.positioning.sessions} sessions before it, the stock moved{" "}
+                Over the {e.positioning.sessions} trading days before it, the stock moved{" "}
                 <span className="num">{moveText(e.positioning)}</span>
                 {typeof e.positioning.swings === "number" && <> (<span className="num">{swingsText(e.positioning)}</span> over that span)</>}.
               </p>

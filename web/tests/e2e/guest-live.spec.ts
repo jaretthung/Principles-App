@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { accountLine } from "./account";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 
@@ -75,12 +76,12 @@ test("a guest signs in, lands on the days, and the header says Guest, never the 
   await page.goto("/sign-in");
   await enterAsGuest(page);
   await expect(page).toHaveURL(/\/days$/);
-  await expect(page.getByTestId("guest-badge")).toBeVisible();
-  await expect(page.getByTestId("guest-badge")).toHaveText("Guest");
+  await expect(accountLine(page).getByTestId("guest-badge")).toBeVisible();
+  await expect(accountLine(page).getByTestId("guest-badge")).toHaveText("Guest");
   await expect(page.getByTestId("reader-badge")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Your calls" })).toHaveCount(0);
-  // The header holds the name, Search and the account at every width: never past the screen (on a phone the account
-  // line may take a row of its own).
+  // The header holds the name, Search and, on a wide screen, the account: never past the screen. On a phone the account
+  // line is at the page's foot.
   await expect(page.getByTestId("search-link")).toBeVisible();
   const header = await page.locator(".site-header__inner").evaluate((h) => ({ sw: h.scrollWidth, cw: h.clientWidth }));
   expect(header.sw).toBeLessThanOrEqual(header.cw);
@@ -119,7 +120,7 @@ test("a guest's card shows no call form, only the read-only line: by direct load
     await expect(call.getByTestId("call-reader")).toHaveText("Making calls is for the app’s owner, so the form is switched off.");
     await expect(call.locator("fieldset.call__fields")).toHaveAttribute("disabled", "");
     await expect(call.getByRole("button", { name: "Record my call" })).toHaveCount(0);
-    await expect(page.getByTestId("guest-badge")).toBeVisible();
+    await expect(accountLine(page).getByTestId("guest-badge")).toBeVisible();
     await expectNoGuestAddress(page);
   };
   await readOnly();
@@ -197,7 +198,7 @@ test("a guest signs out of this browser only", async ({ page, browser }) => {
   await expect(page).toHaveURL(/\/sign-in\?signed_out=1$/);
   // The other guest is still in.
   await second.reload();
-  await expect(second.getByTestId("guest-badge")).toBeVisible();
+  await expect(accountLine(second).getByTestId("guest-badge")).toBeVisible();
   await other.close();
 });
 

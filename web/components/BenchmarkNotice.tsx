@@ -39,6 +39,19 @@ function uncheckedText(comparisons: BenchmarkComparison[]): string {
  * against the level FRED publishes), so one gap can be measured twice: every
  * measurement is listed, but headings and counts are of funds and fund-days.
  */
+/** What BenchmarkNotice shows at a place, or null when it shows nothing there: the day's notices line names it. */
+export function benchmarkNoticeKind(benchmark: Benchmark | null | undefined, date: string, place: "top" | "notices"):
+  "gap" | "earlier" | "unchecked" | null {
+  if (!benchmark) return null;
+  const gaps = (benchmark.comparisons ?? []).flatMap((c) => c.gaps);
+  const today = gaps.some((g) => g.date.slice(0, 10) === date);
+  const earlier = gaps.some((g) => g.date.slice(0, 10) < date);
+  if ((place === "top") !== today) return null;
+  if (today) return "gap";
+  if (earlier) return "earlier";
+  return (benchmark.state_today ?? benchmark.state) === "unchecked" ? "unchecked" : null;
+}
+
 export function BenchmarkNotice({ benchmark, date, place }: {
   benchmark?: Benchmark | null; date: string;
   /** "top": only a gap today, above the cards, since it changes how SPY reads. "notices": everything else. */
@@ -52,10 +65,10 @@ export function BenchmarkNotice({ benchmark, date, place }: {
     .sort((a, b) => a.g.date.localeCompare(b.g.date));
   const todayState = benchmark.state_today ?? benchmark.state;
 
-  if ((place === "top") !== (today.length > 0)) return null;
+  const kind = benchmarkNoticeKind(benchmark, date, place);
+  if (!kind) return null;
 
-  if (today.length === 0 && earlier.length === 0) {
-    if (todayState !== "unchecked") return null;
+  if (kind === "unchecked") {
     return (
       <p className="benchmark-unchecked" data-testid="benchmark-unchecked">
         Benchmark not yet checked: {uncheckedText(benchmark.comparisons ?? [])}

@@ -246,7 +246,7 @@ describe("past cases: the section", () => {
 
   it("a case under 20 sessions old says how far its line goes", () => {
     const cper = cardOn("2024-05-07", "size-cper").past_cases!;
-    expect(text(render(cper, undefined, "2024-05-07"))).toContain("Only 7 sessions so far, so the line stops there.");
+    expect(text(render(cper, undefined, "2024-05-07"))).toContain("Only 7 trading days so far, so the line stops there.");
   });
 
   it("with no cases, the pack's note in words", () => {

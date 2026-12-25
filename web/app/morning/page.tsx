@@ -5,6 +5,7 @@ import { longDate } from "@/lib/format";
 import { newestEdition, olderDate } from "@/lib/morning-read";
 import { eventDay } from "@/lib/morning-events";
 import { MorningUnavailable, MorningView } from "@/components/MorningView";
+import { mayRecordCalls } from "@/lib/auth";
 
 /** The newest briefing, read once per request for the title and the page. */
 const newest = cache(newestEdition);
@@ -24,5 +25,5 @@ export default async function Morning() {
   if (n.state === "doubted") return <MorningUnavailable doubted={n.date} older={await olderDate(n.date)} />;
   const e = n.edition;
   const [older, events] = await Promise.all([olderDate(e.date), eventDay(e.agenda.day)]);
-  return <MorningView e={e} older={older} newer={null} eventDay={events} />;
+  return <MorningView e={e} older={older} newer={null} eventDay={events} canCall={await mayRecordCalls()} />;
 }

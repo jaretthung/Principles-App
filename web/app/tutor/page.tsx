@@ -12,7 +12,7 @@ import { MANAGE_WORDS } from "@/lib/tutor/chat-view";
 import { GRADE_WORDS } from "@/lib/tutor/grade-words";
 import { NOT_SET_UP, NOT_SET_UP_LINE, readTutorView, type ThreadItem } from "@/lib/tutor/page-data";
 import { isStoredDay } from "@/lib/tutor/stored-day";
-import { TUTOR_LINES, tutorPageState } from "@/lib/tutor/state";
+import { tutorLine, tutorOffReason, tutorPageState } from "@/lib/tutor/state";
 
 export const dynamic = "force-dynamic";
 
@@ -62,9 +62,9 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
   });
   if (state !== "ready") {
     return (
-      <div className="tutor" data-testid="tutor" data-state={state}>
+      <div className="tutor" data-testid="tutor" data-state={state} data-off={state === "off" ? tutorOffReason(process.env) : undefined}>
         <h1>Tutor</h1>
-        <p className="quiet-line" data-testid="tutor-unavailable">{TUTOR_LINES[state]}</p>
+        <p className="quiet-line" data-testid="tutor-unavailable">{tutorLine(state, process.env)}</p>
       </div>
     );
   }

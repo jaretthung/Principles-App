@@ -116,22 +116,34 @@ test("reference sections are tiles that open in the same panel", async ({ page }
   await expect(page.locator("#ctx-sectors a")).toBeFocused();
 });
 
-test("on a phone the tiles are one swiped row with a count, and arrow keys move along it", async ({ page }, info) => {
+test("on a phone the tiles are compact rows one under another, nothing runs past the screen, and arrow keys move along them", async ({ page }, info) => {
   test.skip(info.project.use.viewport?.width !== 320, "narrow screens only");
   await page.goto("/days/2024-07-16");
   const n = packOf("2024-07-16").cards.length;
-  await expect(page.getByTestId("tiles-count")).toHaveText(`1 of ${n}`);
+  const tiles = page.locator(".tiles > li");
+  await expect(tiles).toHaveCount(n);
+  // One column: each tile starts below the one before, at the same left edge, and none is wider than the screen.
+  const boxes = await tiles.evaluateAll((ls) => ls.map((l) => l.getBoundingClientRect()).map((r) => ({ top: r.top, bottom: r.bottom, left: r.left, right: r.right })));
+  for (let i = 1; i < boxes.length; i++) {
+    expect(boxes[i]!.top).toBeGreaterThanOrEqual(boxes[i - 1]!.bottom);
+    expect(boxes[i]!.left).toBe(boxes[0]!.left);
+  }
+  for (const b of boxes) expect(b.right).toBeLessThanOrEqual(320);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  // No swipe and no count to read.
+  await expect(page.getByTestId("tiles-count")).toHaveCount(0);
+  expect(await page.locator("ol.tiles").evaluate((e) => getComputedStyle(e).overflowX)).toBe("visible");
   const links = page.locator("a.tile__link");
   await links.first().focus();
   await page.keyboard.press("ArrowRight");
   await expect(links.nth(1)).toBeFocused();
-  await expect(page.getByTestId("tiles-count")).toHaveText(`2 of ${n}`);
   await page.keyboard.press("ArrowLeft");
   await expect(links.first()).toBeFocused();
   // Every tile is in the tab order: nothing is out of reach.
   for (let i = 1; i < n; i++) await page.keyboard.press("Tab");
   await expect(links.nth(n - 1)).toBeFocused();
   await expect(links.nth(n - 1)).toBeInViewport();
+  await expectNoA11yViolations(page);
 });
 
 test("the count against chance, the story and the markets are never behind a click", async ({ page }) => {
