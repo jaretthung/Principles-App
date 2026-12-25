@@ -85,6 +85,37 @@ def test_a_line_of_a_list_lends_nothing_to_the_next_line_and_running_prose_does(
     assert prose.passages("Oil was down 2.9%.")[0].startswith("Oil prices fell a little")
 
 
+OILS = ("Oil prices rose after a storm shut two export terminals on the coast. "
+        "Crews on both sides of the water had waited nine days for the weather. "
+        "The terminals are planned to open again when the wind has gone down.")
+EGGS = ("Egg prices rose at the market in town as the holiday came near. "
+        "Shoppers stood in line from early on and many of them went home without any. "
+        "The farm that sends most of them had lost a good part of its flock.")
+
+
+def test_a_true_sentence_with_no_name_and_no_figure_has_its_passage():
+    s = "Oil prices rose overnight."
+    assert P.Page(OILS).terms(s).names == P.Page(OILS).terms(s).figures == set()
+    assert P.Page(OILS).passages(s)[0].startswith("Oil prices rose after a storm")
+    assert P.Page(OILS).passages("Two export terminals were shut by the weather.")
+
+
+@pytest.mark.parametrize("sentence", ["Oil prices rose overnight.", "Share prices rose at the market."])
+def test_market_words_alone_make_no_passage(sentence):
+    """The page's sentence shares "prices rose" (and "market") with both, and is about eggs."""
+    page = P.Page(EGGS)
+    mine, eggs = page.terms(sentence), page._prose[0][3]
+    assert len(mine.market & eggs.market) >= 2 and not mine.same_subject(eggs) and page.passages(sentence) == []
+
+
+def test_one_content_word_alone_makes_no_passage():
+    assert P.Page(OILS).passages("The coast was quiet.") == [] and P.Page(OILS).passages("Oil was discussed.") == []
+
+
+def test_every_market_word_is_a_common_one():
+    assert P.MARKET < P.COMMON
+
+
 def test_two_long_lines_that_are_not_three_in_a_row_are_no_neighbours():
     oil, yields = "Oil prices fell a little on Tuesday in New York.", "The ten-year yield ended the day at 2.9% there."
     assert min(len(oil.split()), len(yields.split())) >= P.LONG_WORDS
@@ -103,9 +134,10 @@ def test_the_first_word_is_a_name_only_when_the_page_says_so():
     assert page.terms("Chicago hosted it.").names == {"chicago"}        # printed with a capital inside a sentence
     assert page.terms("Bakers hosted it.").names == set()
     assert page.terms("OPEC hosted it.").names == {"opec"}
-    # so a name that begins every sentence it is in, on the page and in the draft, is no name: nothing is cut
+    # so a name that begins every sentence it is in, on the page and in the draft, is one word like any other
     only_first = P.Page("Acme opened a plant near the river in autumn. Acme hired many people there. " + PROSE)
-    assert only_first.passages("Acme opened a plant.") == [] and only_first.passages("At Acme a plant opened.")
+    assert only_first.passages("Acme went away.") == [] and only_first.passages("At Acme all went away.")
+    assert only_first.passages("Acme opened a plant.")                 # two words shared
 
 
 def test_oil_and_gas_are_content_words():

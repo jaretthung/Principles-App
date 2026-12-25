@@ -160,6 +160,14 @@ def test_a_sentence_its_page_says_nothing_about_has_no_passage(errors):
     assert ("quick_hits[0]", "no_passage") in errors(d, BOTH)
 
 
+def test_a_plain_sentence_is_kept_when_its_page_says_it_and_removed_when_no_page_does(errors):
+    d = draft(quick_hits=["Oil prices rose overnight {{source:1}}."])
+    oil = (" Oil prices rose after a storm shut two export terminals on the coast. The terminals are planned to open "
+           "again when the wind has gone down.")
+    assert errors(d, {**BOTH, URL: _copy(MENU + FED + oil)}) == []
+    assert errors(d, BOTH) == [("quick_hits[0]", "no_passage")]
+
+
 def test_a_figure_beside_another_subject_is_refused(errors):
     other = FED.replace("inflation was 2.9% in October", "inflation had slowed in October") + (
         " A new hall was opened in the city by a grain merchant that week. Its tickets cost 2.9% more than those of "

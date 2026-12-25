@@ -9,7 +9,9 @@ sentence goes on about the same thing; in a list the next line is about somethin
 
 For a sentence, each prose sentence is scored by the figures, names and content words the two share (`Terms`); the
 best PER_PAGE of a page, ties by position, are taken with the neighbour before and after each, so that a "but" or a
-"not" next door is seen. A cut that holds none of the sentence's names or figures is no passage.
+"not" next door is seen. A cut is a passage when it holds one of the sentence's names or figures, or when its page
+sentence shares two words with it: a content word and one more, which may be a MARKET word ("Oil prices rose": oil,
+prices). MARKET words alone are never enough: they are on every page.
 
   figure        a typed number (numbers.tokens: digits, sign and unit exactly)
   name          a word or abbreviation of two letters or more with a capital, unless COMMON; the draft sentence's first
@@ -61,6 +63,12 @@ COMMON = frozenset("""
     will with within without would year yearly yesterday your
     america american state street united wall
 """.split())
+# Those of them that say what a market did. With a content word they tell a page's sentence from its others.
+MARKET = frozenset("""
+    chart climb climbed close closed decline declined decrease decreased drop dropped edged fall fallen fell gain gained
+    growth high higher increase increased jump jumped lose lost lower market price rate rise risen rising rose share
+    slid slip slipped stock trade traded trader trading
+""".split())
 _COMMON_NAMES = COMMON | {"us", "usa", "the", "it", "in", "on", "at", "an", "as", "by", "of", "to", "or", "if", "he",
                           "she", "we", "and", "but", "for", "its", "his", "her", "not", "no", "am", "pm", "et", "mr",
                           "ms", "dr", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov",
@@ -95,13 +103,23 @@ def _content(text: str) -> frozenset[str]:
                      and (len(s) >= 4 or s in ("oil", "gas")))
 
 
+def _market(text: str) -> frozenset[str]:
+    return frozenset(s for m in _WORD.finditer(text) if (s := _stem(m.group(0))) in MARKET)
+
+
 @dataclass(frozen=True)
 class Terms:
-    """What a sentence can share with a page: its figures, names and content words."""
+    """What a sentence can share with a page: its figures, names, content words and MARKET words."""
 
     figures: frozenset
     names: frozenset[str]
     words: frozenset[str]
+    market: frozenset[str]
+
+    def same_subject(self, other: Terms) -> bool:
+        """A shared content word and one more shared word, which may be a MARKET word."""
+        words = len(self.words & other.words)
+        return words > 0 and words + len(self.market & other.market) >= 2
 
 
 @dataclass(frozen=True)
@@ -128,7 +146,8 @@ class Page:
     @cached_property
     def _prose(self) -> list[tuple[int, int, str, Terms]]:
         """(stretch, place in it, the sentence, what it holds) for each prose sentence."""
-        return [(k, i, s, Terms(frozenset(N.tokens(s)), frozenset(w for w, _ in _capitals(s)), _content(s)))
+        return [(k, i, s, Terms(frozenset(N.tokens(s)), frozenset(w for w, _ in _capitals(s)), _content(s),
+                             _market(s)))
                 for k, st in enumerate(self.stretches) for i, (_, s) in enumerate(st)]
 
     @cached_property
@@ -142,7 +161,7 @@ class Page:
     def terms(self, sentence: str) -> Terms:
         """A draft sentence's terms, read against this page (its first word may be a name here)."""
         names = frozenset(w for w, inside in _capitals(sentence) if inside or w in self._names_inside)
-        return Terms(frozenset(N.tokens(sentence)), names, _content(sentence))
+        return Terms(frozenset(N.tokens(sentence)), names, _content(sentence), _market(sentence))
 
     @cached_property
     def _run_of(self) -> list[list[int | None]]:
@@ -189,13 +208,14 @@ class Page:
         return " ".join(x for x in (before, mid, after) if x)[:PASSAGE_CHARS]
 
     def _ranked(self, t: Terms) -> list[tuple[int, int]]:
-        """(stretch, place) of each prose sentence whose cut holds one of the names or figures, the best first."""
+        """(stretch, place) of each prose sentence whose cut is a passage (the module docstring), the best first."""
         held = {(k, i): x for k, i, _, x in self._prose}
         figures = {f for f in t.figures if f[0] != "date"}
         scored = []
         for k, i, _, x in self._prose:
             score = 3 * len(t.figures & x.figures) + 2 * len(t.names & x.names) + len(t.words & x.words)
-            if score and any(figures & held[k, j].figures or t.names & held[k, j].names for j in self._near(k, i)):
+            if score and (t.same_subject(x) or any(figures & held[k, j].figures or t.names & held[k, j].names
+                                                   for j in self._near(k, i))):
                 scored.append((-score, k, i))
         return [(k, i) for _, k, i in sorted(scored)]
 
@@ -223,7 +243,7 @@ class Page:
         from its beginning when the notes share no name or figure with it."""
         names = frozenset(w for s in pages.sentences(notes) for w, inside in _capitals(s[1])
                           if inside or w in self._names_inside)
-        t = Terms(frozenset(N.tokens(notes)), names, _content(notes))
+        t = Terms(frozenset(N.tokens(notes)), names, _content(notes), _market(notes))
         ranked = [(k, self._near(k, i)) for k, i in self._ranked(t)]
         if not ranked:
             ranked = [(k, [i]) for k, st in enumerate(self.stretches) for i in range(len(st))]
