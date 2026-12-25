@@ -11,6 +11,10 @@
  * panel open. Going back n from there would land on that card, so each entry also keeps whether its chain began on a
  * panel (ROOT), and Close then goes back n and replaces that first entry with the day (closeRoot, closeOver).
  *
+ * One fresh load is not the start of its chain: a panel link tapped before the page's code runs is a plain link, so the
+ * card is a page load of its own, over the entry of the page it was tapped on. That is one deep, as if opened in place
+ * (openedByPlainLink), or Close would put the day in the card's place and leave it in the history twice.
+ *
  * The count belongs to the page that keeps it (PanelLinks): when that page goes (a link out of a panel to a page
  * without panels), the count goes with it, and the next page that keeps one starts afresh from its entry's own stamp.
  */
@@ -22,6 +26,33 @@ const stored = (): number | null => {
   return typeof d === "number" && d >= 0 ? d : null;
 };
 
+/** The parameters that open a panel over a page (?case= only ever rides with ?card=). */
+export const PANEL_PARAMS = ["card", "ref", "claim", "event"] as const;
+export const opensPanel = (p: { has(name: string): boolean }): boolean => PANEL_PARAMS.some((k) => p.has(k));
+
+/**
+ * Whether this page load is a panel's address reached by a plain link from the same page without a panel, with that
+ * page's entry right behind it. Every sign must be there; without one, the load is the start of its chain, as before:
+ *   - the document was loaded at this panel's address by following a link: not a reload, not Back or Forward (the rest
+ *     of the address may have changed since: a past case chosen early is written into it before this is asked);
+ *   - the browser names the page it came from (a referrer policy can withhold it), and it is this one, no panel open;
+ *   - there is an entry to go back to: a link opened in a new tab has the same referrer and nothing behind it.
+ * Known gap: Next card tapped inside a card before the code runs comes from a page with a panel, so it doesn't count.
+ */
+export function openedByPlainLink(load: { type: string; loadedAt: string; url: string; referrer: string; entries: number }): boolean {
+  if (load.type !== "navigate" || load.entries < 2 || !load.referrer) return false;
+  const [at, now, from] = [new URL(load.loadedAt), new URL(load.url), new URL(load.referrer)];
+  if (at.origin !== now.origin || at.pathname !== now.pathname) return false;
+  if (PANEL_PARAMS.some((k) => at.searchParams.get(k) !== now.searchParams.get(k))) return false;
+  return from.origin === now.origin && from.pathname === now.pathname && !opensPanel(from.searchParams);
+}
+function thisLoad() {
+  const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  return { type: nav?.type ?? "", loadedAt: nav?.name ?? location.href, url: location.href, referrer: document.referrer, entries: history.length };
+}
+
+/** The document's own load is looked at once: a page reached later without a load says nothing about how it began. */
+let loadSeen = false;
 let started = false;
 let current = 0;
 let rootOpen = false;
@@ -45,6 +76,11 @@ export const panelHistory = {
   traversed() { traversed = true; if (current === 0) current = stored() ?? 0; },
   /** The URL on screen changed (or the page loaded): learn or stamp this entry's depth. */
   settle(panelOpen: boolean) {
+    const first = !loadSeen;
+    loadSeen = true;
+    if (first && panelOpen && stored() === null && openedByPlainLink(thisLoad())) {
+      history.replaceState({ ...(entry() ?? {}), [KEY]: 1, [ROOT]: false }, "");
+    }
     const s = stored();
     if (!started || traversed) {
       started = true;

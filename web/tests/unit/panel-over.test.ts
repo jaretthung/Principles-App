@@ -15,6 +15,9 @@ beforeEach(() => {
     replaceState: (s: unknown) => { entries[at] = s; },
     go,
   });
+  // A shared link: no page of the app's before it.
+  vi.stubGlobal("location", { href: "https://app.test/days/2023-12-19?card=a" });
+  vi.stubGlobal("document", { referrer: "" });
   panelHistory.reset();
   // A card's own address loaded, then Next twice: depth 2 over an entry with a panel of its own.
   panelHistory.settle(true);

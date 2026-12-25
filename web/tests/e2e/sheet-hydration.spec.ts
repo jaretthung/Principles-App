@@ -175,3 +175,96 @@ test("a sheet nobody has touched before the page's code runs keeps its address",
   await expect(page.getByTestId("past-cases")).toHaveAttribute("data-live", ""); // set once the address has been seen to
   await expect(page).toHaveURL(/\?card=size-cper$/);
 });
+
+// A tile tapped before the page's code runs is a plain link: the card loads as a page of its own, over an entry for the
+// day it was tapped on. Closing the card must still leave the day once, so the next Back goes to the page before it.
+const depth = (page: Page) => page.evaluate(() => (history.state?.panelDepth as number | undefined) ?? 0);
+async function openedBeforeCode(page: Page) {
+  await page.goto("/days");
+  const release = await holdScripts(page);
+  await page.goto("/days/2023-12-19", { waitUntil: "commit" });
+  await tapBeforeCode(page, page.locator("#card-own-way-xlv a.tile__link"));
+  await expect(page).toHaveURL(/\/days\/2023-12-19\?card=own-way-xlv$/);
+  await expect(modal(page)).toHaveCount(0); // the page's code has not run
+  await release();
+  await expect(modal(page)).toHaveCount(1);
+  await expect(page.locator("html")).toHaveAttribute("data-live", "");
+}
+
+test("a card opened before the page's code runs, then closed: one Back leaves the day", async ({ page }) => {
+  await openedBeforeCode(page);
+  await page.getByTestId("detail-close").click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/days\/2023-12-19$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/days$/);
+});
+
+test("the same after going on to the next card: Close, and one Back leaves the day", async ({ page }) => {
+  await openedBeforeCode(page);
+  await page.getByTestId("panel-next").click();
+  await expect(page).toHaveURL(/\?card=own-way-xlf$/);
+  await page.getByTestId("detail-close").click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/days\/2023-12-19$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/days$/);
+});
+
+test("the same after a reload, and after going away and coming back: still one Back", async ({ page }) => {
+  await openedBeforeCode(page);
+  await expect.poll(() => depth(page)).toBe(1);
+  await page.reload();
+  await expect(modal(page)).toHaveCount(1);
+  expect(await depth(page)).toBe(1);
+  await page.goto("/terms");
+  await page.goBack();
+  await expect(page).toHaveURL(/\?card=own-way-xlv$/);
+  await expect(modal(page)).toHaveCount(1);
+  expect(await depth(page)).toBe(1); // read from its entry, not counted again
+  await page.getByTestId("detail-close").click();
+  await expect(page).toHaveURL(/\/days\/2023-12-19$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/days$/);
+});
+
+// Without every sign that the day is right behind it, a card's page load is the start of its walk, and Close puts the
+// day in its place: going back from there would leave the app, or do nothing.
+test("a card's address opened from elsewhere: Close shows the day, and Back goes to the page before", async ({ page }) => {
+  await page.goto("/days");
+  await page.goto("/days/2023-12-19?card=own-way-xlv");
+  await expect(modal(page)).toHaveCount(1);
+  expect(await depth(page)).toBe(0);
+  await page.getByTestId("detail-close").click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/days\/2023-12-19$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/days$/);
+});
+
+test("a card opened from the day in a new tab: nothing is behind it, and Close still shows the day", async ({ page, context }) => {
+  await page.goto("/days/2023-12-19");
+  await expect(page.locator("html")).toHaveAttribute("data-live", "");
+  const opened = context.waitForEvent("page");
+  await page.locator("#card-own-way-xlv a.tile__link").click({ modifiers: ["ControlOrMeta"] });
+  const tab = await opened;
+  await expect(tab).toHaveURL(/\?card=own-way-xlv$/);
+  await expect(modal(tab)).toHaveCount(1);
+  expect(await tab.evaluate(() => history.length)).toBe(1);
+  await tab.getByTestId("detail-close").click();
+  await expect(sheet(tab)).toHaveCount(0);
+  await expect(tab).toHaveURL(/\/days\/2023-12-19$/);
+});
+
+test("a card opened early where the browser withholds the referrer: Close still shows the day", async ({ page }) => {
+  await page.route(/\/days\/2023-12-19$/, async (route) => {
+    const r = await route.fetch();
+    await route.fulfill({ response: r, headers: { ...r.headers(), "referrer-policy": "no-referrer" } });
+  });
+  await openedBeforeCode(page);
+  expect(await page.evaluate(() => document.referrer)).toBe("");
+  expect(await depth(page)).toBe(0);
+  await page.getByTestId("detail-close").click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/days\/2023-12-19$/);
+});
