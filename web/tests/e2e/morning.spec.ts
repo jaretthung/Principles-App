@@ -188,7 +188,9 @@ test("older briefings by their date: earlier and later, one click each", async (
 test("a briefing written by code: its words for why, the markets and their note, the calendar; no stories or sources", async ({ page }) => {
   await page.goto("/morning/2024-10-15");
   await expect(page.getByTestId("morning")).toHaveAttribute("data-written-by", "code");
-  await expect(page.getByTestId("morning-fallback")).toHaveText(FALLBACK);
+  // Read on a later day, so by its dates: the stored words (FALLBACK) say "yesterday's close" and "today's calendar".
+  expect(FALLBACK).toContain("yesterday's close and today's calendar");
+  await expect(page.getByTestId("morning-fallback")).toHaveText("The writer was switched off, so overnight news was not looked for. This edition was written by code from stored data: the close of Friday, October 11, 2024, and the calendar for Tuesday, October 15, 2024.");
   await expect(page.getByTestId("morning-opener")).toHaveCount(0);
   // Practice mode is on, as it starts: with no cause on the page, nothing warns of one.
   await expect(page.locator("html")).toHaveAttribute("data-hide-why");
@@ -202,12 +204,13 @@ test("a briefing written by code: its words for why, the markets and their note,
   await noA11yViolations(page, "code");
 });
 
-test("a closed day: the note, the few-stories line as stored, the next trading day's calendar", async ({ page }) => {
+test("a closed day: the note, the few-stories line, the next trading day's calendar", async ({ page }) => {
   await page.goto("/morning/2023-12-25");
   // Read on another day, so by its date: the stored note says "today" (CLOSED_TEXT), true only on the day itself.
   expect(CLOSED_TEXT).toContain("closed today");
   await expect(page.getByTestId("morning-closed")).toHaveText("US markets were closed on Monday, December 25, 2023, for Christmas Day.");
-  await expect(page.getByTestId("morning-few")).toHaveText(FEW);
+  expect(FEW).toContain("this morning's checks");
+  await expect(page.getByTestId("morning-few")).toHaveText("Only 2 stories passed that morning’s checks.");
   await expect(page.getByRole("heading", { level: 2, name: "On the calendar for Tuesday, December 26, 2023" })).toBeVisible();
   await expect(page.getByTestId("morning-agenda-none")).toBeVisible();
   await fits(page, "closed");

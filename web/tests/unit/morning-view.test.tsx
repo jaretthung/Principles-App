@@ -247,3 +247,63 @@ describe("a briefing read on another day than its own", () => {
       .toContain("US markets were closed on Monday, December 25, 2023.");
   });
 });
+
+describe("the words for why an edition was written by code", () => {
+  const codeRaw = () => clone((fixture.editions as unknown as Raw[]).find((x) => x.written_by === "code")!);
+  /** The code edition as if for Friday, December 25, 2026, a holiday: by default Thursday's close and Monday's calendar. */
+  const why = (today: string, { reason = "failed", basis = "2026-12-24" as string | null, day = "2026-12-28", text = "Stored words." } = {}) => {
+    const e = { ...edition(codeRaw()), date: "2026-12-25", fallback: { reason, text } };
+    const h = html({ ...e, markets: { ...e.markets, basis_date: basis, rows: [] }, agenda: { ...e.agenda, day } }, [], false, { today });
+    return textOf(h.match(/<p[^>]*data-testid="morning-fallback"[^>]*>([\s\S]*?)<\/p>/)![1]!);
+  };
+  const [ON, LATER] = ["2026-12-25", "2026-12-30"];
+
+  it("the stored words, when they are true: on its own day, with the day before's close and that day's calendar", () => {
+    expect(why(ON, { day: ON })).toBe("Stored words.");
+  });
+
+  it("on its own day, but a day whose close was not yesterday's or whose calendar is another day's: that is said by date", () => {
+    const start = "No story passed this morning’s checks, so none is shown. This edition was written by code from stored data: ";
+    expect(why(ON)).toBe(`${start}yesterday’s close and the calendar for Monday, December 28, 2026.`);
+    expect(why(ON, { basis: "2026-12-23", day: ON })).toBe(`${start}the close of Wednesday, December 23, 2026, and today’s calendar.`);
+  });
+
+  it("on a later day: that morning's checks, and both dates", () => {
+    expect(why(LATER)).toBe("No story passed that morning’s checks, so none is shown. This edition was written by code from stored data: the close of Thursday, December 24, 2026, and the calendar for Monday, December 28, 2026.");
+    // On the day its calendar is for, that calendar is today's, as its heading says.
+    expect(why("2026-12-28")).toContain("the close of Thursday, December 24, 2026, and today’s calendar.");
+  });
+
+  it("each reason the page knows, on the day and later", () => {
+    const first = (day: string, reason: string) => why(day, { reason }).split(" This edition was written by code")[0];
+    expect(["morning_off", "writer_off", "unreachable", "guard"].map((r) => [first(ON, r), first(LATER, r)])).toEqual([
+      ["The morning briefing is switched off, so overnight news was not looked for.", "The morning briefing was switched off, so overnight news was not looked for."],
+      ["The writer is switched off, so overnight news was not looked for.", "The writer was switched off, so overnight news was not looked for."],
+      ["The writing model could not be reached this morning, so overnight news was not looked for.", "The writing model could not be reached that morning, so overnight news was not looked for."],
+      ["This morning’s spending limit was reached, so overnight news was not looked for.", "That morning’s spending limit was reached, so overnight news was not looked for."],
+    ]);
+  });
+
+  it("a reason it doesn't know keeps the stored words; no markets' date, no close named", () => {
+    for (const reason of ["something_new", "toString", ""]) expect(why(LATER, { reason }), reason).toBe("Stored words.");
+    expect(why(LATER, { basis: null })).toMatch(/from stored data: the calendar for Monday, December 28, 2026\.$/);
+  });
+
+  it("word for word the stored sentence, but for the days: the page's own words can't drift from the analyst's", () => {
+    const raw = codeRaw();
+    const { reason, text } = raw.fallback as { reason: string; text: string };
+    expect(why(ON, { reason, day: ON, basis: "2026-12-23" }).replace("the close of Wednesday, December 23, 2026, and", "yesterday's close and").replaceAll("’", "'")).toBe(text);
+  });
+});
+
+describe("the note that few stories passed", () => {
+  const few = (today: string, r = clone((fixture.editions as unknown as Raw[]).find((x) => x.few_stories_note)!)) =>
+    textOf(html(edition(r), [], false, { today }).match(/<p[^>]*data-testid="morning-few"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? "none");
+  it("as stored on its own day; that morning's on a later one, with the count of the stories shown", () => {
+    const r = clone((fixture.editions as unknown as Raw[]).find((x) => x.few_stories_note)!);
+    expect(few("2023-12-25")).toBe(r.few_stories_note);
+    expect(few("2023-12-26")).toBe("Only 2 stories passed that morning’s checks.");
+    expect(few("2023-12-26", { ...r, stories: (r.stories as Raw[]).slice(0, 1) })).toBe("Only 1 story passed that morning’s checks.");
+    expect(few("2023-12-26", { ...r, few_stories_note: null })).toBe("none");
+  });
+});
