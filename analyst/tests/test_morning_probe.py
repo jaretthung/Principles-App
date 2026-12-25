@@ -373,12 +373,25 @@ def test_redirects_are_followed_twice_and_each_is_checked():
 
 @pytest.mark.parametrize("found", [["10.0.0.4"], ["127.0.0.1"], ["169.254.169.254"], ["192.168.1.1"], ["::1"],
                                    ["fe80::1%eth0"], ["fd00::1"], ["100.64.0.1"], ["224.0.0.1"], ["0.0.0.0"],
-                                   ["93.184.216.34", "10.0.0.4"], []])
+                                   ["93.184.216.34", "10.0.0.4"], [],
+                                   ["fec0::1"],             # the old site-local range
+                                   # an IPv4 address inside an IPv6 one is refused by its form, whatever it is: each
+                                   # of these carries a public one
+                                   ["64:ff9b::808:808"], ["64:ff9b:1::808:808"], ["2002:808:808::1"],
+                                   ["2001:0:808:808::1"], ["::808:808"], ["::ffff:8.8.8.8"], ["::ffff:0:808:808"],
+                                   ["2606:4700::5efe:808:808"], ["2606:4700::200:5efe:808:808"],
+                                   ["93.184.216.34", "64:ff9b::a00:4"]])
 def test_a_name_that_leads_to_a_private_address_is_never_asked(found):
     log, ask, _ = _net({})
     assert not pages.type_check(A, ask, lambda n: found)["ok"] and log == []
     log, ask, resolve = _net({("HEAD", A): (302, "", B)}, {"b.example": found})
     assert not pages.type_check(A, ask, resolve)["ok"] and len(log) == 1
+
+
+@pytest.mark.parametrize("found", ["2606:4700::1111", "2a00:1450:4001:81b::200e", "2001:4860:4860::8888"])
+def test_an_ordinary_public_ipv6_address_is_asked(found):
+    log, ask, _ = _net({("HEAD", A): (200, "text/html", "")})
+    assert pages.type_check(A, ask, lambda n: [found])["ok"] and len(log) == 1
 
 
 def test_an_address_gets_five_seconds_in_all():

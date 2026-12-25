@@ -108,6 +108,21 @@ class Target(NamedTuple):
     path: str
 
 
+_PUBLIC_V6 = ipaddress.ip_network("2000::/3")     # all the public IPv6 there is (IANA)
+_CARRIERS = tuple(map(ipaddress.ip_network, ("2002::/16", "2001::/32")))        # 6to4 and Teredo, inside it
+_ISATAP = (0x00005EFE, 0x02005EFE)     # the first half of such an address's last 64 bits; the second is the IPv4
+
+
+def _public(a: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """Whether the address is a public machine's. An IPv6 address made to carry an IPv4 one is refused whatever that
+    is, as it may be a private one: 64:ff9b::/96, 64:ff9b:1::/48, ::/96, ::ffff:0:0/96 and ::ffff:0:0:0/96 (all
+    outside _PUBLIC_V6), _CARRIERS and _ISATAP."""
+    if not a.is_global or a.is_multicast:
+        return False
+    return a.version == 4 or (a in _PUBLIC_V6 and not any(a in n for n in _CARRIERS)
+                              and int(a) >> 32 & 0xFFFFFFFF not in _ISATAP)
+
+
 def _target(url: str, resolve) -> Target | None:
     """`url` as a Target, or None when nothing may be sent to it."""
     try:
@@ -129,7 +144,7 @@ def _target(url: str, resolve) -> Target | None:
         found = [ipaddress.ip_address(a.split("%")[0]) for a in resolve(name)]
     except (OSError, ValueError, UnicodeError):
         return None
-    if not found or not all(a.is_global and not a.is_multicast for a in found):
+    if not found or not all(map(_public, found)):
         return None
     return Target(name, str(min(found, key=lambda a: a.version)), path)     # the runner has no IPv6 of its own
 
