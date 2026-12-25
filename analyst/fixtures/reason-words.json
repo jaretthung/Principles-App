@@ -1,0 +1,122 @@
+{
+ "synthetic": true,
+ "held_back": [
+  {
+   "key": "suspect_move_size",
+   "pattern": "move beyond \\d+% for an? ",
+   "screen": true,
+   "sentences": [
+    "move beyond 15% for a equity_index",
+    "move beyond 20% for a sector",
+    "move beyond 20% for a international",
+    "move beyond 12% for a rates",
+    "move beyond 12% for a credit",
+    "move beyond 35% for a commodity",
+    "move beyond 10% for a fx",
+    "move beyond 150% for a volatility",
+    "move beyond 40% for a crypto",
+    "move beyond 45% for a stock",
+    "move beyond 30% for a industry"
+   ]
+  },
+  {
+   "key": "suspect_split_ratio",
+   "phrase": "price ratio matches a common split",
+   "screen": true,
+   "sentences": [
+    "price ratio matches a common split"
+   ]
+  },
+  {
+   "key": "suspect_stale_volume",
+   "phrase": "stale price with zero volume",
+   "screen": true,
+   "sentences": [
+    "stale price with zero volume"
+   ]
+  },
+  {
+   "key": "no_close",
+   "phrase": "no close today",
+   "screen": false,
+   "sentences": [
+    "no close today from the provider (not in EODHD's bulk file; the per-symbol call had none either)"
+   ]
+  },
+  {
+   "key": "refetch_failed",
+   "phrase": "history not re-fetched after a split or dividend",
+   "screen": false,
+   "sentences": [
+    "history not re-fetched after a split or dividend; adjusted closes are on the old basis"
+   ]
+  },
+  {
+   "key": "held_back_by_saving_run",
+   "phrase": "held back by the run that saved the day",
+   "screen": false,
+   "sentences": [
+    "held back by the run that saved the day"
+   ]
+  },
+  {
+   "key": "payout_not_applied",
+   "phrase": "payout not applied",
+   "screen": false,
+   "sentences": [
+    "payout not applied: no amount listed; held since 2025-06-03, night 2",
+    "payout not applied: date dispute; held since 2025-06-03, night 2",
+    "payout not applied: amount dispute; held since 2025-06-03, night 2",
+    "payout not applied: factor not flat near ex; held since 2025-06-03, night 2",
+    "payout not applied: extreme ex-date return; held since 2025-06-03, night 2",
+    "payout not applied: factor at R not explained; held since 2025-06-03, night 2",
+    "payout not applied: not read; held since 2025-06-03, night 2",
+    "payout not applied: planned rows check; held since 2025-06-03, night 2",
+    "payout not applied: split step not as listed; held since 2025-06-03, night 2",
+    "payout not applied: split not shown in the closes; held since 2025-06-03, night 2",
+    "payout not applied: waiting, no close on the ex-date; since 2025-06-03, night 2",
+    "payout not applied: waiting, no close on the session before the ex-date; since 2025-06-03, night 2",
+    "payout not applied: waiting, history not re-fetched; since 2025-06-03, night 2"
+   ]
+  },
+  {
+   "key": "payout_not_confirmed",
+   "phrase": "payout not confirmed",
+   "screen": false,
+   "sentences": [
+    "payout not confirmed: list only; held since 2025-06-03, night 2"
+   ]
+  },
+  {
+   "key": "close_not_confirmed",
+   "phrase": "close not confirmed",
+   "screen": false,
+   "sentences": [
+    "close not confirmed: price correction over the bound"
+   ]
+  }
+ ],
+ "other": "other",
+ "morning": [
+  {
+   "reason": "morning_off",
+   "text": "The morning briefing is switched off, so overnight news was not looked for. This edition was written by code from stored data: yesterday's close and today's calendar."
+  },
+  {
+   "reason": "writer_off",
+   "text": "The writer is switched off, so overnight news was not looked for. This edition was written by code from stored data: yesterday's close and today's calendar."
+  },
+  {
+   "reason": "unreachable",
+   "text": "The writing model could not be reached this morning, so overnight news was not looked for. This edition was written by code from stored data: yesterday's close and today's calendar."
+  },
+  {
+   "reason": "guard",
+   "text": "This morning's spending limit was reached, so overnight news was not looked for. This edition was written by code from stored data: yesterday's close and today's calendar."
+  },
+  {
+   "reason": "failed",
+   "text": "No story passed this morning's checks, so none is shown. This edition was written by code from stored data: yesterday's close and today's calendar."
+  }
+ ]
+}

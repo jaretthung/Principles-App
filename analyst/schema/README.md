@@ -119,6 +119,12 @@ with
 from `analyst/`; tests fail if either goes stale (floats are compared within
 1e-9, all text exactly).
 
+The reasons the page says in its own words are in `../fixtures/reason-words.json`: every key a `data_quality` row can
+have (`reason_keys`), the phrase its sentence begins with and each sentence the code writes for it, and the reasons of
+a morning edition written by code. A change to one of them makes it stale and a test fails; regenerate it with
+`python -c "from mca import reason_words; reason_words.write()"` from `analyst/`, then read the page's words for what
+changed.
+
 **Pack hash.** `pack_hash` is `sha256:` plus the hex SHA-256 of the pack's
 canonical JSON (sorted keys, no spaces, UTF-8). The analyst computes it once,
 when it saves the pack (`briefs.pack_hash`, migration 20261129000400), and
