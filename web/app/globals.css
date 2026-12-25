@@ -509,6 +509,8 @@ h2[id], h3[id], article.card, details.ctx, #chance, #brief { scroll-margin-top: 
 .mstrip__badge { grid-area: badge; padding-bottom: var(--space-1); }
 .mstrip__badge:empty { display: none; }
 .mstrip__badge .badge { font-size: 0.75rem; }
+.mstrip__spans { grid-column: 1 / -1; padding-bottom: var(--space-1); font-size: 0.8125rem; line-height: 1.35; color: var(--ink-2); }
+.mstrip__spans > span { display: block; }
 .mstrip__missing { grid-column: 2 / -1; grid-row: 1 / -1; font-size: var(--step--1); color: var(--ink-2); padding-block: var(--space-1); }
 /* The track takes the row's height from its text, and the drawing fills it edge to edge (rows touch). */
 .mstrip__track { grid-area: track; align-self: stretch; position: relative; min-height: 1.75rem; }
@@ -541,6 +543,8 @@ h2[id], h3[id], article.card, details.ctx, #chance, #brief { scroll-margin-top: 
     grid-template-areas: "name level change track badge";
   }
   .mstrip__name { padding-top: 0; }
+  /* A row with a note under its figures makes the row beside it as tall: both keep their figures on the first line. */
+  .mstrip__rows:has(.mstrip__spans) .mstrip__row { grid-template-rows: minmax(1.75rem, auto); align-content: start; }
   /* Two blocks leave the badge too narrow for both parts; the counts stay, and the rate is the part that goes (the
      row's sentence still says it). */
   .mstrip__rate { display: none; }
@@ -703,6 +707,10 @@ td.n { text-align: right; white-space: nowrap; }
 .macro div { display: flex; gap: var(--space-2); }
 .macro dt { color: var(--ink-2); }
 .macro dd { margin: 0; }
+.macro__spans { display: block; color: var(--ink-2); max-width: 70ch; }
+.macro div:has(.macro__spans) { flex-basis: 100%; }
+/* Under a measure's name in a table. */
+.cell-spans { display: block; font-size: var(--step--1); font-weight: 400; color: var(--ink-2); max-width: 60ch; }
 
 /* ---------- Day list ---------- */
 
@@ -814,6 +822,8 @@ td.n { text-align: right; white-space: nowrap; }
 .card__head h3 { flex-basis: 100%; }
 
 .card__rarity { font-weight: 600; }
+/* A change over more than one session, said beside the figure it belongs to. */
+.card__spans { font-size: var(--step--1); color: var(--ink-2); max-width: 70ch; }
 .card__z {
   font-size: var(--step--1);
   color: var(--ink-2);
@@ -2830,6 +2840,7 @@ html[data-hide-why] .mteaser__opener { display: none; }
    page's full frame (the 72rem rules above), and would run past the column here. */
 @media (min-width: 72rem) {
   .morning__markets .mstrip__rows { display: block; }
+  .morning__markets .mstrip__rows:has(.mstrip__spans) .mstrip__row { grid-template-rows: none; align-content: normal; }
   .morning__markets .mstrip__row {
     grid-template-columns: 9rem 5rem minmax(6rem, 1fr) 10.25rem;
     grid-template-areas: "name change track badge" "level change track badge";

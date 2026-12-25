@@ -52,6 +52,10 @@ export interface Card {
   members: string[];
   member_checks: { subject: string; check: string; tail: number }[];
   grouped_because: string;
+  /** Sessions the card's VIX change covers, with the analyst's words for it; present only when more than one. */
+  spans?: number | null;
+  spans_reason?: string;
+  spans_caveat?: string;
   /** What the flagged number measures, e.g. "distance from 200-day average" (analyst 2ddbe01). */
   flag_measures?: string;
   split?: Split | null;

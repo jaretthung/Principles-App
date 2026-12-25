@@ -5,13 +5,20 @@ import { FundLink } from "@/components/FundLink";
 import { curveNoteText } from "@/lib/provenance";
 import { section, type Section } from "./Ctx";
 import { Term } from "@/components/Term";
+import { spansOf } from "@/lib/spans";
 
-const YIELDS = [["y2", "2-year"], ["y10", "10-year"], ["y30", "30-year"]] as const;
+const YIELDS = [["y2", "2-year", "DGS2"], ["y10", "10-year", "DGS10"], ["y30", "30-year", null]] as const;
 
 /** The day at a glance: every fund's move, the VIX and yields, and how robust z is counted. */
-export function Glance({ rows, macro, date, funds = new Set() }: {
+export function Glance({ rows, macro, date, funds = new Set(), rowOf = () => undefined }: {
   rows: GlanceRow[]; macro: MacroGlance; date: string; funds?: ReadonlySet<string>;
+  /** The pack's Markets today row by id: the same change, with the pack's words where it covers over one session. */
+  rowOf?: (id: string) => unknown;
 }): Section {
+  const spans = (id: string | null) => {
+    const said = id ? spansOf(rowOf(id))?.change : null;
+    return said ? <span className="macro__spans" data-testid="macro-spans">{said}</span> : null;
+  };
   const h = commonHistory(rows);
   const spy = rows.find((r) => r.ticker === "SPY");
   const hint = [
@@ -55,10 +62,10 @@ export function Glance({ rows, macro, date, funds = new Set() }: {
         {macro.vix !== undefined && (
           <div>
             <dt>VIX</dt>
-            <dd className="num">{num(macro.vix)} ({delta(macro.vix_change)})</dd>
+            <dd className="num">{num(macro.vix)} ({delta(macro.vix_change)}){spans("VIX")}</dd>
           </div>
         )}
-        {YIELDS.map(([k, label]) => {
+        {YIELDS.map(([k, label, id]) => {
           const v = macro[k];
           if (v === undefined) return null;
           const asOf = macro[`${k}_as_of` as const];
@@ -68,6 +75,7 @@ export function Glance({ rows, macro, date, funds = new Set() }: {
               <dd className="num">
                 {level(v)} ({bp(macro[`${k}_change_bp` as const])})
                 {asOf && asOf !== date ? <> as of {asOf}</> : null}
+                {spans(id)}
               </dd>
             </div>
           );

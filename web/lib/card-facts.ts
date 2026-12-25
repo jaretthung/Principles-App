@@ -7,6 +7,7 @@
  * dividends and splits, so nothing here is a price in dollars.
  */
 import type { Card } from "./types";
+import { glanceRow, spansOf, type Spans } from "./spans";
 
 const fin = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -22,12 +23,13 @@ const rowOf = (rows: unknown, ticker: string) =>
   (Array.isArray(rows) ? rows : []).map(rec).find((r) => r.ticker === ticker);
 
 /** The pack's own row for the VIX, whatever state it is in; none on a day stored before the pack had `display`. */
-const vixRow = (pack: FactsPack) => {
-  const rows = rec(rec(pack.display).glance).rows;
-  return (Array.isArray(rows) ? rows : []).map(rec).find((r) => r.id === "VIX");
-};
+const vixRow = (pack: FactsPack) => glanceRow(pack, "VIX");
 /** The VIX's change covers more than one session (a close is missing in between): not the day's own move. */
 const overSessions = (row: Record<string, unknown> | undefined) => (fin(row?.spans) ?? 1) > 1;
+
+/** That the card's own change covers more than one session, in the pack's words: the card's, or the VIX's own row. */
+export const cardSpans = (card: Card, pack?: FactsPack): Spans | null =>
+  spansOf(card) ?? (card.ticker === "VIX" && pack ? spansOf(vixRow(pack)) : null);
 
 /** A ticker's stored return for the pack's day: the card's own first, then the pack's tables. */
 export function todayOf(card: Card): number | null {

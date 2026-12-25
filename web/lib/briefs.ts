@@ -102,12 +102,14 @@ async function fixtureSample(date: string): Promise<SampleRow | null> {
  * releases (events-day-synthetic.json: surprises against the proxy, a consensus that reads the other way) with its
  * own written brief; events_day_links_error is the same day, its library board the one that could not look, and
  * events_day_links_sides the same day, its board's CPI and jobs sizes on the other side of four thresholds
- * (lib/boards-read.ts).
+ * (lib/boards-read.ts). vix_spans is the latest fixture day with no VIX close stored for the session before it, so
+ * its VIX change covers two sessions.
  */
 async function fixturePackSample(date: string): Promise<Brief | null> {
   const which = process.env.MCA_PACK_SAMPLE?.trim() ?? "";
   const mod = which === "glance_stale_missing" ? await import("@/fixtures/briefs-glance-stale-missing.json")
     : which === "no_display" ? await import("@/fixtures/briefs-no-display.json")
+    : which === "vix_spans" ? await import("@/fixtures/briefs-vix-spans-synthetic.json")
     : which === "events_day" || which === "events_day_links_error" || which === "events_day_links_sides"
       ? await import("@/fixtures/events-day-synthetic.json")
     : null;

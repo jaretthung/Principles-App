@@ -29,6 +29,7 @@ import { defineConfig, devices } from "@playwright/test";
 //   3119  fixtures, the principles page with the build session's notes case (library-notes-synthetic.json): a board
 //         note beside a stored note frozen before its reword, and a board entry with no note
 //   3120  live mode for the tutor, against a stand-in with the chat tables (54402) and the fake Anthropic API (54401)
+//   3121  fixtures, the latest day's pack with a VIX change over two sessions (briefs-vix-spans-synthetic.json)
 const FIXTURES = 3100;
 const LIVE = 3101;
 const BROKEN = 3102;
@@ -50,6 +51,7 @@ const LIVE_BOARDS = 3117;
 const LIVE_GUEST = 3118;
 const LIBRARY_NOTES = 3119;
 const LIVE_TUTOR = 3120;
+const VIX_SPANS = 3121;
 const MOCK = 54399;
 const MOCK_BOARDS = 54400;
 const FAKE_ANTHROPIC = 54401;
@@ -239,7 +241,7 @@ export default defineConfig({
       env: { MCA_DATA_SOURCE: "fixtures", MCA_WRITTEN_SAMPLE: sample },
       reuseExistingServer: !process.env.CI,
     })),
-    ...([[GLANCE_STALE_MISSING, "glance_stale_missing"], [NO_DISPLAY, "no_display"], [EVENTS_DAY, "events_day"],
+    ...([[GLANCE_STALE_MISSING, "glance_stale_missing"], [NO_DISPLAY, "no_display"], [EVENTS_DAY, "events_day"], [VIX_SPANS, "vix_spans"],
       [EVENTS_LINKS_ERROR, "events_day_links_error"], [EVENTS_LINKS_SIDES, "events_day_links_sides"]] as const).map(([port, sample]) => ({
       command: `npx next start -p ${port}`,
       url: `http://localhost:${port}/days`,
