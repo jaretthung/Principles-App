@@ -55,6 +55,8 @@ export function DetailPanel({
     // heading waits for the queue: the scroll finds the first link, which is always in view, and moves nothing.
     // Putting the scroll back in the next animation frame is not enough: that frame can come after the sheet has been
     // painted at its top (it sat there for about 160 ms in local WebKit runs).
+    // In development only, where React can run this twice, a scrolled sheet's heading never gets the focus: the second
+    // run finds the first link holding it and takes that for the reader's own.
     let later: ReturnType<typeof setTimeout> | undefined;
     if (theirs || d.scrollTop === 0) focus();
     else {
