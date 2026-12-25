@@ -149,6 +149,64 @@ test.describe("Previous and Next", () => {
     });
   }
 
+  // On its way out Close passes the entry of the first card. When the page was told of that step, it could draw that card
+  // again for a moment (if the day's data came in just as it drew), and leave the focus on that card's tile. That was
+  // one Close in dozens, so this checks what rules it out: nothing on the page hears of the step.
+  test("closing a walk that began on a card's own address: the router never hears of the first card, and hears every Back and Forward of the reader's", async ({ page }) => {
+    // Counts the window's popstate listeners that are called, the router's own among them.
+    await page.addInitScript(() => {
+      const w = window as unknown as { called: number };
+      w.called = 0;
+      const add = window.addEventListener.bind(window), remove = window.removeEventListener.bind(window);
+      const counted = new Map<unknown, EventListener>();
+      window.addEventListener = ((type: string, f: EventListener, o?: boolean | AddEventListenerOptions) => {
+        if (type !== "popstate") return add(type, f, o);
+        const g: EventListener = (e) => { w.called++; f(e); };
+        counted.set(f, g);
+        add(type, g, o);
+      }) as typeof window.addEventListener;
+      window.removeEventListener = ((type: string, f: EventListener, o?: boolean | EventListenerOptions) =>
+        remove(type, counted.get(f) ?? f, o)) as typeof window.removeEventListener;
+    });
+    /** How many listeners one move called. */
+    const heard = async (move: () => Promise<unknown>, after: () => Promise<unknown>) => {
+      await page.evaluate(() => { (window as unknown as { called: number }).called = 0; });
+      await move();
+      await after();
+      return page.evaluate(() => (window as unknown as { called: number }).called);
+    };
+    const shows = async (n: number) => {
+      await expect(sheet(page).locator(".detail__label")).toHaveText(`Card ${n} of ${ids.length}`);
+      await expect(page.locator("#panel-title")).toBeFocused();
+    };
+    const showsDay = async () => {
+      await expect(sheet(page)).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`/days/${DAY}$`));
+    };
+    await page.goto(`/days/${DAY}`);
+    await page.goto(`/days/${DAY}?card=${ids[0]}`);
+    await shows(1);
+    await sheet(page).getByTestId("panel-next").click();
+    await shows(2);
+    // Between the cards, Back is the reader's, though it goes to the very entry Close passes.
+    expect(await heard(() => page.goBack(), () => shows(1))).toBeGreaterThan(1);
+    await sheet(page).getByTestId("panel-next").click();
+    await shows(2);
+    // Close: one, the listener that ends the step there. Two or more, and the router heard of it.
+    expect(await heard(() => sheet(page).getByTestId("detail-close").click(), showsDay)).toBe(1);
+    await expect(page.locator(`#card-${ids[1]} a.tile__link`)).toBeFocused();
+    // Right after it, Forward and Back are the reader's again.
+    expect(await heard(() => page.goForward(), () => shows(2))).toBeGreaterThan(1);
+    expect(await heard(() => page.goBack(), showsDay)).toBeGreaterThan(1);
+    // And on pages without panels.
+    await page.getByRole("link", { name: "Principles", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/principles$/);
+    await page.getByRole("link", { name: "Industries", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/industries$/);
+    expect(await heard(() => page.goBack(), () => expect(page).toHaveURL(/\/principles$/))).toBeGreaterThan(1);
+    expect(await heard(() => page.goForward(), () => expect(page).toHaveURL(/\/industries$/))).toBeGreaterThan(0);
+  });
+
   test("an address with a place in it still opens there; Next from it opens the next card at its top", async ({ page }) => {
     const day = "2024-05-07";
     const cards = cardsOf(day).map(cardId);
