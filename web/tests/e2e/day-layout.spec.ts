@@ -326,7 +326,10 @@ test("a gap between SPY and its index today is a compact notice above the cards"
 // not happen every single time, so the page is opened eight times and must be drawn in each.
 test("a wide day page is drawn while its code is still on the way", async ({ browser, baseURL }, info) => {
   test.setTimeout(60_000);
+  const look = (width: number) => firstFrame(browser, { url: "/days/2024-05-07", width, height: 900, baseURL: baseURL!, userAgent: info.project.use.userAgent });
+  // Under 48rem it was always drawn: blank here means a machine too slow to tell, not the fault.
+  expect(await look(700), "at 700, where it was never blank: this machine is too slow to tell").toBe("drawn");
   const looks: string[] = [];
-  for (let i = 0; i < 8; i++) looks.push(await firstFrame(browser, { url: "/days/2024-05-07", width: 1280, height: 900, baseURL: baseURL!, userAgent: info.project.use.userAgent }));
+  for (let i = 0; i < 8; i++) looks.push(await look(1280));
   expect(looks).toEqual(Array(8).fill("drawn"));
 });
