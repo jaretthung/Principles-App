@@ -5,10 +5,12 @@ sentences that end as sentences do, side by side, in a stretch with RUN of LONG_
 of links, a cookie notice or the first lines of a paid article has no such stretch and gives nothing.
 
 Two sentences side by side are neighbours only when both are long and stand in one such run: in running text the next
-sentence goes on about the same thing; in a list the next line is about something else.
+sentence goes on about the same thing; in a list the next line is about something else. That is the rule for what may
+lend a figure its subject. What is SHOWN, to the check and to the writer, also takes the sentence before and after on
+the same line of the page, however short: "That was wrong." must be seen.
 
 For a sentence, each prose sentence is scored by the figures, names and content words the two share (`Terms`); the
-best PER_PAGE of a page, ties by position, are taken with the neighbour before and after each, so that a "but" or a
+best PER_PAGE of a page, ties by position, are taken with what stands before and after each, so that a "but" or a
 "not" next door is seen. A cut is a passage when it holds one of the sentence's names or figures. A sentence that
 has neither ("Oil prices rose overnight.") is brought to the check by two different words that one page sentence shares
 with it: a content word and one more, which may be a MARKET word. MARKET words alone are never enough: they are on
@@ -90,8 +92,9 @@ def _abbreviation(word: str) -> bool:
 
 def _capitals(text: str) -> list[tuple[str, bool]]:
     """(stem, whether it stands inside the sentence or is an abbreviation) of each word with a capital that may be a
-    name."""
+    name. "Federal Reserve" is read as "Fed": pages print both."""
     out = []
+    text = re.sub(r"\bFederal Reserve\b", "Fed", text)
     for i, m in enumerate(_WORD.finditer(text)):
         w, s = m.group(0), _stem(m.group(0))
         if w[0].isupper() and len(s) >= 2 and s not in _COMMON_NAMES:
@@ -131,11 +134,13 @@ class Page:
 
     @cached_property
     def stretches(self) -> list[list[tuple[int, str]]]:
-        """The prose: stretches of (where it begins, the sentence), in the page's order."""
+        """The prose: stretches of (where it begins, the sentence), in the page's order. The last sentence of a line
+        that goes on from one may lack its stop."""
         out: list[list[tuple[int, str]]] = []
         run: list[tuple[int, str]] = []
         for at, s in [*pages.sentences(self.text), (len(self.text), "")]:
-            if _FINISHED.search(s) and len(s) <= PASSAGE_CHARS:
+            goes_on = bool(run and s) and self._same_line(run[-1], at)
+            if (_FINISHED.search(s) or goes_on) and len(s) <= PASSAGE_CHARS:
                 run.append((at, s))
                 continue
             long = "".join("x" if len(t.split()) >= LONG_WORDS else "." for _, t in run)
@@ -143,6 +148,9 @@ class Page:
                 out.append(run)
             run = []
         return out
+
+    def _same_line(self, one: tuple[int, str], at: int) -> bool:
+        return "\n" not in self.text[one[0] + len(one[1]):at]
 
     @cached_property
     def _prose(self) -> list[tuple[int, int, str, Terms]]:
@@ -188,15 +196,21 @@ class Page:
         return [j for j in (i - 1, i, i + 1)
                 if j == i or (0 <= j < len(run) and run[i] is not None and run[i] == run[j])]
 
+    def _around(self, k: int, i: int) -> list[int]:
+        """What is shown with a sentence: itself, its neighbours, and what stands before and after it on its line."""
+        st, near = self.stretches[k], self._near(k, i)
+        return [j for j in (i - 1, i, i + 1)
+                if j in near or (0 <= j < len(st) and self._same_line(st[min(i, j)], st[max(i, j)][0]))]
+
     def _raw(self, k: int, first: int, last: int) -> str:
         """Sentences `first` to `last` of a stretch as the page prints them, on one line."""
         st = self.stretches[k]
         return " ".join(self.text[st[first][0]:st[last][0] + len(st[last][1])].split()) if first <= last else ""
 
     def _cut(self, k: int, i: int) -> str:
-        """The sentence at `i` with the one before and after it. Over PASSAGE_CHARS, it stays whole and its neighbours
-        give their nearest ends."""
-        first, last = self._near(k, i)[0], self._near(k, i)[-1]
+        """The sentence at `i` with what is around it. Over PASSAGE_CHARS, it stays whole and the others give their
+        nearest ends."""
+        first, last = self._around(k, i)[0], self._around(k, i)[-1]
         whole = self._raw(k, first, last)
         if len(whole) <= PASSAGE_CHARS:
             return whole
@@ -246,7 +260,7 @@ class Page:
         names = frozenset(w for s in pages.sentences(notes) for w, inside in _capitals(s[1])
                           if inside or w in self._names_inside)
         t = Terms(frozenset(N.tokens(notes)), names, _content(notes), _market(notes))
-        ranked = [(k, self._near(k, i)) for k, i in self._ranked(t)]
+        ranked = [(k, self._around(k, i)) for k, i in self._ranked(t)]
         if not ranked:
             ranked = [(k, [i]) for k, st in enumerate(self.stretches) for i in range(len(st))]
         taken: set[tuple[int, int]] = set()

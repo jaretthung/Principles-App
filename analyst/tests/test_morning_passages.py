@@ -53,6 +53,33 @@ def test_the_opposite_meaning_is_in_what_the_check_reads(draft, seen):
     assert any(seen in cut for cut in P.Page(MENU + PROSE).passages(draft))
 
 
+FILL = " The committee will meet again in two weeks and has said little about its plans."
+
+
+@pytest.mark.parametrize("after", ["That was wrong.", "It denied this.", "That was wrong"])
+def test_a_short_correction_on_the_same_line_is_shown(after):
+    said = "Fed Governor Smith said on Tuesday that inflation was 2.9% in October."
+    page = P.Page(f"{MENU}{FILL}{FILL}{FILL} {said} {after}" + "\nMenu")
+    assert page.passages("Governor Smith said inflation was 2.9%.")[0].endswith(f"in October. {after}")
+    assert f"in October. {after}" in page.excerpt("Governor Smith on inflation")
+    before = P.Page(f"{FILL}{FILL}{FILL} {after.rstrip('.')}. {said}")
+    assert f"{after.rstrip('.')}. {said}" in before.passages("Governor Smith said inflation was 2.9%.")[0]
+
+
+def test_a_short_sentence_beside_it_still_lends_a_figure_no_subject():
+    page = P.Page(f"{FILL}{FILL}{FILL} Oil prices fell. The ten-year yield ended the day at 2.9% there.")
+    assert "Oil prices fell. The ten-year" in page.passages("The yield was 2.9%.")[0]
+    assert not page.states_figure("Oil was 2.9%.", FIG)
+
+
+def test_the_fed_and_the_federal_reserve_are_one_name():
+    text = "The Federal Reserve left its plans as they were at the meeting in October."
+    assert P.Page(text + FILL + FILL).passages("Two Fed officials spoke.")
+    assert P.Page(text.replace("Federal Reserve", "Fed") + FILL + FILL).passages("The Federal Reserve met.")
+    assert P.Page(text.replace("Federal Reserve", "Federal Aviation office") + FILL + FILL).passages(
+        "Two Fed officials spoke.") == []
+
+
 def test_a_figure_about_something_else_is_not_the_sentences_figure():
     text = ("Governor Smith spoke at a dinner in Chicago on the outlook for the winter. "
             "She took no questions and left the hall soon after the speech was over. "

@@ -17,7 +17,7 @@ from typing import Any
 from ..brief.verify import EFFORT, MODEL, VERDICTS
 from . import numbers as N
 from .cost import CHECK_CHARS, CHECK_MAX_TOKENS
-from .draft import cites, plain
+from .draft import _slots, cites, plain
 from .passages import PER_SENTENCE, for_sentence
 
 WHAT_HAPPENED_MAX = 3     # a story's what_happened sentences (draft.schema): a headline has at most their passages
@@ -82,6 +82,15 @@ def _items(draft: dict, info: dict[int, dict], per: int) -> list[dict]:
     return out
 
 
+def silent(draft: dict, info: dict[int, dict]) -> dict[str, int]:
+    """Sentence's path -> how many of the pages it cites give it no passage (another one did, or it was removed)."""
+    out = {}
+    for at, _, t in _slots(draft):
+        read = [info[n]["page"] for n in cites(t or "") if n in info and info[n]["page"]]
+        out[at] = sum(1 for page in read if not page.passages(plain(t)))
+    return out
+
+
 def request(its: list[dict]) -> dict:
     return {
         "model": MODEL,
@@ -135,9 +144,11 @@ def run(client, draft: dict, info: dict[int, dict], send_one, record) -> dict:
         else:
             out["ok"] = True
             out["verdicts"] = got
+    without = silent(draft, info)
     for i in its:
         v = out["verdicts"].get(i["id"]) if out["ok"] else None
         out["counts"].append({"at": i["id"], "passages": len(i["passages"]), "characters": sum(map(len, i["passages"])),
+                              "cited_without_passage": without.get(i["id"], 0),
                               "figures": len(N.tokens(i["text"])), "verdict": v or "none"})
         if v != "supported":
             out["errors"].append({"at": i["id"], "rule": "check",

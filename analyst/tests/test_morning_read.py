@@ -168,6 +168,31 @@ def test_a_plain_sentence_is_kept_when_its_page_says_it_and_removed_when_no_page
     assert errors(d, BOTH) == [("quick_hits[0]", "no_passage")]
 
 
+def test_a_short_correction_reaches_the_writer_and_the_check(tmp_path):
+    page = MENU + FED.replace("a little above the goal. ", "a little above the goal. That was wrong. ") + (
+        " The dinner was held by a club of economists that meets there once a year.")
+    c, f = _client(research_reply(), page_reply(page), page_reply(MENU + RATES), write_reply(draft()),
+                   check_reply(SUPPORTED))
+    _go(_store(tmp_path), f)
+    [shown] = [b["text"] for b in c.sent[3]["messages"][0]["content"] if b["text"].startswith("<pages>")]
+    assert "above the goal. That was wrong." in shown
+    its = json.loads(c.sent[4]["messages"][0]["content"][len("<items>\n"):-len("\n</items>")])["items"]
+    said = {i["id"]: i["passages"] for i in its}
+    for at in ("stories[0].what_happened[0]", "stories[0].headline"):
+        assert any("above the goal. That was wrong." in p for p in said[at])
+
+
+def test_a_cited_page_with_no_passage_beside_one_that_has_it_is_counted(tmp_path):
+    d = draft()
+    d["stories"][0]["why"][0] = "The comments bear on the path of policy at the Fed {{source:1}} {{source:2}}."
+    d["stories"][0]["why"][1] = "Governor Smith took no questions {{source:1}} {{source:2}}."
+    _, f = _client(*read_replies(), write_reply(d), check_reply(SUPPORTED))
+    said = []
+    assert _go(_store(tmp_path), f, say=said.append)["action"] == "model"
+    n = {x["at"]: x["cited_without_passage"] for x in _steps(said, "checked")}
+    assert n["stories[0].why[1]"] == 1 and n["stories[0].what_happened[0]"] == 0
+
+
 def test_a_sentence_the_page_contradicts_reaches_the_check_and_its_no_removes_it(tmp_path):
     fell = (" Oil prices fell after two export terminals opened again on the coast. The terminals had been shut for a "
             "week when the storm came in.")
