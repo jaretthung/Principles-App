@@ -97,6 +97,8 @@ describe("the two lead-in passages are set apart with a visible label (reviewer 
   it("the prompt explains every state the day tools return", () => {
     const section = TUTOR_SYSTEM.slice(TUTOR_SYSTEM.indexOf("What the tool states mean:"), TUTOR_SYSTEM.indexOf("How to answer:"));
     for (const state of ['{state:"none"}', "withheld", "not_confirmed", "stale", "missing"]) expect(section).toContain(state);
+    // A change over several sessions is never told as one day's.
+    expect(section).toContain("If a market's change has spans, it covers that many sessions, not one day's:");
   });
 
   it("a general passage naming the same series as the day's move is labelled, apart from the recorded move", () => {

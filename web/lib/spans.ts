@@ -23,9 +23,13 @@ export function spansOf(o: unknown): Spans | null {
   return out.change || out.size ? out : null;
 }
 
-/** The same for a change the pack only counts the sessions of (the 30-year yield): no reason is stored, so none is given. */
+/** A stored count of sessions when it says a change covers more than one; null for one, none, or anything not a count. */
+export const overOne = (n: unknown): number | null => (typeof n === "number" && Number.isInteger(n) && n > 1 ? n : null);
+
+/** The words for a change the pack only counts the sessions of (the 30-year yield): no reason is stored, so none is given. */
 export function countedSpans(n: unknown): string | null {
-  return typeof n === "number" && Number.isInteger(n) && n > 1 ? `This change covers ${n} sessions.` : null;
+  const over = overOne(n);
+  return over === null ? null : `This change covers ${over} sessions.`;
 }
 
 /** The pack's own Markets today row by its id, whatever state it is in; none on a day stored before `display`. */
