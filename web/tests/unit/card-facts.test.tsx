@@ -1,10 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import fixtures from "@/fixtures/briefs.json";
 import real from "@/fixtures/pack-2026-11-24.real.json";
+import vixSpans from "@/fixtures/briefs-vix-spans-synthetic.json";
 import type { Card, DataPack } from "@/lib/types";
 import { beside, lately, otherMarkets, todayOf, whatItIs, type FactsPack } from "@/lib/card-facts";
 import { CardDetail, CardTile } from "@/components/CardView";
+import { DayView } from "@/components/DayView";
+import { getBrief } from "@/lib/briefs";
+
+// The whole day is drawn below, outside a request: its parts that read the address find an empty one.
+vi.mock("next/navigation", async (orig) => ({
+  ...(await orig<typeof import("next/navigation")>()),
+  useSearchParams: () => new URLSearchParams(), usePathname: () => "/", useRouter: () => ({ refresh() {}, push() {}, replace() {} }),
+}));
 
 const REAL = "2026-11-24";
 const packOf = (date: string) =>
@@ -163,10 +172,66 @@ describe("other markets that day", () => {
     }
   });
 
-  it("give each its size against its own usual day, and the VIX in points, bare when the pack holds no size for it", () => {
+  it("give each its size against its own usual swing, and the VIX in points, bare when the pack holds no size for it", () => {
     expect(part(detail(REAL, "size-txn"), "facts-others")).toContain(
-      "Long Treasuries TLT −0.24% 0.4 times its usual day Dollar UUP −0.50% 1.7 times its usual day Oil USO +1.55% 0.4 times its usual day VIX −0.26 points They");
-    expect(part(detail("2024-12-03", "volume-ktos"), "facts-others")).toContain("VIX +2.82 points 2.6 times its usual day");
+      "Long Treasuries TLT −0.24% 0.4 times its usual swing Dollar UUP −0.50% 1.7 times its usual swing Oil USO +1.55% 0.4 times its usual swing VIX −0.26 points They");
+    expect(part(detail("2024-12-03", "volume-ktos"), "facts-others")).toContain("VIX +2.82 points 2.6 times its usual swing");
+    // An ordinary day is under 1: half of a market's days are, since a usual swing is worked out from its middle day.
+    expect(part(detail(REAL, "size-txn"), "facts-others")).toMatch(/Each market’s usual swing is worked out from its own past year; about half of its days are under 0\.7\.$/);
+  });
+
+  // The build session's day with no VIX close for the session before it: spans 2, a change of 11.87 points.
+  const twoDays = { ...(vixSpans.briefs[0]!.data_pack as unknown as DataPack), date: "2024-12-03" };
+  const vixRowIs = (over: Record<string, unknown>): FactsPack => {
+    const p = structuredClone(packOf("2024-12-03")) as unknown as FactsPack & { display: { glance: { rows: Record<string, unknown>[] } } };
+    Object.assign(p.display.glance.rows.find((r) => r.id === "VIX")!, over);
+    return p;
+  };
+
+  it("a VIX change over two sessions is not the day's: it is left out, and the older figure does not bring it back", () => {
+    expect(twoDays.macro_glance?.vix_change).toBeCloseTo(11.87, 2);
+    expect(otherMarkets(twoDays).map((r) => r.id)).toEqual(["TLT", "UUP", "USO"]);
+    // The same on the VIX's own card: no row that would set two days beside the S&P 500's one.
+    const card = cardOf("2024-07-16", "size-vix");
+    expect(beside(card, vixRowIs({ spans: 1 })).map((r) => r.ticker)).toEqual(["VIX", "SPY"]);
+    expect(beside(card, vixRowIs({ spans: 2 }))).toEqual([]);
+  });
+
+  it("nor does it bring back a VIX row the pack marks as an earlier day's or missing", () => {
+    for (const over of [{ stale: true }, { missing: true, change: null }]) {
+      const pack = vixRowIs(over);
+      expect((pack.macro_glance as { vix_change?: number }).vix_change).toBeCloseTo(2.82, 2);
+      expect(otherMarkets(pack).map((r) => r.id), JSON.stringify(over)).toEqual(["TLT", "UUP", "USO"]);
+    }
+  });
+});
+
+describe("the day page hands the card what it needs", () => {
+  beforeEach(() => { vi.stubEnv("MCA_DATA_SOURCE", "fixtures"); });
+  afterEach(() => vi.unstubAllEnvs());
+  const day = async (card: string, change: (p: DataPack) => void = () => {}) => {
+    const brief = structuredClone((await getBrief("2024-10-11"))!);
+    change(brief.data_pack);
+    return renderToStaticMarkup(await DayView({ brief, sp: { card }, at: `/days/${brief.date}` }));
+  };
+
+  it("a price held back that day is on no card of it, though the pack still carries its figure", async () => {
+    const [before, after] = [await day("size-acn"), await day("size-acn", (p) => {
+      p.data_quality = [...p.data_quality, ...["SPY", "TLT"].map((ticker) => ({ ticker, return: null, reason: "no close today" }) as unknown as DataPack["data_quality"][number])];
+    })];
+    expect(part(before, "facts-beside")).toContain("S&P 500 SPY");
+    expect(part(before, "facts-others")).toContain("Long Treasuries TLT");
+    expect(part(after, "facts-beside")).toMatch(/^ACN /);
+    expect(part(after, "facts-beside")).not.toContain("SPY");
+    expect(part(after, "facts-others")).toMatch(/^Other markets that day Dollar UUP/);
+  });
+
+  it("a size card with a written brief doesn't say its figure again in the pack's sentence", async () => {
+    const html = await day("size-acn");
+    expect(html).toContain("card__what--written");
+    expect(html).not.toContain('data-testid="what-happened-pack"');
+    // Another kind keeps it, for practice mode: it says more than the figure.
+    expect(await day("own-way-avgo")).toContain('data-testid="what-happened-pack"');
   });
 });
 

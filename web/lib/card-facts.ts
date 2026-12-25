@@ -21,6 +21,14 @@ export interface FactsPack {
 const rowOf = (rows: unknown, ticker: string) =>
   (Array.isArray(rows) ? rows : []).map(rec).find((r) => r.ticker === ticker);
 
+/** The pack's own row for the VIX, whatever state it is in; none on a day stored before the pack had `display`. */
+const vixRow = (pack: FactsPack) => {
+  const rows = rec(rec(pack.display).glance).rows;
+  return (Array.isArray(rows) ? rows : []).map(rec).find((r) => r.id === "VIX");
+};
+/** The VIX's change covers more than one session (a close is missing in between): not the day's own move. */
+const overSessions = (row: Record<string, unknown> | undefined) => (fin(row?.spans) ?? 1) > 1;
+
 /** A ticker's stored return for the pack's day: the card's own first, then the pack's tables. */
 export function todayOf(card: Card): number | null {
   const d = rec(card.lead.detail);
@@ -77,7 +85,7 @@ export function beside(card: Card, pack: FactsPack): Fact[] {
   const out: Fact[] = [];
   const get = (t: string) => (pack.held?.has(t) ? null : fin(rowOf(pack.glance, t)?.return) ?? fin(rowOf(pack.sector_table, t)?.return));
   if (card.ticker) {
-    const v = todayOf(card);
+    const v = card.ticker === "VIX" && overSessions(vixRow(pack)) ? null : todayOf(card);
     if (v === null) return [];
     out.push({ key: "own", name: "Today", ticker: card.ticker, value: v });
   } else if (card.check === "broken_pair") {
@@ -135,14 +143,16 @@ export function lately(card: Card, packDate: string): Lately | null {
 export interface Other { id: string; name: string; change: number; z: number | null; unit: "pct" | "points" }
 /** The same markets in the same order on every card, none chosen for how well it fits. */
 export function otherMarkets(pack: FactsPack): Other[] {
-  const strip = rec(rec(pack.display).glance).rows;
-  const vix = (Array.isArray(strip) ? strip : []).map(rec).find((r) => r.id === "VIX" && !r.missing && r.stale !== true);
   const out: Other[] = [];
   for (const [id, name] of [["TLT", "Long Treasuries"], ["UUP", "Dollar"], ["USO", "Oil"]] as const) {
     const r = rowOf(pack.glance, id), v = fin(r?.return);
     if (v !== null && !pack.held?.has(id)) out.push({ id, name, change: v, z: fin(r?.z), unit: "pct" });
   }
-  const v = fin(vix?.change) ?? fin(rec(pack.macro_glance).vix_change);
+  // The older figure stands in only where the pack has no VIX row at all: one that is missing, from an earlier day, or
+  // over more than one session is left out, and that figure is the same change without the mark that says so.
+  const vix = vixRow(pack);
+  const v = !vix ? fin(rec(pack.macro_glance).vix_change)
+    : vix.missing || vix.stale === true || overSessions(vix) ? null : fin(vix.change);
   if (v !== null && !pack.held?.has("VIX")) out.push({ id: "VIX", name: "VIX", change: v, z: fin(vix?.z), unit: "points" });
   return out;
 }
