@@ -9,9 +9,10 @@ sentence goes on about the same thing; in a list the next line is about somethin
 
 For a sentence, each prose sentence is scored by the figures, names and content words the two share (`Terms`); the
 best PER_PAGE of a page, ties by position, are taken with the neighbour before and after each, so that a "but" or a
-"not" next door is seen. A cut is a passage when it holds one of the sentence's names or figures, or when its page
-sentence shares two words with it: a content word and one more, which may be a MARKET word ("Oil prices rose": oil,
-prices). MARKET words alone are never enough: they are on every page.
+"not" next door is seen. A cut is a passage when it holds one of the sentence's names or figures. A sentence that
+has neither ("Oil prices rose overnight.") is brought to the check by two different words that one page sentence shares
+with it: a content word and one more, which may be a MARKET word. MARKET words alone are never enough: they are on
+every page.
 
   figure        a typed number (numbers.tokens: digits, sign and unit exactly)
   name          a word or abbreviation of two letters or more with a capital, unless COMMON; the draft sentence's first
@@ -66,8 +67,8 @@ COMMON = frozenset("""
 # Those of them that say what a market did. With a content word they tell a page's sentence from its others.
 MARKET = frozenset("""
     chart climb climbed close closed decline declined decrease decreased drop dropped edged fall fallen fell gain gained
-    growth high higher increase increased jump jumped lose lost lower market price rate rise risen rising rose share
-    slid slip slipped stock trade traded trader trading
+    growth high higher increase increased investor jump jumped lose lost lower market overnight price rate rise risen
+    rising rose share slid slip slipped stock trade traded trader trading
 """.split())
 _COMMON_NAMES = COMMON | {"us", "usa", "the", "it", "in", "on", "at", "an", "as", "by", "of", "to", "or", "if", "he",
                           "she", "we", "and", "but", "for", "its", "his", "her", "not", "no", "am", "pm", "et", "mr",
@@ -211,10 +212,11 @@ class Page:
         """(stretch, place) of each prose sentence whose cut is a passage (the module docstring), the best first."""
         held = {(k, i): x for k, i, _, x in self._prose}
         figures = {f for f in t.figures if f[0] != "date"}
+        plain = not t.names and not figures
         scored = []
         for k, i, _, x in self._prose:
             score = 3 * len(t.figures & x.figures) + 2 * len(t.names & x.names) + len(t.words & x.words)
-            if score and (t.same_subject(x) or any(figures & held[k, j].figures or t.names & held[k, j].names
+            if score and (plain and t.same_subject(x) or any(figures & held[k, j].figures or t.names & held[k, j].names
                                                    for j in self._near(k, i))):
                 scored.append((-score, k, i))
         return [(k, i) for _, k, i in sorted(scored)]

@@ -168,6 +168,19 @@ def test_a_plain_sentence_is_kept_when_its_page_says_it_and_removed_when_no_page
     assert errors(d, BOTH) == [("quick_hits[0]", "no_passage")]
 
 
+def test_a_sentence_the_page_contradicts_reaches_the_check_and_its_no_removes_it(tmp_path):
+    fell = (" Oil prices fell after two export terminals opened again on the coast. The terminals had been shut for a "
+            "week when the storm came in.")
+    d = draft(quick_hits=["Oil prices rose overnight {{source:1}}."])
+    c, f = _client(research_reply(), page_reply(MENU + FED + fell), page_reply(MENU + RATES), write_reply(d),
+                   check_reply({**SUPPORTED, "quick_hits[0]": "contradicted"}))
+    s = _store(tmp_path)
+    out = _go(s, f)
+    assert out["action"] == "model" and [r["where"] for r in out["removed"]] == ["quick_hits[0]"]
+    assert "Oil prices fell" in c.sent[-1]["messages"][0]["content"]
+    assert "Oil prices" not in json.dumps(s.morning_state(DAY)["edition"]["render"])
+
+
 def test_a_figure_beside_another_subject_is_refused(errors):
     other = FED.replace("inflation was 2.9% in October", "inflation had slowed in October") + (
         " A new hall was opened in the city by a grain merchant that week. Its tickets cost 2.9% more than those of "

@@ -108,12 +108,32 @@ def test_market_words_alone_make_no_passage(sentence):
     assert len(mine.market & eggs.market) >= 2 and not mine.same_subject(eggs) and page.passages(sentence) == []
 
 
+def test_a_name_or_a_figure_must_still_be_in_the_page():
+    """The two words are for a sentence that has neither."""
+    page = P.Page(OILS)
+    assert page.passages("Oil prices rose, said OPEC.") == [] and page.passages("Oil prices rose 2.9%.") == []
+    assert page.passages("Oil prices rose on Dec. 24.")               # its date is the figure rule's to refuse
+    assert not page.states_figure("Oil prices rose on Dec. 24.", next(iter(N.tokens("Dec. 24"))))
+
+
+def test_the_two_words_stand_in_one_sentence_of_the_page():
+    text = OILS.replace("Oil prices rose after", "Prices rose after").replace("Crews on", "Oil crews on")
+    assert P.Page(text).passages("Oil prices rose overnight.") == []
+
+
+def test_the_opposite_direction_is_a_passage_too():
+    """Finding is not judging: the check gets it and says no (test_morning_read)."""
+    assert P.Page(OILS.replace("rose", "fell")).passages("Oil prices rose overnight.")
+
+
 def test_one_content_word_alone_makes_no_passage():
     assert P.Page(OILS).passages("The coast was quiet.") == [] and P.Page(OILS).passages("Oil was discussed.") == []
 
 
 def test_every_market_word_is_a_common_one():
     assert P.MARKET < P.COMMON
+    for w in ("market", "stocks", "shares", "prices", "investors", "traders", "overnight", "rose", "fell"):
+        assert P._stem(w) in P.MARKET
 
 
 def test_two_long_lines_that_are_not_three_in_a_row_are_no_neighbours():

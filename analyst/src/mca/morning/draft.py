@@ -294,8 +294,8 @@ def validate(draft: Any, ctx: dict) -> list[dict]:
                                          "that cites a source reports it; our reading goes in `reading`")
             read = {n: info[n]["page"] for n in c if info[n]["page"] is not None}
             if read and not P.for_sentence(p, list(read.values())):
-                err(at, "no_passage", "no passage from its page: the page's text shares no name or figure with the "
-                                      "sentence, nor two of its words")
+                err(at, "no_passage", "no passage from its page: the page's text shares none of the sentence's names "
+                                      "or figures, or, when it has none, no two of its words")
             for tok in N.tokens(p):
                 pool = [x for n, x in read.items() if tok[0] == "date" or st[n] == "fresh"]
                 if not any(x.states_figure(p, tok) for x in pool):
