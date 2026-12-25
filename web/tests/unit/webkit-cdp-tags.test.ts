@@ -32,7 +32,7 @@ function tests(src: string): { header: string; body: string }[] {
 describe("tests the WebKit projects run never open a CDP session untagged", () => {
   it("each test that opens a CDP session (newCDPSession, newBrowserCDPSession) is tagged @cdp, and none sits outside a test", async () => {
     const specs = await webkitSpecs();
-    expect(specs.sort()).toEqual(["day-layout.spec.ts", "sheet-hydration.spec.ts"]);
+    expect(specs.sort()).toEqual(["sheet-halves-report.spec.ts"]);
     for (const f of specs) {
       const src = readFileSync(join(E2E, f), "utf8");
       const first = src.search(/\btest\(/);
