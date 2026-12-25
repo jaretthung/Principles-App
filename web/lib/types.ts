@@ -312,6 +312,9 @@ export interface DataQualityRow {
   ticker: string;
   return: Num;
   reason: string;
+  /** One key per reason the row joins (analyst stats/quality.py REASON_PHRASES), or ["other"]. Rows stored before
+   *  2026-12-05 lack it. */
+  reason_keys?: string[];
 }
 
 export interface SectorRow {

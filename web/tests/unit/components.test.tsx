@@ -2,7 +2,7 @@ import { textOf, withoutPopovers } from "./text";
 import { entry } from "@/lib/glossary";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { DataQuality, isScreenReason } from "@/components/DataQuality";
+import { DataQuality } from "@/components/DataQuality";
 import { Explanation } from "@/components/Explanation";
 import { CardDetail, CardTile } from "@/components/CardView";
 import { Glance } from "@/components/Glance";
@@ -23,30 +23,31 @@ describe("data-quality notice", () => {
   });
   it("lists held-back moves with their reason", () => {
     const html = renderToStaticMarkup(
-      <DataQuality rows={[{ ticker: "XYZ", return: -0.62, reason: "move beyond 45% for a stock" }]} />,
+      <DataQuality rows={[{ ticker: "XYZ", return: -0.62, reason: "move beyond 45% for a stock", reason_keys: ["suspect_move_size"] }]} />,
     );
     expect(html).toContain("Held back until the data is confirmed");
     expect(html).toContain(`XYZ ${MINUS}62.00%`);
-    expect(html).toContain("move beyond 45% for a stock");
+    expect(html).toContain("a bigger one-day move than the checks accept without a second source");
+    expect(html).not.toContain("move beyond 45% for a stock");
   });
 
   // The three groups, each with its own lead (pack rows as stored: a missing close has return null).
-  const NO_CLOSE = "no close today from the provider (last bar 2026-12-01)";
-  const missingRow = (ticker: string) => ({ ticker, return: null, reason: NO_CLOSE });
+  const NO_CLOSE = "no close today from the provider (not in EODHD's bulk file; the per-symbol call had none either)";
+  const missingRow = (ticker: string) => ({ ticker, return: null, reason: NO_CLOSE, reason_keys: ["no_close"] });
   const otherRow = (ticker: string, reason = "delisted overnight; no longer traded") => ({ ticker, return: null, reason });
-  const suspectRow = (ticker: string, r: number) => ({ ticker, return: r, reason: "move beyond 45% for a stock" });
+  const suspectRow = (ticker: string, r: number) => ({ ticker, return: r, reason: "move beyond 45% for a stock", reason_keys: ["suspect_move_size"] });
   const text = (html: string) => withoutPopovers(html).replace(/<[^>]+>/g, "");
   const LEAD_ONE = "No closing price had arrived from the data provider when the evening run saved this day. The next run asks the provider for it again. This day’s cards and checks do not include it either way.";
   const LEAD_MANY = "No closing prices had arrived from the data provider when the evening run saved this day. The next run asks the provider for them again. This day’s cards and checks do not include them either way.";
 
-  it("a stock with no close: the no-close lead, its name, the provider's reason, and no figure or data-error line", () => {
+  it("a stock with no close: the no-close lead and its name, with nothing after it: no stored sentence, figure or data-error line", () => {
     const html = renderToStaticMarkup(<DataQuality rows={[missingRow("AES")]} names={{ AES: "AES Corp" }} />);
     expect(html).toContain('data-testid="dq-missing"');
     expect(html).not.toMatch(/data-testid="dq-(suspect|other)"/);
     expect(text(html)).toContain(LEAD_ONE);
     expect(text(html)).not.toContain("is added on the next run");
     expect(text(html)).toContain("AES Corp (AES)");
-    expect(html).toContain(`<span class="dq__reason">${NO_CLOSE}</span>`);
+    expect(html).toContain("<li>AES Corp (AES)</li>");
     expect(text(html)).not.toMatch(/data error|n\/a|%/);
   });
 
@@ -54,7 +55,7 @@ describe("data-quality notice", () => {
     const html = renderToStaticMarkup(<DataQuality rows={[missingRow("AES"), missingRow("TECH")]} names={{ AES: "AES Corp" }} />);
     expect(text(html)).toContain(LEAD_MANY);
     expect(text(html)).toContain("AES Corp (AES)");
-    expect(html).toMatch(/<li>TECH: <span class="dq__reason">/);
+    expect(html).toContain("<li>TECH</li>");
     expect(text(html)).not.toMatch(/data error|n\/a/);
   });
 
@@ -69,11 +70,11 @@ describe("data-quality notice", () => {
     expect(two).toContain("These names were left out of this day’s checks.");
   });
 
-  it("a no-close reason worded differently lands in the neutral group, never under a lead that could contradict it", () => {
-    const html = renderToStaticMarkup(<DataQuality rows={[otherRow("AES", "No close from the provider today")]} />);
+  it("a no-close sentence with no key lands in the neutral group as stored: the page goes by the key", () => {
+    const html = renderToStaticMarkup(<DataQuality rows={[otherRow("AES", NO_CLOSE)]} />);
     expect(html).toContain('data-testid="dq-other"');
     expect(html).not.toContain('data-testid="dq-missing"');
-    expect(text(html)).toContain("AES: No close from the provider today");
+    expect(text(html)).toContain(`AES: ${NO_CLOSE.replace("'", "&#x27;")}`);
   });
 
   it("suspect moves only: the data-error lead with each figure, singular and plural", () => {
@@ -108,68 +109,83 @@ describe("data-quality notice", () => {
   });
 });
 
-describe("held-back moves with a figure: the data-error lead only for the suspicious-move screen's reasons", () => {
-  // The reasons as the analyst writes them (stats/quality.py suspect_moves joins its parts with "; ";
-  // jobs.py writes the re-fetch reason). If either side rewords them, this pins the change.
-  const SCREEN = [
-    "move beyond 45% for a stock",
-    "move beyond 150% for a volatility",
-    "move beyond 15% for a equity_index",
-    "move beyond 30% for a industry",
-    "price ratio matches a common split",
-    "stale price with zero volume",
-    "move beyond 45% for a stock; price ratio matches a common split",
-  ];
-  const REFETCH = "history not re-fetched after a split or dividend (EODHD: 503); adjusted closes are on the old basis";
+describe("held-back names in plain words, by the analyst's reason keys", () => {
+  // Sentences and keys as the analyst stores them (stats/quality.py suspect_moves and reason_keys, jobs.py).
+  const MOVE = "move beyond 45% for a stock", SPLIT = "price ratio matches a common split", STALE = "stale price with zero volume";
+  const NO_CLOSE = "no close today from the provider (not in EODHD's bulk file; the per-symbol call had none either)";
+  const REFETCH = "history not re-fetched after a split or dividend; adjusted closes are on the old basis";
+  const BIG = "a bigger one-day move than the checks accept without a second source";
+  const LIKE_SPLIT = "a move the size a stock split would make, so the price may not be adjusted for one";
+  const SAME_PRICE = "the same price as the day before, with no trades recorded";
+  const UNSETTLED = "how a dividend or split belongs in its price history is not settled yet";
   const text = (html: string) => withoutPopovers(html).replace(/<[^>]+>/g, "");
+  const show = (reason: string, reason_keys: unknown, ret: number | null = 0.031) =>
+    renderToStaticMarkup(<DataQuality rows={[{ ticker: "KRE", return: ret, reason, reason_keys: reason_keys as string[] }]} names={{ KRE: "Regional banks" }} />);
+  const group = (html: string) => [...html.matchAll(/data-testid="dq-(\w+)"/g)].map((m) => m[1]);
+  const LEFT_OUT = "This name was left out of this day’s checks.";
 
-  it.each(SCREEN)("the screen's reason %j is a data error, with its figure", (reason) => {
-    expect(isScreenReason(reason)).toBe(true);
-    const html = renderToStaticMarkup(<DataQuality rows={[{ ticker: "XYZ", return: -0.62, reason }]} />);
-    expect(html).toContain('data-testid="dq-suspect"');
-    expect(text(html)).toContain(`XYZ ${MINUS}62.00%: ${reason}`);
+  it.each([
+    [MOVE, ["suspect_move_size"], BIG],
+    ["move beyond 15% for a equity_index", ["suspect_move_size"], BIG],
+    [SPLIT, ["suspect_split_ratio"], LIKE_SPLIT],
+    [STALE, ["suspect_stale_volume"], SAME_PRICE],
+    [`${MOVE}; ${SPLIT}`, ["suspect_move_size", "suspect_split_ratio"], `${BIG}; and ${LIKE_SPLIT}`],
+  ])("%j: a suspect move, with its figure", (reason, keys, words) => {
+    const html = show(reason, keys);
+    expect(group(html)).toEqual(["suspect"]);
+    expect(html).toContain(`<span class="num">KRE +3.10%</span>: ${words}</li>`);
   });
 
   it.each([
-    REFETCH,
-    "held back by the run that saved the day",
-    "move beyond 45% for a stock; adjusted closes are on the old basis",
-    "Move beyond 45% for a stock",
-    "",
-  ])("any other reason with a figure, %j, is left out of the checks with no figure", (reason) => {
-    expect(isScreenReason(reason)).toBe(false);
-    const html = renderToStaticMarkup(<DataQuality rows={[{ ticker: "KRE", return: 0.031, reason }]} names={{ KRE: "Regional banks" }} />);
-    expect(html).toContain('data-testid="dq-other"');
-    expect(html).not.toMatch(/data-testid="dq-(suspect|missing)"/);
-    expect(text(html)).toContain("This name was left out of this day’s checks.");
-    expect(text(html)).toContain("Regional banks (KRE)");
-    expect(text(html)).not.toMatch(/3\.10%|%:|data error/);
+    [REFETCH, ["refetch_failed"], "it had a split or dividend, and its price history has not been brought into line with it yet"],
+    ["payout not applied: date dispute; held since 2026-12-22, night 3", ["payout_not_applied"], UNSETTLED],
+    ["payout not applied: waiting, no close on the ex-date; since 2026-12-22, night 1", ["payout_not_applied"], UNSETTLED],
+    ["payout not confirmed: list only; held since 2026-12-22, night 12", ["payout_not_confirmed"], "a dividend is listed for it, but its price history does not confirm it yet"],
+    ["close not confirmed: price correction over the bound", ["close_not_confirmed"], "a later read of its price history gave a different close from the one stored, for this day or the trading day before; which is right is not confirmed yet"],
+    ["held back by the run that saved the day", ["held_back_by_saving_run"], "held back when this day was saved; no reason was recorded"],
+  ])("%j: left out of the checks, with no figure though one is stored", (reason, keys, words) => {
+    const html = show(reason, keys);
+    expect(group(html)).toEqual(["other"]);
+    expect(text(html)).toContain(LEFT_OUT);
+    expect(html).toContain(`<li>Regional banks (KRE): <span class="dq__reason">${words}</span></li>`);
+    expect(text(html)).not.toMatch(/3\.10%|data error/);
   });
 
-  // jobs.NO_CLOSE exactly. Re-analysed after the close arrived later, the same reason can carry a number.
-  const NO_CLOSE_EXACT = "no close today from the provider (not in EODHD's bulk file; the per-symbol call had none either)";
-  it.each([[null], [0.012]])("the run's no-close reason, with return %j, is in the no-close group and shows no figure", (ret) => {
-    const html = renderToStaticMarkup(<DataQuality rows={[{ ticker: "HLT", return: ret, reason: NO_CLOSE_EXACT }]} names={{ HLT: "Hilton" }} />);
-    expect(html).toContain('data-testid="dq-missing"');
-    expect(html).not.toMatch(/data-testid="dq-(suspect|other)"/);
-    expect(text(html)).toContain("Hilton (HLT): no close today from the provider");
-    expect(text(html)).not.toMatch(/1\.20%|data error/);
+  // Re-analysed after the close arrived later, a no-close row can carry a number.
+  it.each([[null], [0.012]])("no close, with return %j: the no-close group, the name alone, no figure", (ret) => {
+    const html = show(NO_CLOSE, ["no_close"], ret);
+    expect(group(html)).toEqual(["missing"]);
+    expect(html).toContain("<li>Regional banks (KRE)</li>");
   });
 
-  it("a mixed day: a screen suspect keeps its figure; a re-fetch failure with a number sits with the other left-out names", () => {
-    const html = renderToStaticMarkup(
-      <DataQuality rows={[
-        { ticker: "XYZ", return: -0.62, reason: "move beyond 45% for a stock" },
-        { ticker: "KRE", return: 0.031, reason: REFETCH },
-        { ticker: "ZZZ", return: null, reason: "delisted overnight" },
-      ]} />,
-    );
-    const at = (id: string) => html.indexOf(`data-testid="${id}"`);
-    const other = text(html.slice(at("dq-other"), at("dq-suspect")));
-    expect(other).toContain("These names were left out of this day’s checks.");
-    expect(other).toMatch(/KRE[\s\S]*ZZZ/);
-    expect(other).not.toContain("%");
-    expect(text(html.slice(at("dq-suspect")))).toContain(`XYZ ${MINUS}62.00%`);
+  it.each([
+    ["a known part joined to a new one", "move beyond 15% for a equity_index; something new", ["suspect_move_size"]],
+    ["a new part first", `something new; ${MOVE}`, ["suspect_move_size"]],
+    ["a known phrase not at the beginning", `something new; ${REFETCH}`, ["refetch_failed"]],
+    ["a known phrase later in the same part", "this day: payout not applied: date dispute", ["payout_not_applied"]],
+    ["a screen part with more words", `${MOVE} fund`, ["suspect_move_size"]],
+    ["a screen part beside a key of another kind", `${STALE}; ${REFETCH}`, ["suspect_stale_volume", "refetch_failed"]],
+    ["two keys, neither of the screen's", `${REFETCH}; held back by the run that saved the day`, ["refetch_failed", "held_back_by_saving_run"]],
+    ["keys in another order than the parts", `${MOVE}; ${SPLIT}`, ["suspect_split_ratio", "suspect_move_size"]],
+    ["the key \"other\"", "delisted overnight", ["other"]],
+    ["a known key beside \"other\"", REFETCH, ["refetch_failed", "other"]],
+    ["no key", MOVE, []],
+    ["the field missing", MOVE, undefined],
+    ["the field of another shape", NO_CLOSE, "no_close"],
+    ["a key the page doesn't know", "a reason of tomorrow", ["a_key_of_tomorrow"]],
+    ["a known key beside one it doesn't know", `${MOVE}; a reason of tomorrow`, ["suspect_move_size", "a_key_of_tomorrow"]],
+  ])("%s: the stored sentence, whole, in the neutral group, with no figure", (_, reason, keys) => {
+    const html = show(reason, keys);
+    expect(group(html)).toEqual(["other"]);
+    expect(text(html).replace(/&#x27;/g, "'")).toContain(`${LEFT_OUT}Regional banks (KRE): ${reason}`);
+    expect(text(html)).not.toMatch(/3\.10%|data error/);
+  });
+
+  it("a suspect move stored without a number has none to show: left out of the checks, in the same words", () => {
+    const html = show(MOVE, ["suspect_move_size"], null);
+    expect(group(html)).toEqual(["other"]);
+    expect(text(html)).toContain(`Regional banks (KRE): ${BIG}`);
+    expect(text(html)).not.toMatch(/n\/a|%/);
   });
 });
 

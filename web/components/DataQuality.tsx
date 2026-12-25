@@ -3,35 +3,75 @@ import { pct } from "@/lib/format";
 import { named } from "@/lib/provenance";
 
 /**
+ * The suspicious-move screen's reasons, by the key the analyst stores (stats/quality.py REASON_PHRASES): the part each
+ * writes, matched whole, and the page's words for it. Only the screen joins reasons, its parts with "; ".
+ */
+export const SCREEN: Readonly<Record<string, { part: RegExp; words: string }>> = {
+  suspect_move_size: { part: /^move beyond \d+% for an? [a-z_]+$/, words: "a bigger one-day move than the checks accept without a second source" },
+  suspect_split_ratio: { part: /^price ratio matches a common split$/, words: "a move the size a stock split would make, so the price may not be adjusted for one" },
+  suspect_stale_volume: { part: /^stale price with zero volume$/, words: "the same price as the day before, with no trades recorded" },
+};
+/**
+ * Every other reason, by its key: the phrase its stored sentence begins with, and words true of every case the key
+ * covers (a payout is held for a dozen reasons; a re-fetch can fail with the history fetched). Null where the group's
+ * own lead has said it already.
+ */
+export const HOLDS: Readonly<Record<string, { begins: string; words: string | null }>> = {
+  no_close: { begins: "no close today", words: null },
+  refetch_failed: { begins: "history not re-fetched after a split or dividend", words: "it had a split or dividend, and its price history has not been brought into line with it yet" },
+  held_back_by_saving_run: { begins: "held back by the run that saved the day", words: "held back when this day was saved; no reason was recorded" },
+  payout_not_applied: { begins: "payout not applied", words: "how a dividend or split belongs in its price history is not settled yet" },
+  payout_not_confirmed: { begins: "payout not confirmed", words: "a dividend is listed for it, but its price history does not confirm it yet" },
+  close_not_confirmed: { begins: "close not confirmed", words: "a later read of its price history gave a different close from the one stored, for this day or the trading day before; which is right is not confirmed yet" },
+};
+
+/**
+ * Which of the two lists the row's keys are from, when they account for its stored sentence; else null, and the
+ * sentence is shown as stored. The analyst gives a sentence with one known part and one new part the known key alone,
+ * so by the keys alone the page would drop the new part, and could show a figure it should not.
+ */
+function known(r: DataQualityRow): { from: "screen" | "holds"; keys: string[] } | null {
+  const keys = Array.isArray(r.reason_keys) ? r.reason_keys : [];
+  const reason = typeof r.reason === "string" ? r.reason : "";
+  const [only] = keys;
+  if (keys.length === 1 && Object.hasOwn(HOLDS, only!)) return reason.startsWith(HOLDS[only!]!.begins) ? { from: "holds", keys } : null;
+  const parts = reason.split("; ");
+  const screen = keys.length === parts.length && keys.every((k, i) => Object.hasOwn(SCREEN, k) && SCREEN[k]!.part.test(parts[i]!));
+  return screen ? { from: "screen", keys } : null;
+}
+
+/** The page's words for the row, or its stored sentence, whole. */
+function holdText(r: DataQualityRow): string | null {
+  const k = known(r);
+  if (!k) return r.reason;
+  return k.from === "holds" ? HOLDS[k.keys[0]!]!.words : k.keys.map((key) => SCREEN[key]!.words).join("; and ");
+}
+
+/**
  * Moves held back from the checks, shown above the cards because they change what the cards mean.
  * Three groups share the box, each with its own lead, so a lead never contradicts the reason beside it:
- *  - no close: the run's reason says no close came today (analyst jobs.NO_CLOSE). Keyed on the reason, not
- *    on `return: null`: a day re-analysed after the close arrived later keeps the reason with a number. The
- *    row names the stock and shows no figure either way;
- *  - a suspect move: a number, and every part of the reason is one the suspicious-move screen writes
- *    (analyst stats/quality.py suspect_moves, parts joined with "; "), so the figure is shown;
- *  - anything else: left out for another reason (a failed split re-fetch, a price-basis reason, a reason
- *    this page does not recognise), shown with its reason and no figure, since a figure on a wrong price
- *    basis is not a move to show. If the analyst ever rewords a reason, its rows land here: the safe failure.
- * No new read: all three come from the pack's data_quality rows as stored.
+ *  - no close: no close came that evening. Keyed on the reason, not on `return: null`: a day re-analysed after the
+ *    close arrived later keeps the reason with a number. The row names the stock and shows no figure either way;
+ *  - a suspect move: a number, and every part of the reason is one the suspicious-move screen writes, so the figure is
+ *    shown;
+ *  - anything else: left out for another reason (a price on the wrong basis, or a reason this page does not know),
+ *    shown with its reason and no figure, since a figure on a wrong price basis is not a move to show. A reason the
+ *    analyst adds or rewords lands here, in the stored words: the safe failure.
  */
-export const NO_CLOSE_PREFIX = "no close today";
-/** The parts of a reason the suspicious-move screen writes (stats/quality.py), each matched whole. */
-const SCREEN_PARTS = [/^move beyond \d+% for an? [a-z_]+$/, /^price ratio matches a common split$/, /^stale price with zero volume$/];
-export const isScreenReason = (reason: unknown): boolean =>
-  typeof reason === "string" && reason.split("; ").every((part) => SCREEN_PARTS.some((re) => re.test(part)));
-
 export function DataQuality({ rows, names }: { rows: DataQualityRow[]; names?: Record<string, unknown> | null }) {
   if (!rows.length) return null;
-  const missing = rows.filter((r) => typeof r.reason === "string" && r.reason.startsWith(NO_CLOSE_PREFIX));
-  const suspect = rows.filter((r) => !missing.includes(r) && typeof r.return === "number" && isScreenReason(r.reason));
+  const missing = rows.filter((r) => known(r)?.keys[0] === "no_close");
+  const suspect = rows.filter((r) => typeof r.return === "number" && known(r)?.from === "screen");
   const other = rows.filter((r) => !missing.includes(r) && !suspect.includes(r));
-  const item = (r: DataQualityRow) => (
-    <li key={r.ticker}>
-      {named(r.ticker, names)}
-      {r.reason && <>: <span className="dq__reason">{r.reason}</span></>}
-    </li>
-  );
+  const item = (r: DataQualityRow) => {
+    const why = holdText(r);
+    return (
+      <li key={r.ticker}>
+        {named(r.ticker, names)}
+        {why && <>: <span className="dq__reason">{why}</span></>}
+      </li>
+    );
+  };
   return (
     <section className="notice" aria-labelledby="dq-title" data-testid="data-quality">
       <h2 id="dq-title">Held back until the data is confirmed</h2>
@@ -60,7 +100,7 @@ export function DataQuality({ rows, names }: { rows: DataQualityRow[]; names?: R
           <ul>
             {suspect.map((r) => (
               <li key={r.ticker}>
-                <span className="num">{r.ticker} {pct(r.return)}</span>: {r.reason}
+                <span className="num">{r.ticker} {pct(r.return)}</span>: {holdText(r)}
               </li>
             ))}
           </ul>
