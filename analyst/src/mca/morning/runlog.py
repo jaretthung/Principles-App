@@ -43,6 +43,13 @@ def lock(usage: list[dict]) -> str:
     return "settled" if any(r["kind"] == "settled" and r["reservation"] == held[0]["id"] for r in usage) else "open"
 
 
+def render_hash(r: dict | None) -> str | None:
+    if not r:
+        return None
+    return "sha256:" + hashlib.sha256(json.dumps(r, sort_keys=True, separators=(",", ":"),
+                                                 ensure_ascii=False, default=str).encode()).hexdigest()
+
+
 def _size(text: str) -> dict:
     b = text.encode("utf-8", "surrogatepass")   # a feed's title can hold half a character; a log line never stops a run
     return {"bytes": len(b), "sha256": hashlib.sha256(b).hexdigest()}

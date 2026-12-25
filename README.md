@@ -245,12 +245,29 @@ workflow command or a new line (`analyst/src/mca/morning/runlog.py`).
   recorded: it may have been billed for an amount the run cannot know. The
   run then saves code's edition (unless a model or withheld edition is
   stored), and fails with one line saying the reservation is open.
+- **The stop.** After an edition that went wrong, no run pays for another, on
+  any date, until a person has looked (`analyst/src/mca/morning/stop.py`).
+  What stops: too few pages read; over half of the last draft's sentences
+  gone from the page; a run that paid and still ended in code's edition; a
+  reservation still open; and a withheld model edition. `--force` and
+  `--second-paid` do not pass a stop. Meanwhile code writes the edition, free,
+  with reason `morning_off`; the usage entry's `error` names the stops, and is
+  empty when the switch itself is off. A dry run prints a line that begins
+  `stopped:`.
+- **Clearing a stop.** Someone reads the edition that stopped, and the owner
+  says yes. Then `mca morning --clear-stop DATE` adds one free row that names
+  what it clears, and prints it. It clears only what stands at that moment,
+  and it refuses while a reservation of that date is open. An edition that is
+  shown again and then withheld again, unchanged, stays cleared.
 - **Closing a reservation a run left open** (it died mid-call): insert one
   `morning_usage` row naming it, with the same date and gen. Make it
-  'settled' with what the provider's console shows was billed, or 'released'
-  (cost 0) only when nothing was billed, which frees the date. Never update
-  or delete a row. Until it is closed, that date gets no paid edition except
-  by a hand second_paid run.
+  'settled' with what the provider's console shows was billed:
+  `insert into morning_usage (date, kind, gen, reservation, cost_usd, entry)
+  select date, 'settled', gen, id, BILLED, '{"run": "morning", "stop":
+  ["died"]}' from morning_usage where id = 'RESERVATION';`. The stop then
+  stands until it is cleared. Make it 'released' (cost 0) only when nothing
+  was billed: that frees the date and ends the stop. Never update or delete a
+  row. Until it is closed, no date gets a paid edition.
 
 **Where an edition's facts come from.** The searches give addresses, not
 text a program can read, so between the searches and the writing code reads
@@ -273,7 +290,7 @@ own words:
   call, code writes the edition, and the usage entry's `error` says why.
 - The run's last line gives the pages found, tried, read and readable.
   `too_few yes` means under three readable pages, or under half of those
-  tried: no further paid edition until a person has looked. It also counts
+  tried: it stops the next paid edition (above). The line also counts
   the gists (the line under each source): asked of the independent check,
   and not printed. A gist that is not printed changes nothing else.
 - A paid run prints `morning run ...` lines with its counts: queries and pages

@@ -15,6 +15,7 @@ from mca.morning import contract as C
 from mca.morning import cost, pack, pages
 from mca.morning import render as R
 from mca.morning import run as M
+from mca.morning import stop
 from test_send import FakeClient, _msg, _Stream, _text
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -128,6 +129,11 @@ def _go(s, factory, **kw):
     return M.run(s, DAY, factory, **kw)
 
 
+def _looked(s) -> None:
+    """A person looked at the date's edition and cleared its stop (these runs read two pages, which is too few)."""
+    assert stop.clear(s, DAY, NOW)["ok"]
+
+
 def test_a_model_edition_is_written_checked_and_its_spend_settled(tmp_path):
     s = _store(tmp_path)
     c, f = _client(*read_replies(), write_reply(draft()), check_reply(SUPPORTED))
@@ -156,9 +162,10 @@ def test_a_model_edition_is_kept_and_force_does_not_lift_the_one_paid_run(tmp_pa
     called = []
     kept = _go(s, lambda: called.append(1))
     assert kept["action"] == "kept" and not called
+    _looked(s)
     forced = _go(s, lambda: called.append(1), force=True)
     assert forced["action"] == "kept" and "already holds" in forced["note"] and not called
-    assert [x["kind"] for x in s.morning_state(DAY)["usage"]] == ["reserved", "settled"]
+    assert [x["kind"] for x in s.morning_state(DAY)["usage"]] == ["reserved", "settled", "code"]
     assert s.morning_state(DAY)["edition"]["written_by"] == "model"
 
 
@@ -166,13 +173,14 @@ def test_second_paid_passes_the_lock_and_records_the_replaced_render(tmp_path):
     s = _store(tmp_path)
     _go(s, _client(*read_replies(), write_reply(draft()), check_reply(SUPPORTED))[1])
     before = M.render_hash(s.morning_state(DAY)["edition"]["render"])
+    _looked(s)
     out = _go(s, _client(*read_replies(), write_reply(draft()), check_reply(SUPPORTED))[1], force=True,
               second_paid=True)
     assert out["action"] == "model"
     rows = s.morning_state(DAY)["usage"]
-    assert [(x["kind"], x["second_paid"]) for x in rows] == [("reserved", False), ("settled", False),
+    assert [(x["kind"], x["second_paid"]) for x in rows] == [("reserved", False), ("settled", False), ("code", False),
                                                             ("reserved", True), ("settled", False)]
-    assert rows[3]["entry"]["replaced_render_hash"] == before
+    assert rows[4]["entry"]["replaced_render_hash"] == before
 
 
 def test_a_model_edition_is_never_replaced_by_codes(tmp_path):
@@ -182,11 +190,12 @@ def test_a_model_edition_is_never_replaced_by_codes(tmp_path):
     called = []
     off = _go(s, lambda: called.append(1), force=True, env={"MCA_MORNING": "off", "MCA_WRITER": "on"})
     assert off["action"] == "kept" and "morning_off" in off["note"] and not called
+    _looked(s)
     failed = _go(s, _client(*read_replies(), *[_msg([], stop="refusal", model=cost.WRITE_MODEL)] * 2)[1],
                  force=True, second_paid=True)
     assert failed["action"] == "kept" and not failed["ok"] and "failed" in failed["note"] and failed["spent_usd"] > 0
     assert s.morning_state(DAY)["edition"]["render"] == before
-    assert [x["kind"] for x in s.morning_state(DAY)["usage"]] == ["reserved", "settled", "reserved", "settled"]
+    assert [x["kind"] for x in s.morning_state(DAY)["usage"]] == ["reserved", "settled", "code", "reserved", "settled"]
 
 
 def test_a_run_that_spent_nothing_is_released_and_retried(tmp_path):
@@ -213,6 +222,7 @@ def test_a_spent_run_that_failed_holds_the_date(tmp_path):
                      _msg([], stop="refusal", model=cost.WRITE_MODEL)]
     out = _go(s, _client(*research_only)[1])
     assert out["action"] == "code" and out["reason"] == "failed" and out["spent_usd"] > 0
+    _looked(s)
     called = []
     again = _go(s, lambda: called.append(1))
     assert again["action"] == "code" and again["reason"] == "guard" and not called
@@ -233,7 +243,8 @@ def test_an_unclosed_reservation_holds_the_date_and_counts_at_its_estimate(tmp_p
     s.record_morning_usage({"date": DAY, "at": NOW, "kind": "reserved", "cost_usd": 1.25, "entry": {}})
     assert s.morning_spend(NOW) == 1.25 and s.total_month_spend(NOW) == pytest.approx(1.25)
     called = []
-    assert _go(s, lambda: called.append(1))["reason"] == "guard" and not called
+    out = _go(s, lambda: called.append(1), second_paid=True)       # an open reservation stops every date's paid run
+    assert out["reason"] == "morning_off" and f"{DAY} open" in out["usage"]["error"] and not called
 
 
 def _withhold(root):
@@ -329,7 +340,7 @@ def test_a_research_stream_that_dies_mid_call_leaves_the_reservation_open_and_ho
     assert s.morning_spend(NOW) == pytest.approx(out["estimate_usd"]["high"], abs=1e-6)
     called = []
     again = _go(s, lambda: called.append(1))
-    assert again["reason"] == "guard" and "already holds" in again["usage"]["error"] and not called
+    assert again["reason"] == "morning_off" and f"{DAY} open" in again["usage"]["error"] and not called
 
 
 def test_a_write_stream_that_dies_after_research_was_recorded_leaves_the_reservation_open(tmp_path):
@@ -338,11 +349,11 @@ def test_a_write_stream_that_dies_after_research_was_recorded_leaves_the_reserva
     c = Faulty([*read_replies(), BROKEN])
     out = _go(s, lambda: c)
     assert out["action"] == "code" and out["reason"] == "unreachable" and out["spent_usd"] > 0 and len(c.sent) == 4
-    assert f"a reservation for {DAY} is open" in out["error"] and "second_paid" in out["error"]
+    assert f"a reservation for {DAY} is open" in out["error"] and "no date gets a paid edition" in out["error"]
     assert [x["kind"] for x in s.morning_state(DAY)["usage"]] == ["reserved"]
     assert s.morning_state(DAY)["edition"]["reason"] == "unreachable"
     called = []
-    assert _go(s, lambda: called.append(1))["reason"] == "guard" and not called
+    assert _go(s, lambda: called.append(1))["reason"] == "morning_off" and not called
 
 
 def test_a_check_stream_that_dies_mid_call_leaves_the_reservation_open(tmp_path):

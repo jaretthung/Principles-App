@@ -15,6 +15,7 @@ from mca import cli
 from mca import store as st
 from mca.morning import cost, leads, pack, pages, request, runlog
 from mca.morning import run as M
+from mca.morning import stop
 from test_morning_run import (
     BASIS,
     DAY,
@@ -158,6 +159,7 @@ def test_a_paid_run_prints_the_same_line_before_it_reserves_or_calls(tmp_path):
 
     assert _go(s, factory, say=say)["action"] == "model"
     assert _facts(said[0]) == dry and all(x.startswith(f"{runlog.STEP} ") for x in said[1:])
+    assert stop.clear(s, DAY, NOW)["ok"]          # two pages read is too few: the dry run would say it first
     f = _dry(s, tmp_path)
     assert f["edition"] == {"status": "ok", "written_by": "model"} and f["lock"] == "settled"
     assert f["month_usd"]["mornings"] == f["month_usd"]["everything"] > 0

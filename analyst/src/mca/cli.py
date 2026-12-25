@@ -859,23 +859,57 @@ def _month_total_line(store) -> float:
 SECOND_PAID_SWITCH = "MCA_SECOND_PAID"   # set to 1 only by manual.yml's second_paid box (with send, task morning)
 
 
+def _own_date(a, flag: str) -> str | None:
+    """The date `mca morning --withhold` or `--clear-stop` was given, or None (said why) when it is not one or when
+    anything else was asked for too."""
+    from datetime import date
+
+    from .morning.runlog import plain
+
+    name, other = {"withhold": ("--withhold", a.clear_stop), "clear_stop": ("--clear-stop", a.withhold)}[flag]
+    if a.date or a.send or a.force or a.second_paid or a.probe or other is not None:
+        print(f"{name} takes its own date and stands alone: no --date, --send, --force, --second-paid, --probe, "
+              "--withhold or --clear-stop beside it. Nothing changed.")
+        return None
+    try:
+        return date.fromisoformat(getattr(a, flag)).isoformat()
+    except ValueError:
+        print(plain(f"{name} needs a date as YYYY-MM-DD, not {getattr(a, flag)!r}. Nothing changed."))
+        return None
+
+
+def _clear_stop(a, s) -> int:
+    """`mca morning --clear-stop DATE`: record that a person has looked at what stopped the paid editions on DATE
+    (mca.morning.stop). One free row; no model or provider call."""
+    from .morning import stop
+    from .morning.runlog import plain
+
+    day = _own_date(a, "clear_stop")
+    if day is None:
+        return 2
+    store = _store(s)
+    if not store.has_morning_tables():
+        print(f"::error::{day}: migration 20261209001600 is not applied. Nothing written.")
+        return 1
+    out = stop.clear(store, day)
+    for x in out["clears"]:
+        print(plain(f"{day}: cleared {x['reason']} ({x['source']})"))
+    if not out["ok"]:
+        print(f"::error::{day}: {plain(out['note'])}.")
+        return 1
+    left = stop.why(store)
+    print(plain(f"{day}: {out['note']}. " + (f"Other dates still stand. {left}" if left else "No stop stands now.")))
+    return 0
+
+
 def _withhold_morning(a, s) -> int:
     """`mca morning --withhold DATE`: hide the date's stored edition from the page. One update of its status; no model
     or provider call, nothing deleted. It fails when there is nothing to hide, so no one believes a date is held
     when it is not."""
-    from datetime import date
+    from .morning.runlog import plain, render_hash
 
-    from .morning.run import render_hash
-    from .morning.runlog import plain
-
-    if a.date or a.send or a.force or a.second_paid or a.probe:
-        print("--withhold takes its own date and goes with none of --date, --send, --force, --second-paid and --probe. "
-              "Nothing changed.")
-        return 2
-    try:
-        day = date.fromisoformat(a.withhold).isoformat()
-    except ValueError:
-        print(plain(f"--withhold needs a date as YYYY-MM-DD, not {a.withhold!r}. Nothing changed."))
+    day = _own_date(a, "withhold")
+    if day is None:
         return 2
     store = _store(s)
 
@@ -906,9 +940,12 @@ def cmd_morning(a, s) -> int:
     plan written to --reports; nothing sent, nothing saved. --send writes and saves the date's edition (paid at
     most once a date unless --second-paid); it needs MCA_WRITER_SEND=1, which only manual.yml's send box sets.
     --probe writes no edition (mca.morning.probe): free without the send box, paid with it. --withhold DATE hides a
-    stored edition (_withhold_morning)."""
+    stored edition (_withhold_morning), and --clear-stop DATE lets paid editions go on after a person has looked
+    (_clear_stop)."""
     if a.withhold is not None:
         return _withhold_morning(a, s)
+    if a.clear_stop is not None:
+        return _clear_stop(a, s)
     import os
 
     import pandas as pd
@@ -2236,6 +2273,9 @@ def main(argv: list[str] | None = None) -> int:
                     help="hide the stored edition of DATE from the page: one change of its status, no model call, "
                          "nothing deleted; alone on the line. It is done only when the run is green and prints the "
                          "row read back as withheld: a waiting run can be replaced by a newer one")
+    mo.add_argument("--clear-stop", metavar="DATE",
+                    help="clear what stopped the paid editions on DATE, after a person has read that edition and the "
+                         "owner has said yes: one free row naming what it clears; alone on the line")
     mo.add_argument("--reports", default="reports")
     mo.set_defaults(fn=cmd_morning)
     ep = sub.add_parser("evalpacks", help="the evaluation days' packs, rebuilt in memory from stored data, to "

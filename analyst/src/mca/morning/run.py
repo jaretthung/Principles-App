@@ -7,8 +7,11 @@ Before anything is sent:
   - a model edition for the date is kept unless --force; a code edition is retried. A model edition is never
     replaced by code's: a --force run that would end in code's edition (a switch, a guard, the lock, a failure)
     keeps the stored one;
-  - MCA_MORNING=off writes code's edition (reason morning_off), and MCA_WRITER not "on" writes it with reason
-    writer_off: both free, nothing sent;
+  - MCA_MORNING=off writes code's edition (reason morning_off, which a stop below uses too), and MCA_WRITER not "on"
+    writes it with reason writer_off: both free, nothing sent;
+  - no stop may stand (stop.py: an earlier edition, of any date, that went wrong and that no person has cleared):
+    otherwise code writes it, free, with reason morning_off, and the usage entry's error names the stops. --force and
+    --second-paid do not pass it. A record that cannot be read stops the run ("blocked");
   - the high estimate must pass cost.plan (the cap per edition after lowering the searches, the morning's month
     ceiling, the shared month guard), or code writes it (reason guard). A month total that cannot be read stops the
     run ("blocked"): nothing is reserved, written or sent. Code's edition is not written for it, as none of the
@@ -28,7 +31,8 @@ Each step prints its counts (runlog.step). The pages' text lives in memory for t
 
 The reservation is closed before the edition is saved: 'settled' at what the calls cost, or 'released' when no
 call's stream ever opened (which frees the date for a retry). A settled run holds the date for good, even at $0
-settled by hand. A run that dies before closing it leaves the reservation counting at its high estimate.
+settled by hand. A run that dies before closing it leaves the reservation counting at its high estimate. The settled
+row says whether this run stops the next paid one (`stop`, a list of reasons; stop.py).
 
 A call whose stream opened but whose final message never came (a connection reset mid-stream, an error event) may
 have been billed, and its cost is not known: the run then leaves the reservation open (it counts at its high
@@ -39,15 +43,14 @@ The save itself keeps the two rules a run checks at its start (store.save_mornin
 edition about to be replaced by code's, stored while the run was in its calls is kept, and the run says so.
 
 Runbook: closing a reservation a run left open (it died mid-call). Insert one morning_usage row naming it, with
-the same date and gen: 'settled' with what the provider's console shows was billed, or 'released' (cost 0) only
-when nothing was billed, which frees the date. Never update or delete a row (a trigger refuses it). Until it is
-closed, that date gets no paid edition except by a hand second_paid run.
+the same date and gen: 'settled' with what the provider's console shows was billed and "stop": ["died"] in its entry,
+or 'released' (cost 0) only when nothing was billed, which frees the date. Never update or delete a row (a trigger
+refuses it). Until it is closed, no date gets a paid edition. After 'settled' the stop stands until it is cleared.
 """
 
 from __future__ import annotations
 
 import copy
-import hashlib
 import json
 import os
 import re
@@ -65,8 +68,9 @@ from ..brief.writer import check_stripped
 from ..store import MorningLockHeld
 from . import check as K
 from . import contract as C
-from . import cost, fresh, pack, pages, read, render, request, runlog
+from . import cost, fresh, pack, pages, read, render, request, runlog, stop
 from . import draft as D
+from .runlog import render_hash
 
 SWITCH = "MCA_MORNING"
 
@@ -105,13 +109,6 @@ class Counted:
 
     def _stream(self, **kw):
         return _Opened(self.client.beta.messages.stream(**kw), self._count)
-
-
-def render_hash(r: dict | None) -> str | None:
-    if not r:
-        return None
-    return "sha256:" + hashlib.sha256(json.dumps(r, sort_keys=True, separators=(",", ":"),
-                                                 ensure_ascii=False, default=str).encode()).hexdigest()
 
 
 def search_results(searches: list[dict]) -> dict[str, dict]:
@@ -319,9 +316,9 @@ def _draft(client, mp: dict, body: dict, research: dict, shown: list[dict], ctx:
                               "by_source": {str(n): why for n, why in chk["gists"].items()}}))
     draft = D.hide_gists(draft, {n for n, why in chk["gists"].items() if why != "supported"})
     draft, gone = D.remove(draft, chk["errors"], "check: ")
-    last = w["attempts"][-1]["draft"]
-    say(runlog.step("sentences", {"written": _sentences(last) if isinstance(last, dict) else None,
-                                  "printed": _sentences(draft), "check_answered": chk["ok"]}))
+    last = next(a["draft"] for a in reversed(w["attempts"]) if isinstance(a["draft"], dict))
+    result["sentences"] = {"written": _sentences(last), "printed": _sentences(draft)}
+    say(runlog.step("sentences", {**result["sentences"], "check_answered": chk["ok"]}))
     left = None if draft["stories"] else "no story was left after the independent check"
     return draft, removed + gone, f"{left}: {chk['error']}"[:400] if left and chk["error"] else left
 
@@ -354,6 +351,11 @@ def _save(store, mp: dict, r: dict, d: dict | None, out: dict) -> dict:
                 "note": "while this run was in its calls the stored edition became withheld, or a model edition "
                         "that code's never replaces: the stored edition is kept"}
     return out
+
+
+# The stored reason of the edition code writes while a stop stands. Its sentence is the true one of migration 1600's
+# five: the paid briefing is off until a person clears the stop. No spending limit was reached.
+STOPPED = "morning_off"
 
 
 def _kept(out: dict, reason: str, why: str | None = None) -> dict:
@@ -407,6 +409,14 @@ def run(store, day, client_factory, *, force: bool = False, second_paid: bool = 
         return _code(store, mp, "morning_off", now, out, model_stored, replaced_render_hash=replaced)
     if not nightly.enabled(env):
         return _code(store, mp, "writer_off", now, out, model_stored, replaced_render_hash=replaced)
+    try:
+        stopped = stop.why(store)
+    except Exception as e:  # noqa: BLE001 - fail closed: a stop nobody could read is not a clean record
+        return {**out, "action": "blocked", "ok": False, "error": f"{type(e).__name__}: {e}"[:400],
+                "note": "stopped: the record of earlier runs could not be read: nothing reserved, written or sent"}
+    if stopped:
+        say(runlog.plain(stopped))
+        return _code(store, mp, STOPPED, now, out, model_stored, error=stopped, replaced_render_hash=replaced)
 
     leads = leads_fn(pd.Timestamp(mp["cut"]), now) if leads_fn else []
     research_b, write_b = request.research_body(mp, leads), request.write_body(mp)
@@ -429,7 +439,8 @@ def run(store, day, client_factory, *, force: bool = False, second_paid: bool = 
     try:
         rid = store.record_morning_usage({"date": day, "at": now, "kind": "reserved", "cost_usd": high,
                                           "second_paid": second_paid,
-                                          "entry": {"run": "morning", "at": now.isoformat(), **head}})
+                                          "entry": {"run": "morning", "at": now.isoformat(), "stop_rule": stop.RULE,
+                                                    **head}})
     except MorningLockHeld:
         why = "a paid run already holds this date (one paid edition a date; only --second-paid passes)"
         return _code(store, mp, "guard", now, out, model_stored, error=why, **head)
@@ -477,21 +488,23 @@ def run(store, day, client_factory, *, force: bool = False, second_paid: bool = 
     entry = usage_entry(now, "model" if reason is None else "code", reason, ledger, error=error,
                         finished_at=clock_now().isoformat(), removed=len(removed),
                         searches_billed=result.get("research", {}).get("searches_billed"),
-                        pages=result.get("pages"), gists=result.get("gists"), **head)
+                        pages=result.get("pages"), gists=result.get("gists"), sentences=result.get("sentences"),
+                        **head)
     if unfinished > 0:
         # A stream opened and its final message never came: it may have been billed, for an amount nobody here
         # knows. The reservation stays open (it counts at the high estimate and holds the date) for a person to
-        # close from the provider's console bill (the runbook).
+        # close from the provider's console bill (the runbook). An open reservation is itself a stop (stop.py).
         out["error"] = (f"a reservation for {day} is open ({rid}): {unfinished} call(s) opened a stream that never "
                         "finished, so what they cost is not known. Until it is closed it counts at its high estimate "
-                        "and the date gets no paid edition except a hand second_paid run. The README's morning "
-                        "runbook says how to close it from the provider's console bill; that is bookkeeping, not a "
-                        "precondition for anything")
+                        "and no date gets a paid edition. The README's morning runbook says how to close it from the "
+                        "provider's console bill")
     else:
+        kind = "settled" if cost_usd > 0 or opened else "released"
+        if kind == "settled":
+            entry["stop"] = stop.of_run(entry["written_by"], result.get("pages"), result.get("sentences"))
         try:
             store.record_morning_usage({"date": day, "at": clock_now(), "reservation": rid,
-                                        "kind": "settled" if cost_usd > 0 or opened else "released",
-                                        "cost_usd": cost_usd, "entry": entry})
+                                        "kind": kind, "cost_usd": cost_usd, "entry": entry})
         except Exception as e:  # noqa: BLE001 - the reservation stays open and counts at its high estimate
             out["error"] = f"closing the reservation: {type(e).__name__}: {e}"[:400]
     out.update({"spent_usd": cost_usd, "usage": entry, "result": result, "removed": removed})
@@ -505,16 +518,25 @@ def run(store, day, client_factory, *, force: bool = False, second_paid: bool = 
 
 def dry_run(store, day, out_dir, *, now=None, leads_fn=None, say=runlog.quiet, feeds: dict | None = None) -> dict:
     """Nothing sent and nothing written to the store: the two request bodies, the estimate and the plan, written
-    to `out_dir` for reading (the planner reads the first one before any paid run). `say` and `feeds` as in run."""
+    to `out_dir` for reading (the planner reads the first one before any paid run). `say` and `feeds` as in run. A stop
+    that stands is said first, and in the plan; the files are written all the same."""
     now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="UTC")
     mp = pack.build(store, day, now)
+    tables = store.has_morning_tables()
+    try:
+        stopped = stop.why(store) if tables else None
+    except Exception as e:  # noqa: BLE001 - as run: a record nobody could read is a stop
+        stopped = f"stopped: the record of earlier runs could not be read ({type(e).__name__}: {e})"[:400]
+    if stopped:
+        say(runlog.plain(stopped))
     leads = leads_fn(pd.Timestamp(mp["cut"]), now) if leads_fn else []
     research_b, write_b = request.research_body(mp, leads), request.write_body(mp)
     searches, est = cost.fit_searches(research_b, write_b)
     research_b = request.research_body(mp, leads, searches)
-    tables = store.has_morning_tables()
     month, morning = store.total_month_spend(now), store.morning_spend(now) if tables else 0.0
     plan = cost.plan(est["high"]["usd"]["total"], month, morning)
+    if stopped:
+        plan = {**plan, "send": False, "note": stopped}
     state = store.morning_state(mp["date"]) if tables else None
     say(runlog.line(runlog.facts(mp, state, month, morning, leads, feeds, research_b, write_b)))
     out = Path(out_dir)

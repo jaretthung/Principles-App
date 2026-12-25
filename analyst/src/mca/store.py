@@ -120,6 +120,8 @@ class Store(Protocol):
     def record_morning_usage(self, row: dict) -> str: ...
     def save_morning(self, day, render: dict, draft: dict | None, basis_date, basis_pack_hash: str | None) -> bool: ...
     def withhold_morning(self, day) -> bool: ...
+    def morning_rows(self) -> list[dict]: ...
+    def withheld_mornings(self) -> list[dict]: ...
     def has_chat_tables(self) -> bool: ...
     def chat_spend(self, now=None) -> float: ...
 
@@ -1263,6 +1265,15 @@ class CacheStore:
     def morning_spend(self, now=None) -> float:
         return morning_month(self._morning_usage(), now)
 
+    def morning_rows(self) -> list[dict]:
+        """Every morning_usage row, in time order."""
+        return self._morning_usage()
+
+    def withheld_mornings(self) -> list[dict]:
+        """{date, written_by, render} of every withheld edition."""
+        return [{k: e[k] for k in ("date", "written_by", "render")}
+                for _, e in sorted(self._mjson("briefs.json", {}).items()) if e["status"] == "withheld"]
+
     def has_chat_tables(self) -> bool:
         return True
 
@@ -2120,6 +2131,18 @@ class PgStore:
         # A reservation from late last month closed this month is read whole: the rows of the last 40 days.
         rows = self._usage_rows("where at >= %s", ((start - pd.Timedelta(days=40)).to_pydatetime(),))
         return morning_month(rows, now)
+
+    def morning_rows(self) -> list[dict]:
+        """Every morning_usage row, in time order. Raises for a role that may be shown only some (_spend_table)."""
+        self._spend_table("morning_usage")
+        return self._usage_rows()
+
+    def withheld_mornings(self) -> list[dict]:
+        """{date, written_by, render} of every withheld edition; raises as morning_rows does."""
+        self._spend_table("morning_briefs")
+        rows = self._query("select date, written_by, render from morning_briefs where status = 'withheld' order by date")
+        return [{"date": str(d), "written_by": w, "render": r if isinstance(r, dict) else json.loads(r)}
+                for d, w, r in rows]
 
     def has_chat_tables(self) -> bool:
         return self._spend_table("chat_usage")

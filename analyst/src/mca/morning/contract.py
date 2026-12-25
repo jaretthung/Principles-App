@@ -86,6 +86,8 @@ VERSION = "morning-render/1"
 STATUSES = ("ok", "withheld")
 WRITERS = ("model", "code")
 _CODE_ONLY = " This edition was written by code from stored data: yesterday's close and today's calendar."
+# morning_off is the reason in two cases: the MCA_MORNING switch, and a stop no person has cleared (stop.py). The run's
+# usage entry tells them apart: a stop is named in its `error`.
 REASONS = {
     "morning_off": "The morning briefing is switched off, so overnight news was not looked for." + _CODE_ONLY,
     "writer_off": "The writer is switched off, so overnight news was not looked for." + _CODE_ONLY,
