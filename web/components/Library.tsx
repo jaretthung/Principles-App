@@ -461,24 +461,49 @@ export function CasesChart({ claim, asof }: { claim: Claim; asof: string | null 
   );
 }
 
+/** Which cases the table shows. `yes` and `no` are the stored `hit`; a case that is not scored is only under "All". */
+const CASES_SHOWN = [
+  { value: "all", label: "All", none: null },
+  { value: "yes", label: "Went the expected way", none: "No scored case listed here went the expected way." },
+  { value: "no", label: "Did not", none: "No scored case listed here went any other way." },
+] as const;
+const hitKey = (o: Outcome) => (o.hit === true ? "yes" : o.hit === false ? "no" : "none");
+
+/**
+ * Each stored case, newest first. The choice above the table is radios and CSS (.cases__table in globals.css), like
+ * the past cases' own: no script, no reload, nothing to wait for.
+ */
 function CasesTable({ claim, briefDates }: { claim: Claim; briefDates: ReadonlySet<string> }) {
   const cs = casesOf(claim);
   const rows = [
-    ...(cs.history.outcomes ?? []).map((o) => ({ o, sample: "History" })),
     ...cs.since.outcomes.map((o) => ({ o, sample: "Since added" })),
-  ];
+    ...(cs.history.outcomes ?? []).map((o) => ({ o, sample: "History" })),
+  ].sort((a, b) => (a.o.date < b.o.date ? 1 : a.o.date > b.o.date ? -1 : 0));
   if (rows.length === 0) return null;
+  const has = new Set<string>(["all", ...rows.map((r) => hitKey(r.o))]);
   return (
     <details className="cases__table" data-testid="cases-table">
       <summary>The cases as a table</summary>
       {cs.history.quantiles && <p className="quiet-line">The history’s cases are not stored one by one; these are the cases since added.</p>}
+      <fieldset className="choice cases__show" data-testid="cases-show">
+        <legend>Show</legend>
+        {CASES_SHOWN.map((c) => (
+          <label key={c.value} className="choice__item">
+            <input type="radio" name="cases-show" value={c.value} defaultChecked={c.value === "all"} data-empty={has.has(c.value) ? undefined : ""} />
+            {c.label}
+          </label>
+        ))}
+      </fieldset>
+      {CASES_SHOWN.map((c) => c.none && !has.has(c.value) && (
+        <p key={c.value} className="cases__none" data-none={c.value} data-testid="cases-show-none">{c.none}</p>
+      ))}
       <table>
         <thead>
           <tr><th scope="col">Date</th><th scope="col">Sample</th><th scope="col" className="n">Move</th><th scope="col">Went the expected way</th></tr>
         </thead>
         <tbody>
           {rows.map(({ o, sample }) => (
-            <tr key={`${sample}-${o.date}`}>
+            <tr key={`${sample}-${o.date}`} data-held={hitKey(o)}>
               <th scope="row">{briefDates.has(o.date) ? <Link href={hrefFor({ kind: "day", date: o.date })}>{mediumDate(o.date)}</Link> : mediumDate(o.date)}</th>
               <td>{sample}</td>
               <td className="n">{moveText(o.move, claim.v.units)}</td>
@@ -621,22 +646,22 @@ export function ClaimDetail({ claim, board, asof, briefDates, showP }: {
         )}
       </section>
 
-      {/* e. By market conditions. */}
+      {/* e. When it fails: right under the cases that failed. */}
+      {v.fails_when && (
+        <section aria-labelledby="claim-fails" data-testid="detail-fails" data-part="e">
+          <h3 id="claim-fails">When it fails</h3>
+          <p data-testid="fails-when">{v.fails_when}</p>
+        </section>
+      )}
+
+      {/* f. By market conditions. */}
       {blocks.length > 0 && (
-        <section aria-labelledby="claim-regimes" data-testid="claim-regimes" data-part="e">
+        <section aria-labelledby="claim-regimes" data-testid="claim-regimes" data-part="f">
           <h3 id="claim-regimes">By market conditions</h3>
           <p className="quiet-line">How often it held in each condition, by sample. Under 20 cases no rate is shown.</p>
           {blocks.map((b) => (
             <RegimeBlock key={b} name={b} history={hb[b] ?? []} since={sb[b] ?? []} today={e?.regime_today?.[b]?.id ?? null} />
           ))}
-        </section>
-      )}
-
-      {/* f. When it fails. */}
-      {v.fails_when && (
-        <section aria-labelledby="claim-fails" data-testid="detail-fails" data-part="f">
-          <h3 id="claim-fails">When it fails</h3>
-          <p data-testid="fails-when">{v.fails_when}</p>
         </section>
       )}
 

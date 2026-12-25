@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import lib from "@/fixtures/library.json";
 import linksFixture from "@/fixtures/library-links-synthetic.json";
 import packs from "@/fixtures/briefs.json";
+import { mediumDate } from "@/lib/format";
 import { ClaimDetail, ThemeTable, TodayBlock, WatchRow } from "@/components/Library";
 import {
   claimText, claimsByTheme, firing, libraryBoardProblem, libraryView, missingClaims, splitReason, versionOk, moveText, panelView, pickBoard, revisedText, triggerResult,
@@ -212,6 +213,62 @@ describe("library: the claim in full", () => {
     const html = renderToStaticMarkup(<ClaimDetail claim={c} board={b} asof={ASOF} briefDates={new Set()} showP={false} />);
     expect(text(html)).toContain("No cases yet.");
     expect(html).not.toContain('data-testid="cases-chart"');
+  });
+
+  describe("the case table", () => {
+    type Case = { date: string; closes: string; move: number | null; hit: boolean | null };
+    const cpi = board.entries.find((x) => x.id === "cpi_hot_2y_up")! as ForwardEntry;
+    const drawn = (history: Case[] | null, since: Case[]) => {
+      const e = history === null ? cpi : {
+        ...cpi, history: { ...cpi.history, outcomes: history, quantiles: null }, since_added: { ...cpi.since_added, outcomes: since },
+      };
+      const b = { ...board, entries: [e] } as unknown as LibraryBoard;
+      const c = claimsByTheme(versions, b).flatMap((g) => g.claims).find((x) => x.v.id === cpi.id)!;
+      return renderToStaticMarkup(<ClaimDetail claim={c} board={b} asof={ASOF} briefDates={new Set()} showP={false} />);
+    };
+    const rows = (html: string) => [...html.matchAll(/<tr data-held="(\w+)"><th scope="row">([^<]+)<\/th><td>([^<]+)<\/td><td class="n">[^<]*<\/td><td>([^<]+)<\/td>/g)].map((m) => m.slice(1));
+    const one = (date: string, hit: boolean | null): Case => ({ date, closes: date, move: hit === null ? null : 1, hit });
+
+    it("every stored case once, newest first, each marked with its own stored result", () => {
+      const stored = [...(cpi.history!.outcomes ?? []), ...(cpi.since_added!.outcomes ?? [])];
+      const got = rows(drawn(null, []));
+      const newest = [...stored].sort((a, b) => b.date.localeCompare(a.date));
+      expect(got.map((r) => r[1])).toEqual(newest.map((o) => mediumDate(o.date)));
+      expect(got.map((r) => r[0])).toEqual(newest.map((o) => (o.hit ? "yes" : "no")));
+      expect(got[0]![2]).toBe("Since added");
+      expect(got.at(-1)![2]).toBe("History");
+    });
+
+    it("stored out of order it is still newest first; a case that is not scored is neither kind", () => {
+      const html = drawn([one("2015-01-02", true), one("2020-01-02", null)], [one("2023-01-03", false), one("2024-01-02", true)]);
+      expect(rows(html)).toEqual([
+        ["yes", "Jan 2, 2024", "Since added", "yes"], ["no", "Jan 3, 2023", "Since added", "no"],
+        ["none", "Jan 2, 2020", "History", "not scored"], ["yes", "Jan 2, 2015", "History", "yes"],
+      ]);
+      expect(html).not.toContain("cases-show-none");
+    });
+
+    it("three choices, All chosen, and no count beside them", () => {
+      const html = drawn(null, []);
+      const show = html.match(/<fieldset[^>]*data-testid="cases-show">.*?<\/fieldset>/)![0];
+      expect(show.replace(/<[^>]+>/g, "|").split("|").filter(Boolean)).toEqual(["Show", "All", "Went the expected way", "Did not"]);
+      expect(show.match(/<input[^>]*>/g)!.map((i) => [/value="(\w+)"/.exec(i)![1], /checked/.test(i)])).toEqual([["all", true], ["yes", false], ["no", false]]);
+      expect(show).not.toContain("data-empty");
+    });
+
+    it("a kind with no case here says so in words", () => {
+      const only = (hit: boolean) => drawn([one("2015-01-02", hit)], []);
+      expect(only(true)).toContain('data-none="no" data-testid="cases-show-none">No scored case listed here went any other way.</p>');
+      expect(only(false)).toContain('data-none="yes" data-testid="cases-show-none">No scored case listed here went the expected way.</p>');
+      expect(only(true).match(/data-empty=""/g)).toHaveLength(1);
+      // A move with no stored result: neither kind, and both sentences are true.
+      expect(drawn([{ ...one("2015-01-02", null), move: 1 }], []).match(/cases-show-none/g)).toHaveLength(2);
+    });
+
+    it("when it fails comes straight after the cases, before the conditions", () => {
+      const heads = [...drawn(null, []).matchAll(/<h3[^>]*>([^<]+)<\/h3>/g)].map((m) => m[1]);
+      expect(heads.slice(2, 5)).toEqual(["The cases", "When it fails", "By market conditions"]);
+    });
   });
 
   it("the first label on the page links to what the labels mean; no other row does", () => {
