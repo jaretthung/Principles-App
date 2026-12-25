@@ -47,6 +47,10 @@ test("in practice mode a tile says what happened in the pack's words, and holds 
 test("a tile opens its card in a panel with its own URL; Escape closes it and focus returns to the tile", async ({ page }) => {
   await page.goto("/days");
   await page.goto("/days/2023-12-19");
+  // Opened in place is what this test is about, so the page's code must be running first. Before that the tile is a
+  // plain link: the card loads as a page of its own, and Back after closing it lands on the day again.
+  await expect(page.locator("html")).toHaveAttribute("data-live", "");
+  await page.evaluate(() => document.documentElement.setAttribute("data-same-page", ""));
   const link = page.locator("#card-own-way-xlv a.tile__link");
   await link.focus();
   await page.keyboard.press("Enter");
@@ -54,6 +58,9 @@ test("a tile opens its card in a panel with its own URL; Escape closes it and fo
   const panel = page.getByRole("dialog", { name: "XLV" });
   await expect(panel).toBeVisible();
   await expect(page.locator("#panel-title")).toBeFocused();
+  // In place: the same page, and its entry says it is one panel deep, which is how far Close goes back.
+  await expect(page.locator("html")).toHaveAttribute("data-same-page", "");
+  await expect.poll(() => page.evaluate(() => history.state?.panelDepth)).toBe(1);
   // Practice mode is on: "The move" is the pack's sentence until the card is open (the writer's can name the cause).
   await expect(panel.getByTestId("what-happened-pack")).toBeVisible();
   await expect(panel.getByTestId("what-happened")).toBeHidden();
