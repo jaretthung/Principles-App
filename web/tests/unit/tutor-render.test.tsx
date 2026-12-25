@@ -97,6 +97,14 @@ describe("the two lead-in passages are set apart with a visible label (reviewer 
   it("the prompt explains every state the day tools return", () => {
     const section = TUTOR_SYSTEM.slice(TUTOR_SYSTEM.indexOf("What the tool states mean:"), TUTOR_SYSTEM.indexOf("How to answer:"));
     for (const state of ['{state:"none"}', "withheld", "not_confirmed", "stale", "missing"]) expect(section).toContain(state);
+    // A change over several sessions is never told as one day's.
+    expect(section).toContain("If a market's change has spans, it covers that many sessions, not one day's:");
+    expect(section).toContain("When you give its z or call it unusual, also say what spans_caveat says");
+  });
+
+  it("an answer that says how many sessions a change covers, and which day is missing, is printed with neither marked as unsourced", () => {
+    const said = "The VIX rose 11.9 points over 2 sessions, because no VIX close is stored for Dec 2.";
+    expect(parseAnswer(said)).toEqual([{ kind: "p", parts: [{ kind: "text", text: said, at: 0 }] }]);
   });
 
   it("a general passage naming the same series as the day's move is labelled, apart from the recorded move", () => {

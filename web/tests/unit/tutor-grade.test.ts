@@ -98,6 +98,14 @@ describe("the prompts' fixed rules", () => {
     expect(GRADE_SYSTEM).toContain("A fact the answer cites that isn't in the record earns no evidence credit");
   });
 
+  it("both day texts: a change over several sessions is read as that, and an answer calling it one day's is not marked down", () => {
+    for (const text of [GRADE_SYSTEM, GRADE_DAY_REASONING_SYSTEM]) {
+      expect(text).toContain("If a market's change in the record has spans, it covers that many sessions, not one day's. An answer that treats it so is right;");
+      expect(text).toContain("don't fault one that calls it one day's move, because the quiz page's own facts don't show the mark");
+    }
+    expect(GRADE_VIEW_SYSTEM).not.toContain("spans");
+  });
+
   it("one calibration ceiling where nothing can be checked: above 60 at most 1, above 80 is 0", () => {
     for (const text of [GRADE_DAY_REASONING_SYSTEM, GRADE_VIEW_SYSTEM]) expect(text).toMatch(/above 60 is at most 1, and above 80 is 0/);
     expect(GRADE_VIEW_SYSTEM).toContain("Never restate the saved view as true or false.");
