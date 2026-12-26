@@ -2294,6 +2294,9 @@ html[data-hide-why] .why-gate--inline:not([data-open]):not([data-shown]) > .why-
   font-size: var(--step--1);
 }
 .event-table { width: 100%; }
+/* "7,457 thousand, revised to 7,462 thousand" breaks between words: on one line it ran past a phone's edge. */
+.event-table :is(th, td):last-child { width: 50%; }
+.event-table td.n:last-child { white-space: normal; text-wrap: balance; }
 
 
 /* ---------- Principles library ---------- */
