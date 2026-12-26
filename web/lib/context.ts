@@ -50,6 +50,8 @@ const dayOf = (v: unknown): string | null => (typeof v === "string" && /^\d{4}-\
  * last one forward before it takes the difference, so the change reads 0 and the level is an earlier day's. The day's
  * macro block tells: no `vix` value in it, or a yield's date before the day's. Without the block or the date the page can't
  * know, and says nothing. `instead` stands in the number's place, only where that number is 0; `carried` goes beside it.
+ * Known limit: a date here is the last STORED value's, and features.py keeps stock-market days only. After a stock
+ * holiday with a bond yield, a session with none names the holiday, while its figure is from the session before it.
  */
 export function asMatched(key: string, pack: { date?: unknown; features?: unknown; macro_glance?: unknown }): { instead?: string; carried?: string } {
   const value = obj(pack.features)[key];
@@ -72,6 +74,7 @@ export function asMatched(key: string, pack: { date?: unknown; features?: unknow
       const each = [ten && `10-year yield carried from ${mediumDate(ten)}`, two && `2-year yield carried from ${mediumDate(two)}`].filter((x) => typeof x === "string");
       return each.length ? { carried: andList(each) } : {};
     }
+    case "hy_oas": { const d = earlier("hy_oas_as_of"); return d ? { carried: `carried from ${mediumDate(d)}` } : {}; }
     default: return {};
   }
 }

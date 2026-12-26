@@ -25,11 +25,13 @@ describe("a condition the day had no value of its own for", () => {
   });
 
   it("no VIX close: its change was matched as none, its level is an earlier day's, and the yields say nothing", () => {
-    const p = pack({ ...OWN, vix: undefined });
     expect(MATCHED_AS_NONE).toBe(NONE);
-    expect(asMatched("vix_chg_1d", p)).toEqual({ instead: NONE });
-    expect(asMatched("vix_level", p)).toEqual({ carried: "carried from an earlier day" });
-    for (const k of ["y10_chg_1d_bp", "curve_2s10s"]) expect(asMatched(k, p), k).toEqual({});
+    for (const vix of [undefined, null]) {
+      const p = pack({ ...OWN, vix });
+      expect(asMatched("vix_chg_1d", p)).toEqual({ instead: NONE });
+      expect(asMatched("vix_level", p)).toEqual({ carried: "carried from an earlier day" });
+      for (const k of ["y10_chg_1d_bp", "curve_2s10s"]) expect(asMatched(k, p), k).toEqual({});
+    }
   });
 
   it("no 10-year yield: its change was matched as none, the gap says what is carried and from when, and the VIX says nothing", () => {
@@ -42,6 +44,13 @@ describe("a condition the day had no value of its own for", () => {
     expect(asMatched("curve_2s10s", pack({ ...OWN, y2_as_of: "2024-11-29" }))).toEqual({ carried: "2-year yield carried from Nov 29, 2024" });
     expect(asMatched("curve_2s10s", pack({ ...OWN, y10_as_of: "2024-12-02", y2_as_of: "2024-11-29" })))
       .toEqual({ carried: "10-year yield carried from Dec 2, 2024 and 2-year yield carried from Nov 29, 2024" });
+  });
+
+  it("an earlier day's high-yield spread says from when; its change over 20 days is a real figure and says nothing", () => {
+    const at = (hy_oas_as_of: unknown) => pack({ ...OWN, hy_oas_as_of }, { hy_oas: 3.68, hy_oas_chg_20d_bp: 0 });
+    expect(asMatched("hy_oas", at("2024-12-02"))).toEqual({ carried: "carried from Dec 2, 2024" });
+    expect(asMatched("hy_oas_chg_20d_bp", at("2024-12-02"))).toEqual({});
+    for (const none of [DAY, undefined, null, "yesterday"]) expect(asMatched("hy_oas", at(none)), String(none)).toEqual({});
   });
 
   it("a stored change that is not 0 is printed as it is, never hidden behind the words", () => {
@@ -86,5 +95,11 @@ describe("the list of conditions on the day page", () => {
     const row = await rows((p) => { delete p.macro_glance.vix; p.features!.vix_chg_1d = 0; });
     expect(row("vix_chg_1d")).toBe(`VIX change today (log change) | ${NONE}`);
     expect(row("vix_level")).toBe("VIX level / carried from an earlier day | 40.1");
+  });
+
+  it("a day whose high-yield spread is an earlier day's: the date beside it, the figure as before", async () => {
+    const [own, late] = [await rows(), await rows((p) => { p.macro_glance.hy_oas_as_of = "2024-12-02"; })];
+    expect(own("hy_oas")).not.toContain("carried");
+    expect(late("hy_oas")).toContain(" / carried from Dec 2, 2024 | 3.68%");
   });
 });
