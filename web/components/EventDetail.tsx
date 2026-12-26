@@ -32,7 +32,7 @@ const JUDGED = ["fits", "against", "flat"];
  * (DAY_KEY): they say what today's moves are taken to mean. What the release is, how it came out and what the news
  * said happened stay in view: those are the facts a reader has before a call. A day with no cards holds nothing back.
  */
-export function EventDetail({ e, section, reading, sources = [], date, dayCards = [], canCall = true, cards = [], at, called = storedName }: {
+export function EventDetail({ e, section, reading, sources = [], date, dayCards = [], canCall = true, cards = [], at, called = storedName, practise }: {
   e: EventExplainer; section: EventExplainers;
   /** The event as read with the written brief; the pack's own reading without one. */
   reading?: EventReading;
@@ -47,6 +47,8 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
   at?: string;
   /** What each step's instrument is called (lib/names.ts); without it, only what the step stores. */
   called?: Called;
+  /** The event's practice page, offered beside "Show the explanation" while the chain is held back; none, no link. */
+  practise?: string;
 }) {
   const state = rowState(e);
   const g = e.glossary;
@@ -58,7 +60,7 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
   // The first part held back carries the bar; the rest wait quietly with it.
   const hold = (node: React.ReactNode, bar: boolean) => gated ? (
     <WhyGate date={date!} revealKey={DAY_KEY} dayCards={dayCards} canCall={canCall}
-      bar={bar ? "event" : undefined} holds={why ? "why" : "chain"} focusId={bar ? (why ? "event-news" : "event-chain") : undefined}>
+      bar={bar ? "event" : undefined} practise={bar ? practise : undefined} holds={why ? "why" : "chain"} focusId={bar ? (why ? "event-news" : "event-chain") : undefined}>
       {node}
     </WhyGate>
   ) : node;
@@ -224,7 +226,11 @@ function Quote({ q, sources }: { q: Quoted; sources: WrittenSource[] }) {
 }
 
 /** The numbers as first printed, the basis they are read against, and the reading. */
-function Outcome({ e, r, sources }: { e: EventExplainer; r: EventReading; sources: WrittenSource[] }) {
+export function Outcome({ e, r, sources, quotes = true }: {
+  e: EventExplainer; r: EventReading; sources: WrittenSource[];
+  /** False on the practice page: a quote from the news may say what the market did (app/days/[date]/practice). */
+  quotes?: boolean;
+}) {
   const o = e.outcome;
   const ex = e.expectations;
   const d = r.direction;
@@ -271,8 +277,8 @@ function Outcome({ e, r, sources }: { e: EventExplainer; r: EventReading; source
       {e.kind === "earnings" && o?.revenue_note && <p className="quiet-line">Revenue: {o.revenue_note}.</p>}
       {r.consensus && (
         <p data-testid="event-consensus">
-          The consensus forecast was <span className="num">{withUnits(r.consensus.value, r.consensus.units)}</span>, as reported:{" "}
-          <Quote q={r.consensus} sources={sources} />
+          The consensus forecast was <span className="num">{withUnits(r.consensus.value, r.consensus.units)}</span>, as reported{quotes ? <>:{" "}
+          <Quote q={r.consensus} sources={sources} /></> : "."}
         </p>
       )}
       {r.refused.map((k) => REFUSED_TEXT[k] && <p key={k} className="quiet-line" data-testid="event-refused">{REFUSED_TEXT[k]}</p>)}
@@ -288,7 +294,7 @@ function Outcome({ e, r, sources }: { e: EventExplainer; r: EventReading; source
       {/* Like the consensus, the tone comes before the reading it is the basis of. */}
       {r.tone && (
         <p data-testid="event-tone">
-          <strong>Tone, as the news read it: {DIRECTION_WORDS[r.tone.direction]}.</strong> <Quote q={r.tone} sources={sources} />
+          <strong>Tone, as the news read it: {DIRECTION_WORDS[r.tone.direction]}.</strong>{quotes && <> <Quote q={r.tone} sources={sources} /></>}
         </p>
       )}
       {d?.label && (
@@ -299,7 +305,7 @@ function Outcome({ e, r, sources }: { e: EventExplainer; r: EventReading; source
       )}
       {r.guidance && (
         <p data-testid="event-guidance">
-          <strong>Guidance: {DIRECTION_WORDS[r.guidance.direction]}.</strong> <Quote q={r.guidance} sources={sources} />
+          <strong>Guidance: {DIRECTION_WORDS[r.guidance.direction]}.</strong>{quotes && <> <Quote q={r.guidance} sources={sources} /></>}
         </p>
       )}
       {r.guidance && (

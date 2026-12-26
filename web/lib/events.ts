@@ -193,6 +193,8 @@ export function sharedText(e: EventExplainer, all: EventExplainer[]): string | n
 /** The URL that opens an event in the panel. */
 /** `at`: the path the day is shown at, its date or the front door (see cardHref). */
 export const eventHref = (date: string, e: Pick<EventExplainer, "id">, at = hrefFor({ kind: "day", date })) => `${at}?event=${encodeURIComponent(e.id)}`;
+/** The event's practice page, which asks before it answers (app/days/[date]/practice/[event]). */
+export const practiseHref = (date: string, e: Pick<EventExplainer, "id">) => `${hrefFor({ kind: "day", date })}/practice/${encodeURIComponent(e.id)}`;
 /** An id from the URL, only in the schema's form. */
 export const isEventId = (v: string | undefined | null): v is string => typeof v === "string" && /^[a-z0-9-]{1,120}$/.test(v);
 

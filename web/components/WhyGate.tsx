@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CALL_RECORDED, DAY_KEY, MARKED, REVEALED, cardsLeft, dayOpenOn, markLive, markRevealed, revealedOn, reveal } from "@/lib/hide-why";
 
@@ -26,7 +27,7 @@ const SHOW = "Show the explanation";
  * When the reader opens it, focus moves to `focusId` (the "Why it moved"
  * heading), so they land on the answer they asked for.
  */
-export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true, dayCards = [], holds = "story", className, children }: {
+export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true, dayCards = [], holds = "story", practise, className, children }: {
   date: string;
   revealKey: string;
   /** The day's card ids, for the day's own story (DAY_KEY): it opens once all of them are open. */
@@ -36,6 +37,8 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
    * cause. The event bar: why it mattered and the chain, or (no written words on it) only the chain.
    */
   holds?: "story" | "cause" | "why" | "chain";
+  /** The event bar: the page that asks the reader first (app/days/[date]/practice), beside Show. */
+  practise?: string;
   className?: string;
   /** Which bar to show; none for a later part of the same explanation, hidden quietly with the first. */
   bar?: GateBar;
@@ -138,6 +141,7 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
                   : <>Practice mode: how today’s moves fit its usual chain stays hidden with the day’s story {until}.</>}
               </p>
               {count}
+              {practise && <Link className="button button--outline" href={practise} prefetch={false} data-testid="practise-link">Call the usual moves first</Link>}
               {show}
             </>
           )}
