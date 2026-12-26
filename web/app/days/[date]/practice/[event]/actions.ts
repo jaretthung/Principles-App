@@ -6,15 +6,16 @@ import { explainersOf, heldToday, isEventId } from "@/lib/events";
 import { isIsoDate } from "@/lib/entities";
 import { readingsOf, writtenOf } from "@/lib/day-events";
 import { calledOn, pageNames } from "@/lib/names";
-import { REASON_LIMIT, pickField, type PracticeState } from "@/lib/step-picks";
-import { NOT_OFFERED, askedMarkets, notOffered, readCall, shownOf } from "@/lib/step-practice";
+import { pickField, type PracticeState } from "@/lib/step-picks";
+import { NOT_OFFERED, askedMarkets, notOffered, readCall, reasonOf, shownOf } from "@/lib/step-practice";
 
 /**
  * The answer to "Name the usual moves": what the reader sent, set beside what the day's pack stores. It writes nothing,
  * logs nothing it was sent, and passes nothing on: no database write, no model, no other host. The day is read as the
- * page reads it, with the reader's own session, so row level security decides what they may see. Where the form may
- * come from and how large it may be are settled before its body is read (lib/practice-guard.ts); a forged post would
- * change nothing and could not read the reply.
+ * page reads it, with the reader's own session, so row level security decides what they may see. On the practice
+ * page's own address, where the form may come from and how large it may be are settled before its body is read
+ * (lib/practice-guard.ts). Posted to another page's address the same action answers too, under Next.js's own checks
+ * alone: it changes nothing there either, and another site could not read the reply.
  *
  * Which markets are asked is worked out again here from the pack, never taken from the form.
  */
@@ -22,7 +23,7 @@ export async function showUsual(_prev: PracticeState, form: FormData): Promise<P
   const text = (k: string) => { const v = form.get(k); return typeof v === "string" ? v : ""; };
   // What was typed goes back with a refusal, to its own form only, so nothing the reader wrote is lost.
   const refuse = (message: string, picks: Record<string, string> = {}): PracticeState =>
-    ({ status: "refused", message, picks, reason: text("reason").slice(0, REASON_LIMIT) });
+    ({ status: "refused", message, picks, reason: reasonOf(form) });
 
   if ("error" in configOrError() || !mayRead(await currentReader())) return refuse("Sign in again to see how it went.");
   const date = text("date");

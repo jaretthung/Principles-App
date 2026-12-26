@@ -1,13 +1,18 @@
 /**
  * What is asked of a form posted to an event's practice page before its body is read (proxy.ts): it comes from this
- * site, and it is small. Next.js checks a Server Action's Origin itself, but lets one through that has none, answers a
- * withheld one ("null", a browser or an extension that hides the referrer) with a bare error, and reads up to 1 MB.
- * Every browser sends Origin with a POST, so here all three are refused, with a page that says so and leads back.
+ * site, and it does not say it is large. Next.js checks a Server Action's Origin itself, but lets one through that has
+ * none, answers a withheld one ("null", a browser or an extension that hides the referrer) with a bare error, and reads
+ * up to 1 MB. Every browser sends Origin with a POST, so another site's, a withheld one and none are all refused here,
+ * with a page that says so and leads back. A form that gives no length is let through: the cap guards against little,
+ * and a host that dropped the header would stop every answer.
  */
 const PRACTICE = /^\/days\/\d{4}-\d{2}-\d{2}\/practice\/[a-z0-9-]{1,120}$/;
 
-/** The reason's limit is 500 characters, at most 3 bytes each; the rest is the form's own framing. */
-export const MAX_FORM_BYTES = 4 * 1024;
+/**
+ * The reason is 500 characters, at most 3 bytes each, and travels twice when a form is sent again: after a refusal
+ * Next.js posts the answer before along with the new one. The rest is the form's own framing.
+ */
+export const MAX_FORM_BYTES = 8 * 1024;
 
 export const STOPPED = {
   title: "Your answer was not read",
@@ -25,8 +30,7 @@ export function refusePractice(req: { method: string; url: string; headers: Head
   } catch {
     from = null;
   }
-  const length = req.headers.get("content-length");
-  const small = length !== null && /^\d+$/.test(length) && Number(length) <= MAX_FORM_BYTES;
+  const small = !(Number(req.headers.get("content-length")) > MAX_FORM_BYTES);
   if (from !== null && from === host && small) return null;
   // The path is matched above, so it holds nothing to escape.
   const [, , date, , event] = url.pathname.split("/");

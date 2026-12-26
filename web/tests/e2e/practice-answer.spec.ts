@@ -40,6 +40,27 @@ test("CPI is answered before it is shown: nothing of the answer in the page, the
   await expect(answer).toHaveCount(0);
 });
 
+test("a form sent again after a refusal keeps the whole reason, and is answered", async ({ page }) => {
+  await page.goto(CPI);
+  const form = page.getByTestId("practise-form");
+  const markets = page.getByTestId("practise-market");
+  const reason = page.getByLabel(/^Say why/);
+  // The longest reason, in characters of three bytes each and with line breaks: it travels twice on the second send.
+  const typed = "\u6f22\n".repeat(20) + "\u6f22".repeat(460);
+  await reason.fill(typed);
+  for (const [i, p] of PICKS.entries()) if (i > 0) await markets.nth(i).getByLabel(p, { exact: true }).check();
+  // The browser stops a form with a market left out; without that, the server does.
+  await form.evaluate((f: HTMLFormElement) => { f.noValidate = true; });
+  await form.getByRole("button").click();
+  await expect(page.getByTestId("practise-refused")).toContainText("Still to choose: 2-year Treasury yield.");
+  await expect(reason).toHaveValue(typed);
+  await expect(markets.nth(1).getByLabel(PICKS[1]!, { exact: true })).toBeChecked();
+  await markets.first().getByLabel(PICKS[0]!, { exact: true }).check();
+  const [sent] = await Promise.all([page.waitForRequest((r) => r.method() === "POST"), form.getByRole("button").click()]);
+  expect((await sent.response())!.status()).toBe(200);
+  expect(await page.getByTestId("practise-reason").getByText("\u6f22").innerText()).toBe(typed);
+});
+
 test.describe("without the page's code", () => {
   test.use({ javaScriptEnabled: false });
   const answerAll = async (page: import("@playwright/test").Page) => {

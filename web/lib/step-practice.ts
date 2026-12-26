@@ -69,6 +69,12 @@ export const askedMarkets = (r: EventReading, called: Called): AskedMarket[] =>
 export const heldMarkets = (r: EventReading, called: Called): string | null =>
   heldBackMovesText(r.steps.filter((s) => s.instrument && s.held_back === true), called);
 
+/** The reason as it was typed: a browser posts each line break as two characters, which its own limit counts as one. */
+export function reasonOf(form: FormData): string {
+  const reason = form.get("reason");
+  return typeof reason === "string" ? reason.replace(/\r\n/g, "\n").slice(0, REASON_LIMIT) : "";
+}
+
 /** The posted form, read against the markets the event asks about. A field that is not one of them is ignored. */
 export function readCall(form: FormData, asked: readonly AskedMarket[]): { picks: Record<string, StepPick>; missing: AskedMarket[]; reason: string } {
   const picks: Record<string, StepPick> = {};
@@ -78,8 +84,7 @@ export function readCall(form: FormData, asked: readonly AskedMarket[]): { picks
     if (isPick(v)) picks[m.instrument] = v;
     else missing.push(m);
   }
-  const reason = form.get("reason");
-  return { picks, missing, reason: typeof reason === "string" ? reason.trim().slice(0, REASON_LIMIT) : "" };
+  return { picks, missing, reason: reasonOf(form).trim() };
 }
 
 export const SAME = "Your answer and the usual direction are the same.";

@@ -268,6 +268,14 @@ describe("the posted form, answered", () => {
   it("cuts a reason that is too long", () => {
     expect(readCall(post("d", "e", { reason: "x".repeat(REASON_LIMIT + 50) }), []).reason).toHaveLength(REASON_LIMIT);
   });
+
+  it("counts a line break as one character, as the field does, so breaks do not cut the end off", async () => {
+    const typed = "a\n".repeat(REASON_LIMIT / 2 - 1) + "az";
+    expect(typed).toHaveLength(REASON_LIMIT);
+    const reason = typed.replace(/\n/g, "\r\n");
+    expect(readCall(post("d", "e", { reason }), []).reason).toBe(typed);
+    expect(await showUsual(IDLE, post("2023-12-19", id, { reason }))).toMatchObject({ status: "refused", reason: typed });
+  });
 });
 
 describe("the posted form, before it is read (proxy.ts)", () => {
@@ -295,9 +303,9 @@ describe("the posted form, before it is read (proxy.ts)", () => {
     }
   });
 
-  it("refuses a form over the cap, or one that does not say how long it is", () => {
+  it("refuses a form that says it is over the cap, and lets one through that gives no length", () => {
     expect(ask({ ...ok, "content-length": String(MAX_FORM_BYTES) })).toBeNull();
     expect(ask({ ...ok, "content-length": String(MAX_FORM_BYTES + 1) })!.status).toBe(413);
-    expect(ask({ host: ok.host, origin: ok.origin })!.status).toBe(413);
+    expect(ask({ host: ok.host, origin: ok.origin })).toBeNull();
   });
 });
