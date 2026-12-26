@@ -37,6 +37,11 @@ test("the page arriving in two pieces: the Returns table's columns stand where t
     await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/industries`, { waitUntil: "commit" });
     const rows = page.locator("table.funds").first().locator("tr[data-ticker]");
     await expect(rows).toHaveCount(2);
+    // Measured as a reader sees it: a page is not drawn before its stylesheets are there.
+    await page.waitForFunction(() => {
+      const sheets = [...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]")];
+      return sheets.length > 0 && sheets.every((l) => l.sheet !== null);
+    });
     const early = await heads(page);
     rest();
     await page.waitForLoadState("load");
@@ -58,7 +63,8 @@ test("every table on the page: its columns stand still however many of its rows 
       return [...document.querySelectorAll<HTMLTableElement>("table.funds")].map((table) => {
         const box = table.closest(".table-scroll")!;
         const at = () => [...table.querySelectorAll("thead th")].map((th) => th.getBoundingClientRect().x);
-        const over = box.scrollWidth - box.clientWidth, full = at(), rows = [...table.querySelectorAll("tbody tr")];
+        const over = box.scrollWidth > box.clientWidth + 1; // as components/ScrollBox.tsx has it
+        const full = at(), rows = [...table.querySelectorAll("tbody tr")];
         let moved = 0;
         for (const row of rows.reverse()) {
           row.remove();
@@ -68,7 +74,7 @@ test("every table on the page: its columns stand still however many of its rows 
       });
     });
     expect(tables.length, at).toBeGreaterThanOrEqual(2);
-    expect(tables, at).toEqual(tables.map((t) => ({ table: t.table, rows: true, over: 0, moved: 0 })));
+    expect(tables, at).toEqual(tables.map((t) => ({ table: t.table, rows: true, over: false, moved: 0 })));
     if (at.startsWith("?driver")) expect(tables.map((t) => t.table), at).toContain("driver-table");
   }
 });

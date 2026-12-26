@@ -74,13 +74,13 @@ const BOARD_READS_SPEC = /board-reads-live\.spec\.ts/;
 const LINK_PENDING_SPEC = /link-pending-live\.spec\.ts/;
 const READ_ORDER_SPEC = /read-order-live\.spec\.ts/;
 const NOTES_SPEC = /library-notes\.spec\.ts/;
-// Safari's engine (WebKit), on a smoke set only: the day page's layout, the detail sheet across hydration, and the
-// links between a card and an event, at 1280 and 320. Only where WebKit is installed, which is build's e2e-webkit job
-// (it sets PLAYWRIGHT_WEBKIT=1);
+// Safari's engine (WebKit), on a smoke set only: the day page's layout, the detail sheet across hydration, the
+// links between a card and an event, and the industries tables' columns (each engine sizes a table its own way), at
+// 1280 and 320. Only where WebKit is installed, which is build's e2e-webkit job (it sets PLAYWRIGHT_WEBKIT=1);
 // everywhere else, the nightly run and a local full run included, these projects don't exist. Not named *-desktop:
 // the e2e job selects --project '*-desktop' and installs Chromium only. Tests that drive Chromium's DevTools
 // protocol carry the tag @cdp and are left out here (grepInvert), not skipped.
-const WEBKIT_SPEC = /(day-layout|sheet-hydration|day-links)\.spec\.ts/;
+const WEBKIT_SPEC = /(day-layout|sheet-hydration|day-links|industries-columns)\.spec\.ts/;
 const webkit = process.env.PLAYWRIGHT_WEBKIT === "1"
   ? [
       { name: "webkit", testMatch: WEBKIT_SPEC, grepInvert: /@cdp/, use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 900 } } },
