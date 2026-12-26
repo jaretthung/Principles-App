@@ -10,7 +10,7 @@ const PRACTICE = /^\/days\/\d{4}-\d{2}-\d{2}\/practice\/[a-z0-9-]{1,120}$/;
 export const MAX_FORM_BYTES = 4 * 1024;
 
 export const STOPPED = {
-  title: "Your call was not read",
+  title: "Your answer was not read",
   text: "Your browser or the connection stopped it on the way. Nothing was saved. You can start again, or go back to the event, which can show how it went without this page.",
 } as const;
 

@@ -3136,7 +3136,7 @@ p.day-quiz { font-size: var(--step--1); color: var(--ink-2); max-width: var(--pr
 .facts-line__plot { height: 8.5rem; }
 .facts-line__path { stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
 
-/* "Call the usual moves" (components/StepPractice.tsx): an event asked before it is answered. The answer sets three facts
+/* "Name the usual moves" (components/StepPractice.tsx): an event asked before it is answered. The answer sets three facts
    side by side per market, in one row at every width, so the gaps between them are read across. */
 .practise-page { max-width: 44rem; }
 .practise-page > * + * { margin-top: var(--space-4); }

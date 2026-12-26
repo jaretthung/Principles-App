@@ -20,7 +20,7 @@ export const pickField = (instrument: string) => `pick:${instrument}`;
 /** A market the page asks about: nothing here says which way it usually goes. */
 export interface AskedMarket { instrument: string; label: string; kind: "price" | "yield" }
 
-/** One market after the reader's call: three facts beside each other, then what lies between the first two. */
+/** One market after the reader's answer: three facts beside each other, then what lies between the first two. */
 export interface ShownMarket {
   instrument: string;
   label: string;

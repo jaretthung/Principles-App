@@ -1,6 +1,6 @@
 /**
- * "Call the usual moves" (lib/step-practice.ts, app/days/[date]/practice/[event]): what the first screen may hold,
- * what the reply sets beside the reader's call, which events are offered, and what is asked of a posted form. Read
+ * "Name the usual moves" (lib/step-practice.ts, app/days/[date]/practice/[event]): what the first screen may hold,
+ * what the reply sets beside the reader's answer, which events are offered, and what is asked of a posted form. Read
  * against stored packs: the build session's day of releases (CPI, six markets, whose written brief carries a consensus
  * that turns the steps) and the real 2026-11-24.
  */
@@ -76,7 +76,7 @@ describe("the first screen", () => {
     });
   }
 
-  it("asks every market the same four, says which is a yield, and that the call is not saved", () => {
+  it("asks every market the same four, says which is a yield, and that the answer is not saved", () => {
     const { e, asked } = open(releases, "cpi-");
     expect(asked.map((m) => [m.instrument, m.kind])).toEqual([
       ["DGS2", "yield"], ["TLT", "price"], ["UUP", "price"], ["GLD", "price"], ["QQQ", "price"], ["SPY", "price"],
@@ -84,7 +84,9 @@ describe("the first screen", () => {
     const html = renderToStaticMarkup(<StepPractice date="2026-01-01" event={e.id} markets={asked} flat="0.5" />);
     expect(html.match(/type="radio"/g)).toHaveLength(asked.length * PICKS.length);
     expect(html).not.toContain("checked");
-    expect(html).toContain("It is not saved.");
+    expect(html).toContain("Your answer is sent to this site to be set beside the usual moves. It is not saved.");
+    // "Your calls" are recorded, so nothing here is named a call (the planner's ruling).
+    expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(/\bcalls?\b/i);
     // Words before picks: the reason stands above the first market (the planner's ruling).
     expect(html.indexOf("<textarea")).toBeLessThan(html.indexOf("<fieldset"));
   });
@@ -100,7 +102,7 @@ describe("the first screen", () => {
 });
 
 describe("the reply", () => {
-  it("CPI, six markets: each keeps its own usual direction, and the call stands beside it", () => {
+  it("CPI, six markets: each keeps its own usual direction, and the answer stands beside it", () => {
     const { show, asked, r } = open(releases, "cpi-");
     const s = show(all(asked, "up"), "Hotter prices, higher rates.");
     expect(s.markets.map((m) => [m.instrument, m.you, m.usually])).toEqual([
@@ -122,7 +124,7 @@ describe("the reply", () => {
       const count = (v: string) => r.steps.filter((x) => x.instrument && x.verdict === v).length;
       expect([at("Went the usual way"), at("Went the other way"), at("Moved under 0.5")]).toEqual([count("fits"), count("against"), count("flat")]);
       expect(groups.flatMap((g) => g.markets)).toHaveLength(asked.length);
-      // It is the markets' account, not the reader's: the same whatever was called.
+      // It is the markets' account, not the reader's: the same whatever was answered.
       expect(show(all(asked, "down")).groups).toEqual(groups);
     }
   });
@@ -178,7 +180,7 @@ describe("the reply", () => {
       for (const [v] of PICKS) {
         const { markets, groups, groupsHead } = show(all(asked, v));
         const words = [...markets.flatMap((m) => m.notes), ...groups.map((g) => g.words), groupsHead].join(" ");
-        expect(words).not.toMatch(/\b(right|wrong|correct|well done|good|score|out of|of \d|chain|broke)\b/i);
+        expect(words).not.toMatch(/\b(right|wrong|correct|well done|good|score|out of|of \d|chain|broke|calls?)\b/i);
       }
     }
   });

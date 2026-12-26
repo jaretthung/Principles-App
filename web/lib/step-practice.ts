@@ -1,6 +1,6 @@
 import "server-only";
 /**
- * "Call the usual moves": the reader says which way a result like this usually pushes each market, and only then sees
+ * "Name the usual moves": the reader says which way a result like this usually pushes each market, and only then sees
  * the usual direction and the day's move beside it. Everything it is set against is already in the pack, and is read
  * by the event panel's own function (lib/events.ts readEvent), so an accepted consensus that turns the steps, the size
  * guard and held-back prices read the same on both pages. No model, nothing stored.
@@ -9,7 +9,7 @@ import "server-only";
  * reading against its own move (explainers.py _chain), and no step refers to another. So the page says which markets
  * went the usual way that day and which did not, never where a chain broke.
  *
- * It says two gaps, and never right or wrong: between the reader's call and the usual direction, and between the usual
+ * It says two gaps, and never right or wrong: between the reader's answer and the usual direction, and between the usual
  * direction and the day's move. Only the first is the reader's.
  */
 import { nameWithTicker, type Called } from "./names";
@@ -20,16 +20,16 @@ import type { ChainStep, DataPack, EventExplainer, EventExplainers } from "./typ
 const WORDS = new Set<string>(PICKS.map(([v]) => v));
 const isPick = (v: unknown): v is StepPick => typeof v === "string" && WORDS.has(v);
 const NO_WAY = "no fixed direction";
-/** An event is offered with at least this many markets that have a usual direction: one alone is the same call each time. */
+/** An event is offered with at least this many markets that have a usual direction: one alone is the same question each time. */
 export const DIRECTED_MIN = 2;
 
 /** Why an event is not offered, in the page's words. */
 export const NOT_OFFERED = {
-  withheld: "This event did not pass the checks, so there is nothing to call.",
+  withheld: "This event did not pass the checks, so there is nothing to name.",
   incomplete: "Some of this day’s data did not arrive, so its moves are not set against anything.",
-  guard: "This day’s moves are not judged against this event, so there is nothing to set your call beside.",
-  reading: "This result could not be read against anything, so there is no usual direction to call.",
-  few: "Fewer than two markets have a usual direction on this result, so there is too little to call.",
+  guard: "This day’s moves are not judged against this event, so there is nothing to set your answer beside.",
+  reading: "This result could not be read against anything, so there is no usual direction to name.",
+  few: "Fewer than two markets have a usual direction on this result, so there is too little to name.",
 } as const;
 export type NotOffered = keyof typeof NOT_OFFERED;
 
@@ -82,14 +82,14 @@ export function readCall(form: FormData, asked: readonly AskedMarket[]): { picks
   return { picks, missing, reason: typeof reason === "string" ? reason.trim().slice(0, REASON_LIMIT) : "" };
 }
 
-export const SAME = "Your call and the usual direction are the same.";
-export const DIFFER = "Your call and the usual direction differ.";
+export const SAME = "Your answer and the usual direction are the same.";
+export const DIFFER = "Your answer and the usual direction differ.";
 export const NO_DIRECTION =
   "This market has no usual direction on a result like this, so the day’s move is not set against one. It is asked because saying so is part of the answer.";
 export const TURNED = "This result came in the other way, so the usual directions above are the reverse of these.";
 export const IN_LINE = "This result was neither that nor its opposite, so little change is usual.";
 
-/** Which markets went the usual way that day, and which did not: said of the markets, never of the reader's call. */
+/** Which markets went the usual way that day, and which did not: said of the markets, never of the reader's answer. */
 function dayGroups(asked: ChainStep[], r: EventReading, called: Called): Shown["groups"] {
   const names = (keep: (s: ChainStep) => boolean) => asked.filter(keep).map((s) => labelOf(s, called));
   const directed = (v: string) => names((s) => s.expected !== NO_WAY && s.verdict === v);

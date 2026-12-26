@@ -6,9 +6,9 @@ import { PICKS, REASON_LIMIT, pickField, type AskedMarket, type PracticeState, t
 const IDLE: PracticeState = { status: "idle" };
 
 /**
- * "Call the usual moves", both screens. The first asks; it is given the markets' names and nothing else, so the page's
+ * "Name the usual moves", both screens. The first asks; it is given the markets' names and nothing else, so the page's
  * source holds no answer. The second is the server's reply to the posted form, in place of it:
- * it has no control, so a call can't be changed once the usual direction is on screen. The form is a Server Action's,
+ * it has no control, so an answer can't be changed once the usual direction is on screen. The form is a Server Action's,
  * so it works without the page's code; nothing is stored in either case.
  */
 export function StepPractice({ date, event, markets, flat, moved = true, held = null }: {
@@ -34,7 +34,7 @@ export function StepPractice({ date, event, markets, flat, moved = true, held = 
   const typed = state.status === "refused" ? state : null;
   return (
     <form action={action} className="practise" aria-labelledby={`${id}-title`} data-testid="practise-form">
-      <h2 id={`${id}-title`}>Call the usual moves</h2>
+      <h2 id={`${id}-title`}>Name the usual moves</h2>
       {typed && <p ref={problem} tabIndex={-1} role="alert" className="field__error" data-testid="practise-refused">{typed.message}</p>}
       <input type="hidden" name="date" value={date} />
       <input type="hidden" name="event" value={event} />
@@ -58,7 +58,7 @@ export function StepPractice({ date, event, markets, flat, moved = true, held = 
         ))}
       </div>
       {held && <p className="quiet-line" data-testid="practise-held">{held}</p>}
-      <p className="field__hint" data-testid="practise-sent">Your call is sent to this site to be set beside the usual moves. It is not saved.</p>
+      <p className="field__hint" data-testid="practise-sent">Your answer is sent to this site to be set beside the usual moves. It is not saved.</p>
       <button type="submit" className="button button--primary" aria-disabled={pending || undefined}>{pending ? "Reading the day…" : moved ? "Show how it went" : "Show the usual direction"}</button>
     </form>
   );
@@ -67,7 +67,7 @@ export function StepPractice({ date, event, markets, flat, moved = true, held = 
 function Answer({ shown, head }: { shown: Shown; head: React.RefObject<HTMLHeadingElement | null> }) {
   return (
     <div className="practise" data-testid="practise-answer">
-      <h2 ref={head} tabIndex={-1}>Your call beside the day</h2>
+      <h2 ref={head} tabIndex={-1}>Your answer beside the day</h2>
       {shown.pending && <p className="quiet-line" data-testid="practise-pending">{shown.pending}</p>}
       {shown.reason && (
         <div data-testid="practise-reason">

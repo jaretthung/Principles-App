@@ -28,7 +28,7 @@ async function read({ params }: Props) {
 export async function generateMetadata(props: Props): Promise<Metadata> {
   if ("error" in configOrError()) return { title: "Not set up" };
   const at = await read(props);
-  return { title: at ? `Call the usual moves: ${at.e.name}` : "No such event" };
+  return { title: at ? `Name the usual moves: ${at.e.name}` : "No such event" };
 }
 
 /**

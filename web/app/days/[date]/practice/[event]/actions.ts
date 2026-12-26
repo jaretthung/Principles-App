@@ -10,7 +10,7 @@ import { REASON_LIMIT, pickField, type PracticeState } from "@/lib/step-picks";
 import { NOT_OFFERED, askedMarkets, notOffered, readCall, shownOf } from "@/lib/step-practice";
 
 /**
- * The answer to "Call the usual moves": what the reader sent, set beside what the day's pack stores. It writes nothing,
+ * The answer to "Name the usual moves": what the reader sent, set beside what the day's pack stores. It writes nothing,
  * logs nothing it was sent, and passes nothing on: no database write, no model, no other host. The day is read as the
  * page reads it, with the reader's own session, so row level security decides what they may see. Where the form may
  * come from and how large it may be are settled before its body is read (lib/practice-guard.ts); a forged post would

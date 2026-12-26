@@ -2,20 +2,20 @@ import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 
-// "Call the usual moves" (app/days/[date]/practice/[event]) on the build session's day of releases (port 3109), whose
+// "Name the usual moves" (app/days/[date]/practice/[event]) on the build session's day of releases (port 3109), whose
 // written brief carries a consensus that turns CPI's steps. What each screen holds is the unit tests' (step-practice);
 // here: the way in, that the page as served holds nothing of the answer, and the form with and without the page's code.
 const DAY = "http://localhost:3109/days/2023-12-19";
 const CPI = `${DAY}/practice/cpi-2026-02-25`;
 const PICKS = ["Up", "Down", "Little change", "Could go either way", "Down", "Up"];
 
-test("CPI is called before it is shown: nothing of the answer in the page, then the call beside the day", async ({ page, request }) => {
+test("CPI is answered before it is shown: nothing of the answer in the page, then the answer beside the day", async ({ page, request }) => {
   await page.goto(`${DAY}?event=cpi-2026-02-25`);
   await page.getByTestId("practise-link").click();
   await expect(page).toHaveURL(CPI);
   // The page and its data, as served.
   const html = await (await request.get(CPI)).text();
-  expect(html).toContain("Call the usual moves");
+  expect(html).toContain("Name the usual moves");
   for (const x of ["Gold usually falls", "Treasury yield rises", "usual daily swings", "not_judged", "verdict", "+12.0", "1.60"]) expect(html).not.toContain(x);
 
   await page.getByLabel(/^Say why/).fill("Cooler prices, <b>lower</b> rates.");
@@ -26,10 +26,10 @@ test("CPI is called before it is shown: nothing of the answer in the page, then 
   await page.getByRole("button", { name: "Show how it went" }).click();
 
   const answer = page.getByTestId("practise-answer");
-  await expect(answer.getByRole("heading", { name: "Your call beside the day" })).toBeFocused();
+  await expect(answer.getByRole("heading", { name: "Your answer beside the day" })).toBeFocused();
   await expect(answer.getByTestId("practise-shown").first()).toContainText(/2-year Treasury yield.*You.*Up.*Usually.*Down.*That day.*\+12\.0 bp/);
   await expect(answer.getByTestId("practise-reason")).toContainText("Cooler prices, <b>lower</b> rates.");
-  // Nothing left to change a call with, nothing in the address, nothing kept in the browser, nothing past the edge.
+  // Nothing left to change an answer with, nothing in the address, nothing kept in the browser, nothing past the edge.
   await expect(answer.locator("input, textarea, button, select")).toHaveCount(0);
   await expect(page).toHaveURL(CPI);
   expect(await page.evaluate(() => [localStorage.length + sessionStorage.length, document.documentElement.scrollWidth - innerWidth])).toEqual([0, 0]);
@@ -42,14 +42,14 @@ test("CPI is called before it is shown: nothing of the answer in the page, then 
 
 test.describe("without the page's code", () => {
   test.use({ javaScriptEnabled: false });
-  const call = async (page: import("@playwright/test").Page) => {
+  const answerAll = async (page: import("@playwright/test").Page) => {
     for (const [i, p] of PICKS.entries()) await page.getByTestId("practise-market").nth(i).getByLabel(p, { exact: true }).check();
     await page.getByRole("button", { name: "Show how it went" }).click();
   };
 
   test("the form still answers; where the browser withholds its origin, a plain page leads back", async ({ page }) => {
     await page.goto(CPI);
-    await call(page);
+    await answerAll(page);
     await expect(page.getByTestId("practise-shown")).toHaveCount(PICKS.length);
     // A release counted in thousands has the widest table: its last cell wraps, so a phone never scrolls sideways.
     await page.goto(`${DAY}/practice/jolts-2026-02-25`);
@@ -61,8 +61,8 @@ test.describe("without the page's code", () => {
       await route.fulfill({ response: r, headers: { ...r.headers(), "referrer-policy": "no-referrer" } });
     });
     await page.goto(CPI);
-    await call(page);
-    await expect(page.getByRole("heading", { name: "Your call was not read" })).toBeVisible();
+    await answerAll(page);
+    await expect(page.getByRole("heading", { name: "Your answer was not read" })).toBeVisible();
     await page.getByRole("link", { name: "Back to the event" }).click();
     await expect(page).toHaveURL(`${DAY}?event=cpi-2026-02-25`);
   });
