@@ -1,5 +1,8 @@
 import type React from "react";
-import type { EventExplainer, EventExplainers } from "@/lib/types";
+import Link from "next/link";
+import type { Card, EventExplainer, EventExplainers } from "@/lib/types";
+import { cardOfInstrument } from "@/lib/day-links";
+import { cardHref } from "./CardView";
 import { mediumDate } from "@/lib/format";
 import {
   CONSENSUS_TODAY_TEXT, DIRECTION_WORDS, GUIDANCE_NOTE, PENDING_TEXT, PROXY_TODAY_TEXT, REFUSED_TEXT, TONE_TODAY_TEXT, USUALLY_SMALL_TEXT, basisTag, capFirst, dollars,
@@ -28,7 +31,7 @@ const JUDGED = ["fits", "against", "flat"];
  * (DAY_KEY): they say what today's moves are taken to mean. What the release is, how it came out and what the news
  * said happened stay in view: those are the facts a reader has before a call. A day with no cards holds nothing back.
  */
-export function EventDetail({ e, section, reading, sources = [], date, dayCards = [], canCall = true }: {
+export function EventDetail({ e, section, reading, sources = [], date, dayCards = [], canCall = true, cards = [], at }: {
   e: EventExplainer; section: EventExplainers;
   /** The event as read with the written brief; the pack's own reading without one. */
   reading?: EventReading;
@@ -38,6 +41,9 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
   date?: string;
   dayCards?: readonly string[];
   canCall?: boolean;
+  /** The day's cards, for a step's link to its instrument's own card, and the path the day is shown at. */
+  cards?: readonly Card[];
+  at?: string;
 }) {
   const state = rowState(e);
   const g = e.glossary;
@@ -109,7 +115,9 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
                 <p className="event-caveat" data-testid="event-tone-note">{TONE_TODAY_TEXT}</p>
               )}
               <ol className="event-steps">
-                {r.steps.map((s, i) => (
+                {r.steps.map((s, i) => {
+                  const card = date ? cardOfInstrument(s.instrument, cards) : null;
+                  return (
                   <li key={i} data-testid="event-step" data-verdict={s.instrument ? (s.held_back === true ? "not_judged" : s.verdict) : undefined}>
                     <span className="event-step__text">{s.text}</span>
                     {s.instrument && (
@@ -135,10 +143,20 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
                             {tag && JUDGED.includes(s.verdict ?? "") && <span className="event-step__basis" data-testid="event-step-basis"> ({tag})</span>}.
                           </>
                         )}
+                        {card && (
+                          <>
+                            {" "}
+                            <Link className="across" href={cardHref(date!, card, at)} scroll={false} data-panel-link="" data-testid="step-card"
+                              aria-label={s.instrument_name && s.instrument_name !== s.instrument ? `Card for ${s.instrument}, ${s.instrument_name}` : undefined}>
+                              Card for {s.instrument}
+                            </Link>
+                          </>
+                        )}
                       </span>
                     )}
                   </li>
-                ))}
+                  );
+                })}
               </ol>
               <p className="event-caveat" data-testid="event-caveat">{capFirst(e.chain.caveat ?? section.caveat)}.</p>
               {state === "pending" && <p className="quiet-line" data-testid="event-pending">{PENDING_TEXT}</p>}

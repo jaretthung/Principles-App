@@ -68,6 +68,9 @@ export function DetailPanel({
       // Back to the tile that opened it, once the page shows without the panel.
       if (!returnTo) return;
       requestAnimationFrame(() => {
+        // Another panel took this one's place (Next card, or a link between a card and an event): the page behind it
+        // stays as it is, its closed line closed.
+        if (document.querySelector("dialog.detail[open]")) return;
         const t = document.getElementById(returnTo);
         // A link inside a closed line (the day's releases) opens it first: focus can't go to what isn't shown.
         const d = t?.closest("details");

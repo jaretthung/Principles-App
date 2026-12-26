@@ -30,6 +30,8 @@ import { defineConfig, devices } from "@playwright/test";
 //         note beside a stored note frozen before its reword, and a board entry with no note
 //   3120  live mode for the tutor, against a stand-in with the chat tables (54402) and the fake Anthropic API (54401)
 //   3121  fixtures, the latest day's pack with a VIX change over two sessions (briefs-vix-spans-synthetic.json)
+//   3122  fixtures, with the real day whose cards and events link to each other (pack-2026-11-24.real.json), as a
+//         stats-only day: day-links.spec.ts names it, in the default projects, so both widths run on a pull request
 const FIXTURES = 3100;
 const LIVE = 3101;
 const BROKEN = 3102;
@@ -52,6 +54,7 @@ const LIVE_GUEST = 3118;
 const LIBRARY_NOTES = 3119;
 const LIVE_TUTOR = 3120;
 const VIX_SPANS = 3121;
+const LINKED_DAY = 3122;
 const MOCK = 54399;
 const MOCK_BOARDS = 54400;
 const FAKE_ANTHROPIC = 54401;
@@ -71,12 +74,13 @@ const BOARD_READS_SPEC = /board-reads-live\.spec\.ts/;
 const LINK_PENDING_SPEC = /link-pending-live\.spec\.ts/;
 const READ_ORDER_SPEC = /read-order-live\.spec\.ts/;
 const NOTES_SPEC = /library-notes\.spec\.ts/;
-// Safari's engine (WebKit), on a smoke set only: the day page's layout and the detail sheet across hydration, at
-// 1280 and 320. Only where WebKit is installed, which is build's e2e-webkit job (it sets PLAYWRIGHT_WEBKIT=1);
+// Safari's engine (WebKit), on a smoke set only: the day page's layout, the detail sheet across hydration, and the
+// links between a card and an event, at 1280 and 320. Only where WebKit is installed, which is build's e2e-webkit job
+// (it sets PLAYWRIGHT_WEBKIT=1);
 // everywhere else, the nightly run and a local full run included, these projects don't exist. Not named *-desktop:
 // the e2e job selects --project '*-desktop' and installs Chromium only. Tests that drive Chromium's DevTools
 // protocol carry the tag @cdp and are left out here (grepInvert), not skipped.
-const WEBKIT_SPEC = /(day-layout|sheet-hydration)\.spec\.ts/;
+const WEBKIT_SPEC = /(day-layout|sheet-hydration|day-links)\.spec\.ts/;
 const webkit = process.env.PLAYWRIGHT_WEBKIT === "1"
   ? [
       { name: "webkit", testMatch: WEBKIT_SPEC, grepInvert: /@cdp/, use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 900 } } },
@@ -242,7 +246,7 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
     })),
     ...([[GLANCE_STALE_MISSING, "glance_stale_missing"], [NO_DISPLAY, "no_display"], [EVENTS_DAY, "events_day"], [VIX_SPANS, "vix_spans"],
-      [EVENTS_LINKS_ERROR, "events_day_links_error"], [EVENTS_LINKS_SIDES, "events_day_links_sides"]] as const).map(([port, sample]) => ({
+      [EVENTS_LINKS_ERROR, "events_day_links_error"], [EVENTS_LINKS_SIDES, "events_day_links_sides"], [LINKED_DAY, "linked_day"]] as const).map(([port, sample]) => ({
       command: `npx next start -p ${port}`,
       url: `http://localhost:${port}/days`,
       env: { MCA_DATA_SOURCE: "fixtures", MCA_PACK_SAMPLE: sample },

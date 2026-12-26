@@ -1,6 +1,8 @@
 import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
-import type { BriefStatus, Card, NewsCoverage } from "@/lib/types";
+import type { BriefStatus, Card, EventExplainer, NewsCoverage } from "@/lib/types";
+import { eventOfCandidate } from "@/lib/day-links";
+import { eventHref } from "@/lib/events";
 import { COUNTED_DAYS, cardAnchor, cardId, cardName, describe, relationOf, subjectName, typeset } from "@/lib/describe";
 import { num, rarity, z, type Rarity } from "@/lib/format";
 import { CANDIDATE_LABEL, candidateSentence, candidatesOf, causeLine, moveText, plainText, rarityBadge, type CauseLine } from "@/lib/summary";
@@ -166,7 +168,7 @@ function RetimeNote({ retime }: { retime: Retime }) {
   );
 }
 
-export function CardDetail({ card, rank, status, written, withheld = false, date, at = hrefFor({ kind: "day", date }), pack, call, caseParam, studies, news, retime }: CardProps & {
+export function CardDetail({ card, rank, status, written, withheld = false, date, at = hrefFor({ kind: "day", date }), pack, call, caseParam, studies, news, retime, events = [] }: CardProps & {
   date: string;
   /** The path the day is shown at (see cardHref). */
   at?: string;
@@ -179,6 +181,8 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   studies?: ReadonlyMap<string, CaseStudy>;
   /** This card timed again later, for this pack only (lib/retimes-read.ts). */
   retime?: Retime | null;
+  /** The day's events, for a candidate's link to its panel. */
+  events?: readonly EventExplainer[];
 }) {
   const id = `detail-${cardId(card)}`;
   const lead = card.lead;
@@ -314,12 +318,24 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
               <h4 id={`${id}-cands`}>Also on this day</h4>
               {cands.items.length === 0 && <p className="quiet-line">No same-day candidates were found.</p>}
               {cands.items.length > 0 && <ul>
-                {cands.items.map((it, k) => (
-                  <li key={k} data-kind={it.kind}>
-                    <span className="candidates__label">{typeof it.label === "string" && it.label ? it.label : CANDIDATE_LABEL}:</span>{" "}
-                    {candidateSentence(it)}.
-                  </li>
-                ))}
+                {cands.items.map((it, k) => {
+                  const e = eventOfCandidate(it, events);
+                  return (
+                    <li key={k} data-kind={it.kind}>
+                      <span className="candidates__label">{typeof it.label === "string" && it.label ? it.label : CANDIDATE_LABEL}:</span>{" "}
+                      {candidateSentence(it)}.
+                      {e && (
+                        <>
+                          {" "}
+                          <Link className="across" href={eventHref(date, e, at)} scroll={false} data-panel-link="" data-testid="candidate-event"
+                            aria-label={`About this event: ${typeof it.name === "string" && it.name.trim() ? it.name.trim() : e.name}`}>
+                            About this event
+                          </Link>
+                        </>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>}
               {cands.more > 0 && <p className="quiet-line">{num(cands.more, 0)} more found, not listed.</p>}
               {cands.peerNote && <p className="quiet-line" data-testid="peer-note">{cands.peerNote}</p>}

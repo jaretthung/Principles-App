@@ -1,0 +1,247 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { A11Y_TAGS } from "./a11y";
+import { settled } from "./settled";
+
+// The links between a card and an event (lib/day-links.ts), on the real day whose cards and events meet both ways
+// (3122, playwright.config.ts): TXN's card lists ADI's results, and Medtronic's chain names XLV, which has a card.
+// Each tap goes one deeper, Back undoes one tap, and Close (Escape too) always leaves to the day, with the focus on the
+// tile or the row of what was just closed. In the default projects, so at 1280 and at 320.
+
+const BASE = "http://localhost:3122";
+const PATH = "/days/2026-11-24";
+const DAY = BASE + PATH;
+const TXN = `${PATH}?card=size-txn`, XLV = `${PATH}?card=own-way-xlv`;
+const ADI = `${PATH}?event=earnings-adi-2026-11-24`, MDT = `${PATH}?event=earnings-mdt-2026-11-24`;
+
+const panel = (page: Page) => page.getByTestId("detail-panel");
+const tile = (page: Page, t: string) => page.locator("a.tile__link", { hasText: t });
+const at = (page: Page, url: string) => expect(page).toHaveURL(BASE + url);
+const show = (page: Page) => panel(page).getByTestId("why-show").click();
+async function open(page: Page, url: string) {
+  await page.goto(BASE + url);
+  await expect(page.locator("html")).toHaveAttribute("data-live", "");
+}
+/** The day on screen without a panel. */
+async function onDay(page: Page) {
+  await at(page, PATH);
+  await expect(panel(page)).toHaveCount(0);
+}
+/** From the day's TXN tile to ADI's event. */
+async function toAdi(page: Page) {
+  await open(page, PATH);
+  await tile(page, "TXN").click();
+  await at(page, TXN);
+  await show(page);
+  await panel(page).getByTestId("candidate-event").click();
+  await at(page, ADI);
+  await expect(panel(page).getByRole("heading", { level: 2 })).toHaveText("Analog Devices (ADI) quarterly results, Q4 2026");
+}
+/** From the day's list of releases to Medtronic's event, and on to XLV's card. */
+async function toXlv(page: Page) {
+  await open(page, PATH);
+  await page.getByTestId("releases-summary").click();
+  await page.locator(`a[href="${MDT}"]`).first().click();
+  await at(page, MDT);
+  await show(page);
+  await panel(page).getByTestId("step-card").click();
+  await at(page, XLV);
+  await expect(panel(page)).toHaveCount(1);
+}
+
+test("a card, then an event it lists: Back is the card, Forward the event, Close the day at that event's row", async ({ page }) => {
+  await toAdi(page);
+  await page.goBack();
+  await at(page, TXN);
+  await expect(panel(page).getByTestId("candidate-event")).toBeVisible();
+  await page.goForward();
+  await at(page, ADI);
+  await expect(panel(page).getByTestId("event-detail")).toBeVisible();
+  await page.getByTestId("detail-close").click();
+  await onDay(page);
+  await expect(page.locator("#event-earnings-adi-2026-11-24")).toBeFocused();
+  await expect(page.getByTestId("releases")).toHaveAttribute("open", "");
+});
+
+test("an event, then a card its chain names: Back is the event, Forward the card, Close the day at that card's tile", async ({ page }) => {
+  await toXlv(page);
+  await page.goBack();
+  await at(page, MDT);
+  await expect(panel(page).getByTestId("step-card")).toBeVisible();
+  await page.goForward();
+  await at(page, XLV);
+  await expect(panel(page).getByTestId("event-detail")).toHaveCount(0);
+  await page.getByTestId("detail-close").click();
+  await onDay(page);
+  await expect(tile(page, "XLV")).toBeFocused();
+});
+
+test("a chain of four: Back undoes one tap at a time, and Close leaves it once", async ({ page }) => {
+  await page.goto(`${BASE}/glossary`);
+  await toXlv(page);
+  // XLV is the second of the day's two cards.
+  await page.getByTestId("panel-prev").click();
+  await at(page, TXN);
+  await show(page);
+  await panel(page).getByTestId("candidate-event").click();
+  await at(page, ADI);
+  for (const url of [TXN, XLV, MDT]) {
+    await page.goBack();
+    await at(page, url);
+  }
+  for (const url of [XLV, TXN, ADI]) {
+    await page.goForward();
+    await at(page, url);
+  }
+  await page.getByTestId("detail-close").click();
+  await onDay(page);
+  await page.goBack();
+  await expect(page).toHaveURL(`${BASE}/glossary`);
+});
+
+test("a Back the moment an event opens, then Forward: Close still leaves the chain once", async ({ page }) => {
+  // Back is asked for as the event's entry goes into the history, and the page is kept busy until it has come: the
+  // entry has to have its depth by then (components/PanelLinks.tsx), or Close leaves the card behind the day.
+  await page.addInitScript(() => {
+    const push = history.pushState.bind(history);
+    let done = false;
+    history.pushState = (...entry) => {
+      push(...entry);
+      if (done || !location.search.includes("event=")) return;
+      done = true;
+      history.back();
+      for (const until = performance.now() + 100; performance.now() < until;);
+      document.documentElement.setAttribute("data-went-back", "");
+    };
+  });
+  await page.goto(`${BASE}/glossary`);
+  await open(page, PATH);
+  await tile(page, "TXN").click();
+  await at(page, TXN);
+  await show(page);
+  await panel(page).getByTestId("candidate-event").click();
+  await expect(page.locator("html")).toHaveAttribute("data-went-back", "");
+  await at(page, TXN);
+  await expect(panel(page).getByTestId("candidate-event")).toBeVisible();
+  await page.goForward();
+  await at(page, ADI);
+  await expect(panel(page).getByTestId("event-detail")).toBeVisible();
+  await page.getByTestId("detail-close").click();
+  await onDay(page);
+  await page.goBack();
+  await expect(page).toHaveURL(`${BASE}/glossary`);
+});
+
+test("a card's own address, then an event: Close shows the day, and one Back is the page before", async ({ page }) => {
+  await page.goto(`${BASE}/glossary`);
+  await open(page, TXN);
+  await show(page);
+  await panel(page).getByTestId("candidate-event").click();
+  await at(page, ADI);
+  await page.getByTestId("detail-close").click();
+  await onDay(page);
+  await page.goBack();
+  await expect(page).toHaveURL(`${BASE}/glossary`);
+});
+
+test("an event's own address, then a card: the day's line of releases, closed behind them, is still closed after Close", async ({ page }) => {
+  await open(page, MDT);
+  await show(page);
+  await panel(page).getByTestId("step-card").click();
+  await at(page, XLV);
+  await page.getByTestId("detail-close").click();
+  await onDay(page);
+  // The focus moves after the event's panel would have opened the line, so the line is read after it.
+  await expect(tile(page, "XLV")).toBeFocused();
+  await expect(page.getByTestId("releases")).not.toHaveAttribute("open");
+});
+
+test("Escape does as Close does, from either end", async ({ page }) => {
+  await toAdi(page);
+  await page.keyboard.press("Escape");
+  await onDay(page);
+  await expect(page.locator("#event-earnings-adi-2026-11-24")).toBeFocused();
+  await toXlv(page);
+  await page.keyboard.press("Escape");
+  await onDay(page);
+  await expect(tile(page, "XLV")).toBeFocused();
+});
+
+test("in practice mode both links wait with what they stand in, and the event says why its chain is hidden and what opens it", async ({ page }) => {
+  await open(page, TXN);
+  await expect(panel(page).getByTestId("candidate-event")).toBeHidden();
+  await show(page);
+  await panel(page).getByTestId("candidate-event").click();
+  await at(page, ADI);
+  // XLV's card is still unread, so the day's story waits, and this chain with it.
+  await expect(panel(page).getByTestId("event-chain")).toBeHidden();
+  const bar = panel(page).getByTestId("why-bar");
+  await expect(bar).toContainText("Practice mode: how today’s moves fit its usual chain stays hidden with the day’s story until you have shown every card, or choose to show it.");
+  await expect(bar.getByTestId("why-left")).toHaveText("1 of 2 cards still to show.");
+  await expect(bar.getByTestId("why-show")).toHaveText("Show the explanation");
+
+  await open(page, MDT);
+  await expect(panel(page).getByTestId("step-card")).toBeHidden();
+  await show(page);
+  await expect(panel(page).getByTestId("step-card")).toBeVisible();
+});
+
+/** Whether a finger's 24 by 24 px at the middle of the link lands on it at every point. */
+const takesAFinger = (link: Locator) => link.evaluate((a) => {
+  a.scrollIntoView({ block: "center" });
+  const r = a.getBoundingClientRect();
+  const missed: string[] = [];
+  for (let x = -11; x <= 11; x += 2) for (let y = -11; y <= 11; y += 2) {
+    const hit = document.elementFromPoint(r.left + r.width / 2 + x, r.top + r.height / 2 + y);
+    if (!hit || !(hit === a || a.contains(hit))) missed.push(`${x},${y}`);
+  }
+  return missed;
+});
+
+test("each link says where it goes, takes a finger, and leaves its panel sound", async ({ page }) => {
+  for (const [url, id, name] of [
+    [TXN, "candidate-event", "About this event: ADI earnings (Q4 2026)"],
+    [MDT, "step-card", "Card for XLV, Health Care Select Sector"],
+  ] as const) {
+    await open(page, url);
+    await show(page);
+    const link = panel(page).getByRole("link", { name, exact: true });
+    await expect(link).toHaveCount(1);
+    await expect(link).toHaveAttribute("data-testid", id);
+    await settled(page);
+    expect(await takesAFinger(link)).toEqual([]);
+    expect(await page.evaluate(() => { const d = document.querySelector("dialog.detail")!; return d.scrollWidth - d.clientWidth; })).toBeLessThanOrEqual(0);
+    const found = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
+    expect(found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+  }
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+  // With JavaScript off Playwright's own click waits for a stillness it cannot see, so the pointer does it.
+  async function tap(page: Page, link: Locator) {
+    const { width, height } = page.viewportSize()!;
+    await page.mouse.move(width / 2, height / 2);
+    for (let i = 0; i < 60; i++) {
+      const b = (await link.boundingBox())!;
+      const y = b.y + b.height / 2;
+      if (y > 120 && y < height - 120) break;
+      await page.mouse.wheel(0, y - height / 2);
+      await page.waitForTimeout(50);
+    }
+    const b = (await link.boundingBox())!;
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  }
+
+  test("both are plain links, nothing is hidden, and Close goes to the day", async ({ page }) => {
+    await page.goto(BASE + TXN);
+    await tap(page, page.getByTestId("candidate-event"));
+    await at(page, ADI);
+    await expect(page.getByTestId("event-chain")).toBeVisible();
+    await page.goto(BASE + MDT);
+    await tap(page, page.getByTestId("step-card"));
+    await at(page, XLV);
+    await tap(page, page.getByTestId("detail-close"));
+    await onDay(page);
+  });
+});

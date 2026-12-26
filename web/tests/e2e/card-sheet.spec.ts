@@ -46,6 +46,19 @@ test.describe("the gate's bar in a card's sheet", () => {
     await expect(sheet(page).getByTestId("card-why")).toBeVisible();
   });
 
+  test("the call stands apart from what is above it, and from why it moved once that is shown", async ({ page }) => {
+    await page.goto(`/days/${DAY}?card=${ids[3]}`);
+    await settle(page);
+    const gaps = () => sheet(page).evaluate((d) => {
+      const call = d.querySelector(".card__call")!, box = call.getBoundingClientRect(), why = d.querySelector(".card__why")!.getBoundingClientRect();
+      return { above: box.top - call.previousElementSibling!.getBoundingClientRect().bottom, below: why.height ? why.top - box.bottom : null };
+    });
+    expect(await gaps()).toEqual({ above: expect.closeTo(24, 0), below: null });
+    await sheet(page).getByTestId("why-show").click();
+    await expect(sheet(page).getByTestId("card-why")).toBeVisible();
+    expect(await gaps()).toEqual({ above: expect.closeTo(24, 0), below: expect.closeTo(24, 0) });
+  });
+
   test("every control the keyboard reaches is clear of the pinned bar, down to the last one", async ({ page }) => {
     await page.goto(`/days/${DAY}?card=${ids[3]}`);
     await settle(page);
