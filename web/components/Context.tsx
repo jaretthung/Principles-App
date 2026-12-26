@@ -10,6 +10,7 @@ import { FundLink } from "@/components/FundLink";
 import { RangeRows } from "./RangeRows";
 import { ScrollBox } from "@/components/ScrollBox";
 import { section, type Section } from "./Ctx";
+import { instrumentInfo } from "@/lib/names";
 import { curveSourceText, heldBackNameMap, lateClosesText, recoveredText, substitutedText } from "@/lib/provenance";
 import { Glance } from "./Glance";
 import { RELEASE_NAMES } from "@/lib/principles";
@@ -101,6 +102,12 @@ function Sectors({ pack, date, funds }: { pack: DataPack; date: string; funds: R
   ));
 }
 
+/** A ticker with its name under it (lib/names.ts). */
+function Named({ ticker, pack }: { ticker: string; pack: DataPack }) {
+  const name = instrumentInfo(ticker, pack)?.name;
+  return <>{ticker}{name && <span className="stock-name" data-testid="stock-name"> {name}</span>}</>;
+}
+
 /* ---------- 2. Index drivers ---------- */
 
 function Drivers({ pack }: { pack: DataPack }): Section {
@@ -112,7 +119,7 @@ function Drivers({ pack }: { pack: DataPack }): Section {
         <>
           <p>The stocks with the largest contributions to the index’s move, either way. A contribution is the stock’s weight in the index times its return.</p>
           <Scroll label="What moved the S&P 500">
-            <table>
+            <table className="drivers">
               <caption className="visually-hidden">Largest contributions to the S&amp;P 500’s move</caption>
               <thead>
                 <tr>
@@ -126,7 +133,7 @@ function Drivers({ pack }: { pack: DataPack }): Section {
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.ticker}>
-                    <th scope="row">{r.ticker}</th>
+                    <th scope="row"><Named ticker={r.ticker} pack={pack} /></th>
                     <td className="wide-only">{r.sector ?? ""}</td>
                     <td className="n">{pct(r.weight, { sign: false })}</td>
                     <td className="n">{pct(r.return)}</td>
@@ -169,7 +176,7 @@ function Movers({ pack }: { pack: DataPack }): Section {
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.ticker}>
-                    <th scope="row">{r.ticker}</th>
+                    <th scope="row"><Named ticker={r.ticker} pack={pack} /></th>
                     <td className="wide-only">{r.sector ?? ""}</td>
                     <td className="n">{pct(r.return)}</td>
                     <td className="n wide-only">{z(r.z)}</td>
@@ -319,7 +326,7 @@ function Events({ pack }: { pack: DataPack }): Section {
             <tbody>
               {rows.map((r) => (
                 <tr key={`${r.ticker}-${r.date ?? ""}`}>
-                  <th scope="row">{r.ticker}</th>
+                  <th scope="row"><Named ticker={r.ticker} pack={pack} /></th>
                   {held.has(r.ticker) ? (
                     <td colSpan={3} data-testid="reaction-held">Price held back until confirmed</td>
                   ) : (

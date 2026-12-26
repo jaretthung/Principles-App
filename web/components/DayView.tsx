@@ -22,7 +22,7 @@ import { DetailPanel } from "@/components/DetailPanel";
 import { TileRow } from "@/components/TileRow";
 import { PanelLinks } from "@/components/PanelLinks";
 import { PracticeLine } from "@/components/Practice";
-import { heldBackNameMap } from "@/lib/provenance";
+import { calledOn, NAMES_NOTE, pageNames } from "@/lib/names";
 import { KeyNumbers } from "@/components/KeyNumbers";
 import { MarketStrip } from "@/components/MarketStrip";
 import { marketStrip } from "@/lib/market-strip";
@@ -118,10 +118,13 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   // The day's cards, for practice mode's day gate: the story opens once every one of them is open.
   const ids = pack.cards.map(cardId);
   const hasEvents = (pack.events_today ?? []).length > 0 || (pack.reactions ?? []).length > 0;
-  // Held-back tickers by name: the run's held_back_names, then the pack's display names, else the ticker.
-  const heldNames = heldBackNameMap(pack as { held_back_names?: unknown; display?: unknown });
+  // Held-back tickers by name: the day's own name, else the names file's, else the ticker.
+  const heldNames = pageNames(pack as { held_back_names?: unknown; display?: unknown });
+  const called = calledOn(pack);
   // Prices held back today, from any source the pack carries: masked in every event that reads them.
   const held = { tickers: heldToday(pack), names: heldNames };
+  // Once on the page, under the cards, or at its foot on a day without any.
+  const namesNote = <p className="footnote names-note" data-testid="names-note">{NAMES_NOTE}</p>;
   const dayHref = at;
   const facts = { ...pack, date, held: held.tickers };
   const cardProps = (c: Card, i: number) => ({
@@ -224,7 +227,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
 
       {/* What was released today and how it came out: the news a reader has before a call, so never held back. One
           closed line of names, the band inside it; on a day with none, the band's one quiet line saying so. */}
-      {explainers && <ReleasesLine section={explainers} date={date} at={at} readings={readings} surprises={surprises} links={links} held={held.tickers} />}
+      {explainers && <ReleasesLine section={explainers} date={date} at={at} readings={readings} surprises={surprises} links={links} held={held.tickers} called={called} />}
 
       <section aria-labelledby="cards-title" data-testid="cards" className="day-cards">
         <div className="cards-head">
@@ -245,13 +248,16 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
         {!hasCards ? (
           <p className="empty">No move passed both the <Term id="robust-z">robust z</Term> and the <Term id="percentile">percentile</Term> test today.</p>
         ) : (
-          <TileRow label={v.cardsTitle}>
-            {pack.cards.map((c, i) => (
-              <li key={cardAnchor(c)}>
-                <CardTile {...cardProps(c, i)} pack={facts} />
-              </li>
-            ))}
-          </TileRow>
+          <>
+            <TileRow label={v.cardsTitle}>
+              {pack.cards.map((c, i) => (
+                <li key={cardAnchor(c)}>
+                  <CardTile {...cardProps(c, i)} pack={facts} />
+                </li>
+              ))}
+            </TileRow>
+            {namesNote}
+          </>
         )}
       </section>
 
@@ -263,6 +269,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
 
       {/* How the day stands against chance; the head line says the count, this explains it. */}
       <div className="day-after">
+        {!hasCards && namesNote}
         <ChancePanel chance={chance} hasCards={hasCards} news={pack.news} />
       </div>
 
@@ -302,7 +309,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
         <DetailPanel key={`event-${openEvent.id}`} closeHref={dayHref} returnTo={`event-${openEvent.id}`}
           label={`Event ${explainers.items.indexOf(openEvent) + 1} of ${explainers.items.length}`}>
           <EventDetail e={openEvent} section={explainers} reading={readings.get(openEvent.id)}
-            sources={shown ? written.brief.sources : []} date={date} dayCards={ids} canCall={canCall} cards={pack.cards} at={at} />
+            sources={shown ? written.brief.sources : []} date={date} dayCards={ids} canCall={canCall} cards={pack.cards} at={at} called={called} />
         </DetailPanel>
       )}
       {openRef && (

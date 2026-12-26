@@ -2,9 +2,10 @@ import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
 import type { EventExplainer, EventExplainers } from "@/lib/types";
 import { num } from "@/lib/format";
+import type { Called } from "@/lib/names";
 import {
   DIRECTION_WORDS, NO_EVENTS_TEXT, capFirst, eventHref, headlineOutcome, headlineRow, heldBackMovesText, moveText, readEvent, rowState,
-  swingsText,
+  storedName, swingsText,
   withUnits, type EventReading,
 } from "@/lib/events";
 import {
@@ -24,7 +25,7 @@ import { Term } from "@/components/Term";
  * surprises on one scale shared by every release row (lib/surprises.ts). Every other row is its name, its time and
  * one line; the rest is in the event's panel.
  */
-export function EventsBand({ section, date, at, readings, surprises, links = { state: "none" }, held }: {
+export function EventsBand({ section, date, at, readings, surprises, links = { state: "none" }, held, called = storedName }: {
   section: EventExplainers; date: string;
   /** The path the day is shown at (see eventHref). */
   at?: string;
@@ -36,6 +37,8 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
   links?: ReleaseLinksView;
   /** Tickers whose price is held back today (lib/events.ts heldToday): their day's-moves rows are left out. */
   held?: ReadonlySet<string>;
+  /** What each instrument is called (lib/names.ts); without it, only what the row stores. */
+  called?: Called;
 }) {
   const items = section.items;
   // One quiet line where the band would be, so an absent band is never read as missing data.
@@ -54,7 +57,7 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
   // A row whose price is held back today is left out and named with the pack's own list, whatever the pack says of it.
   const rows = (moves?.rows ?? []).filter((r) => !held?.has(r.instrument));
   const dropped = (moves?.rows ?? []).filter((r) => held?.has(r.instrument)).map((r) => ({ instrument: r.instrument, instrument_name: r.instrument_name }));
-  const heldMoves = heldBackMovesText(dropped.length > 0 ? [...(Array.isArray(moves?.held_back) ? moves.held_back : []), ...dropped] : moves?.held_back);
+  const heldMoves = heldBackMovesText(dropped.length > 0 ? [...(Array.isArray(moves?.held_back) ? moves.held_back : []), ...dropped] : moves?.held_back, called);
   return (
     <section className="events-band" aria-labelledby="events-title" data-testid="events-band">
       <div className="events-band__head">
@@ -123,7 +126,7 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.instrument}>
-                    <th scope="row">{r.instrument_name && r.instrument_name !== r.instrument ? `${r.instrument_name} (${r.instrument})` : r.instrument}</th>
+                    <th scope="row">{called(r.instrument, r.instrument_name) ? `${called(r.instrument, r.instrument_name)} (${r.instrument})` : r.instrument}</th>
                     <td className="n num">{moveText(r)}</td>
                     <td className="n num">{swingsText(r)?.replace(/ usual daily swings?$/, "") ?? "n/a"}</td>
                   </tr>

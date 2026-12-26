@@ -53,22 +53,30 @@ function sectorOf(card: Card, pack: FactsPack): string | null {
   return own ?? (c?.peers_by === "sector" ? str(c.peer_group) : null) ?? str(rowOf(pack.sector_table, card.split?.sector_fund ?? "")?.sector);
 }
 
+/** A company card's industry and sector in the pack's words, each null if it gives none; null when the card isn't a company's. */
+export function companyParts(card: Card, pack: FactsPack): { industry: string | null; sector: string | null } | null {
+  const c = card.cause_candidates;
+  if (!card.ticker || !(c?.peers_by === "industry" || c?.peers_by === "sector" || card.split?.ticker === card.ticker)) return null;
+  return { industry: c?.peers_by === "industry" ? str(c.peer_group) : null, sector: sectorOf(card, pack) };
+}
+
+/** "Company in Semiconductors, Information Technology", or null with neither. */
+export function companyText(industry: string | null, sector: string | null): string | null {
+  const parts = [industry, sector].filter((p, i, all): p is string => !!p && all.indexOf(p) === i);
+  return parts.length ? `Company in ${parts.join(", ")}` : null;
+}
+
 /**
  * What the card is about, in the words the pack holds, or null: "Health Care sector fund", "Company in Semiconductors,
- * Information Technology". A company's own name is in no pack, so none is given.
+ * Information Technology". Names, and what the pack leaves out, are lib/names.ts.
  */
 export function whatItIs(card: Card, pack: FactsPack): string | null {
   const t = card.ticker;
   if (!t) return null;
   const sector = str(rowOf(pack.sector_table, t)?.sector);
   if (sector) return `${sector} sector fund`;
-  const c = card.cause_candidates;
-  const group = str(c?.peer_group);
-  const stock = c?.peers_by === "industry" || c?.peers_by === "sector" || card.split?.ticker === t;
-  if (stock) {
-    const parts = [c?.peers_by === "industry" ? group : null, sectorOf(card, pack)].filter((p, i, all): p is string => !!p && all.indexOf(p) === i);
-    return parts.length ? `Company in ${parts.join(", ")}` : null;
-  }
+  const company = companyParts(card, pack);
+  if (company) return companyText(company.industry, company.sector);
   const name = str(rec(rec(pack.display).names)[t]);
   return name && name !== t ? name : null;
 }

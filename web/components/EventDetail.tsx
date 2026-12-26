@@ -4,9 +4,10 @@ import type { Card, EventExplainer, EventExplainers } from "@/lib/types";
 import { cardOfInstrument } from "@/lib/day-links";
 import { cardHref } from "./CardView";
 import { mediumDate } from "@/lib/format";
+import { nameWithTicker, type Called } from "@/lib/names";
 import {
   CONSENSUS_TODAY_TEXT, DIRECTION_WORDS, GUIDANCE_NOTE, PENDING_TEXT, PROXY_TODAY_TEXT, REFUSED_TEXT, TONE_TODAY_TEXT, USUALLY_SMALL_TEXT, basisTag, capFirst, dollars,
-  moveText, previousText, readEvent, rowState, sharedText, stepVerdictText, WORDS_HELD_TEXT, swingsText, usuallyText, withUnits,
+  moveText, previousText, readEvent, rowState, sharedText, stepVerdictText, storedName, WORDS_HELD_TEXT, swingsText, usuallyText, withUnits,
   type EventReading,
 } from "@/lib/events";
 import { STAND_IN_NOTE } from "@/lib/surprises";
@@ -31,7 +32,7 @@ const JUDGED = ["fits", "against", "flat"];
  * (DAY_KEY): they say what today's moves are taken to mean. What the release is, how it came out and what the news
  * said happened stay in view: those are the facts a reader has before a call. A day with no cards holds nothing back.
  */
-export function EventDetail({ e, section, reading, sources = [], date, dayCards = [], canCall = true, cards = [], at }: {
+export function EventDetail({ e, section, reading, sources = [], date, dayCards = [], canCall = true, cards = [], at, called = storedName }: {
   e: EventExplainer; section: EventExplainers;
   /** The event as read with the written brief; the pack's own reading without one. */
   reading?: EventReading;
@@ -44,6 +45,8 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
   /** The day's cards, for a step's link to its instrument's own card, and the path the day is shown at. */
   cards?: readonly Card[];
   at?: string;
+  /** What each step's instrument is called (lib/names.ts); without it, only what the step stores. */
+  called?: Called;
 }) {
   const state = rowState(e);
   const g = e.glossary;
@@ -117,6 +120,10 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
               <ol className="event-steps">
                 {r.steps.map((s, i) => {
                   const card = date ? cardOfInstrument(s.instrument, cards) : null;
+                  const name = s.instrument ? called(s.instrument, s.instrument_name) : null;
+                  const named = s.instrument ? nameWithTicker(s.instrument, name) : null;
+                  // The link says the ticker where its sentence has said the name, and the name where it has not.
+                  const said = !!s.observed || s.held_back === true || state !== "pending";
                   return (
                   <li key={i} data-testid="event-step" data-verdict={s.instrument ? (s.held_back === true ? "not_judged" : s.verdict) : undefined}>
                     <span className="event-step__text">{s.text}</span>
@@ -127,17 +134,17 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
                             flag only, never on the step's reason. */}
                         {s.held_back === true ? (
                           <>
-                            The price of {s.instrument_name && s.instrument_name !== s.instrument ? `${s.instrument_name} (${s.instrument})` : s.instrument} is held back until confirmed, so this step is{" "}
+                            The price of {name ? `${name} (${s.instrument})` : s.instrument} is held back until confirmed, so this step is{" "}
                             <strong className="event-step__verdict">not judged</strong>.
                           </>
                         ) : (
                           <>
                             {s.observed ? (
                               <>
-                                {s.instrument_name ?? s.instrument} moved <span className="num">{moveText(s.observed)}</span>
+                                {named} moved <span className="num">{moveText(s.observed)}</span>
                                 {swingsText(s.observed) && <> (<span className="num">{swingsText(s.observed)}</span>)</>}: {" "}
                               </>
-                            ) : state === "pending" ? <>No move yet: </> : <>No move for {s.instrument_name ?? s.instrument}: </>}
+                            ) : state === "pending" ? <>No move yet: </> : <>No move for {named}: </>}
                             <strong className="event-step__verdict">{stepVerdictText(s, r.guard, r.flatSwings)}</strong>
                             {/* What the verdict is read against, with every judged verdict. */}
                             {tag && JUDGED.includes(s.verdict ?? "") && <span className="event-step__basis" data-testid="event-step-basis"> ({tag})</span>}.
@@ -147,8 +154,8 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
                           <>
                             {" "}
                             <Link className="across" href={cardHref(date!, card, at)} scroll={false} data-panel-link="" data-testid="step-card"
-                              aria-label={s.instrument_name && s.instrument_name !== s.instrument ? `Card for ${s.instrument}, ${s.instrument_name}` : undefined}>
-                              Card for {s.instrument}
+                              aria-label={name ? (said ? `Card for ${s.instrument}, ${name}` : `Card for ${name}, ${s.instrument}`) : undefined}>
+                              Card for {said ? s.instrument : name ?? s.instrument}
                             </Link>
                           </>
                         )}

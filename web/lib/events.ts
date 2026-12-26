@@ -8,6 +8,7 @@
  * words never say "expected", "consensus", "beat" or "missed"; only the
  * pack's text does, and only where the schema lets it.
  */
+import type { Called } from "./names";
 import { hrefFor } from "./entities";
 import type { ChainStep, DataPack, EventExplainer, EventExplainers, ExplainerDirection, ExplainerMove, OutcomeRow } from "./types";
 import type { AcceptedConsensus, AcceptedGuidance, AcceptedTone, CodeStep, Segment, WrittenExplainer } from "./written";
@@ -155,7 +156,7 @@ export function stepVerdictText(
  * back until confirmed." Each as the table names its rows ("Name (TICKER)" when the pack names it), once, in the
  * pack's order. Null when the pack names none (older packs have no list).
  */
-export function heldBackMovesText(list: unknown): string | null {
+export function heldBackMovesText(list: unknown, called: Called = storedName): string | null {
   if (!Array.isArray(list)) return null;
   // Each instrument once, in the list's order; a later entry that names one the list gave bare names it.
   const labels = new Map<string, string>();
@@ -163,8 +164,8 @@ export function heldBackMovesText(list: unknown): string | null {
     const o = x && typeof x === "object" ? (x as { instrument?: unknown; instrument_name?: unknown }) : null;
     const ins = typeof x === "string" ? x.trim() : typeof o?.instrument === "string" ? o.instrument.trim() : "";
     if (!ins) continue;
-    const name = typeof o?.instrument_name === "string" ? o.instrument_name.trim() : "";
-    const label = name && name !== ins ? `${name} (${ins})` : ins;
+    const name = called(ins, typeof o?.instrument_name === "string" ? o.instrument_name.trim() : null);
+    const label = name ? `${name} (${ins})` : ins;
     if (!labels.has(ins) || labels.get(ins) === ins) labels.set(ins, label);
   }
   const names = [...labels.values()];
@@ -173,6 +174,9 @@ export function heldBackMovesText(list: unknown): string | null {
     ? `Not shown: ${names[0]}. Its price is held back until confirmed.`
     : `Not shown: ${andList(names)}. Their prices are held back until confirmed.`;
 }
+
+/** A row's own name for its instrument, or null when it stores none or only the ticker. */
+export const storedName: Called = (ticker, stored) => (stored && stored !== ticker ? stored : null);
 
 /**
  * The events this one shares its session with, by name. Their moves cannot
