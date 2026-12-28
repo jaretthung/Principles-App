@@ -2600,6 +2600,8 @@ html[data-hide-why] .claim-detail:not(:has(> section > .why-gate--once[data-why-
   .funds th.fund, .funds--sens th.fund { min-width: 0; }
   .funds .fund__label { font-size: var(--step--1); }
   .funds .fund__ticker { font-size: 0.75rem; }
+  /* The widest thing in a name; it breaks before it pushes the other columns. */
+  .funds th.fund .chip { white-space: normal; }
   .funds thead th.n { min-width: 0; white-space: normal; width: max(2.8rem, 11.5vw); }
   /* At 320px there is nothing to spare: each column has just what its longest word or figure needs. */
   .funds:is([data-view="abs"], [data-view="rel"]) thead th.n:nth-child(2) { width: max(2.4rem, 11.5vw); }
@@ -2608,7 +2610,7 @@ html[data-hide-why] .claim-detail:not(:has(> section > .why-gate--once[data-why-
   .funds--sens thead th.n { width: max(2.7rem, 13vw); }
   .funds--sens:not(.funds--driver) thead th.n:nth-child(2) { width: max(3.2rem, 13vw); }
   .funds--sens:not(.funds--driver) thead th.n:nth-child(3) { width: max(2.5rem, 13vw); }
-  .funds--sens:not(.funds--driver) thead th.n:nth-child(5) { width: max(2.9rem, 13vw); }
+  .funds--sens:not(.funds--driver) thead th.n:nth-child(5) { width: max(2.75rem, 13vw); }
   .funds--driver thead th.n { width: max(4.5rem, 16vw); }
   .funds td.n { font-size: var(--step--1); }
   .funds--sens .sens__r2 { font-size: 0.75rem; }

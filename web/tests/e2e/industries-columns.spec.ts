@@ -55,26 +55,39 @@ test("the page arriving in two pieces: the Returns table's columns stand where t
 });
 
 test("every table on the page: its columns stand still however many of its rows are there, and nothing scrolls sideways", async ({ page }) => {
-  for (const at of ["", "?view=rel", "?view=unusual", "?driver=oil", "?driver=credit"]) {
-    await page.goto(`${V4}/industries${at}`);
+  // A narrow phone is measured 4px narrower too: a column that only just fits in one engine is short in another.
+  const { width, height } = page.viewportSize()!;
+  const widths = width === 320 ? [320, 316] : [width];
+  for (const w of widths) for (const view of ["", "?view=rel", "?view=unusual", "?driver=oil", "?driver=credit"]) {
+    const at = `${view} at ${w}px`;
+    await page.setViewportSize({ width: w, height });
+    await page.goto(`${V4}/industries${view}`);
     await settled(page);
     const tables = await page.evaluate(() => {
       for (const d of document.querySelectorAll("details")) d.open = true;
       return [...document.querySelectorAll<HTMLTableElement>("table.funds")].map((table) => {
         const box = table.closest(".table-scroll")!;
-        const at = () => [...table.querySelectorAll("thead th")].map((th) => th.getBoundingClientRect().x);
+        const heads = () => [...table.querySelectorAll("thead th")].map((th) => th.getBoundingClientRect());
         const over = box.scrollWidth > box.clientWidth + 1; // as components/ScrollBox.tsx has it
-        const full = at(), rows = [...table.querySelectorAll("tbody tr")];
-        let moved = 0;
+        const full = heads(), rows = [...table.querySelectorAll<HTMLElement>("tbody tr")];
+        let moved = 0, before = full;
+        const by: string[] = []; // each row that moved a heading as it went, and the column it had held open: the one that shrank most
         for (const row of rows.reverse()) {
           row.remove();
-          at().forEach((x, i) => { moved = Math.max(moved, Math.abs(x - full[i]!)); });
+          const now = heads();
+          now.forEach((h, i) => { moved = Math.max(moved, Math.abs(h.x - full[i]!.x)); });
+          if (now.some((h, i) => Math.abs(h.x - before[i]!.x) >= 0.05)) {
+            const shrank = now.map((h, i) => before[i]!.width - h.width);
+            by.push(`${row.dataset.ticker ?? "a group's name"}, column ${shrank.indexOf(Math.max(...shrank)) + 1}`);
+          }
+          before = now;
         }
-        return { table: table.dataset.testid, rows: rows.length > 0, over, moved: Math.round(moved * 10) / 10 };
+        return { table: table.dataset.testid, rows: rows.length > 0, over, moved: Math.round(moved * 10) / 10, by };
       });
     });
-    expect(tables.length, at).toBeGreaterThanOrEqual(2);
-    expect(tables, at).toEqual(tables.map((t) => ({ table: t.table, rows: true, over: false, moved: 0 })));
-    if (at.startsWith("?driver")) expect(tables.map((t) => t.table), at).toContain("driver-table");
+    // Soft, so that one page's fault does not hide another's.
+    expect.soft(tables.length, at).toBeGreaterThanOrEqual(2);
+    expect.soft(tables, at).toEqual(tables.map((t) => ({ table: t.table, rows: true, over: false, moved: 0, by: [] })));
+    if (view.startsWith("?driver")) expect.soft(tables.map((t) => t.table), at).toContain("driver-table");
   }
 });
