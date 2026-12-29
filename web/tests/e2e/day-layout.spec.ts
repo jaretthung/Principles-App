@@ -14,7 +14,8 @@ async function expectNoA11yViolations(page: Page) {
   // Let the panel finish sliding in: mid-fade, text is measured at part opacity.
   await settled(page);
   const results = await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze();
-  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+  // With axe's own words for each, which give a contrast's two colours and its ratio.
+  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} (${[...n.any, ...n.all, ...n.none].map((c) => c.message).join("; ")})`).join(", ")}`)).toEqual([]);
 }
 
 test("cards are tiles: name, move, rarity, gist and cause, and nothing more until opened", async ({ page }) => {

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { barOf, focusClearOfBar, largeText } from "./card-bar";
 import { settled } from "./settled";
 import { holdScripts } from "./hold-scripts";
 import { accessToken, auth } from "./live-reads";
@@ -172,6 +173,30 @@ test("the pinned bar: Record your call takes the reader to the form, and while t
   await page.locator("#panel-title").focus();
   expect(await position()).toBe("sticky");
   expect(await callTop()).toBe(before);
+});
+
+// Pinned over the card's facts on a phone (card-bar.spec.ts has the same for a reader who can't record a call).
+test("on a phone the pinned bar holds both ways forward, whole, in one row, and never covers what has the focus", async ({ page }, info) => {
+  test.skip(info.project.name !== "live-desktop", "sets its own widths, 320 and 390");
+  const card = "/days/2024-10-11?card=size-acn";
+  await signIn(page, card);
+  await expect(page.getByTestId("detail-panel")).toBeVisible();
+  for (const [width, height] of [[320, 568], [390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(card);
+    await settled(page);
+    const buttons = ["Record your call to see why", "Show the explanation"].map((name) => ({ name, whole: true, thumb: true, px: 14 }));
+    expect(await barOf(page), `${width}px`).toEqual({ height: expect.any(Number), rows: 1, buttons, sideways: 0 });
+    expect((await barOf(page)).height, `${width}px`).toBeLessThanOrEqual(64);
+    // No sentence of its own here: the first button says it.
+    await expect(page.getByTestId("detail-panel").getByTestId("why-lead")).toHaveCount(0);
+    if (width === 320) await focusClearOfBar(page, "320");
+    await page.goto(card);
+    await settled(page);
+    await largeText(page);
+    expect(await barOf(page), `${width}px, large text`).toEqual({ height: expect.any(Number), rows: expect.any(Number), buttons: buttons.map((b) => ({ ...b, px: 28 })), sideways: 0 });
+    if (width === 320) await focusClearOfBar(page, "320, large text");
+  }
 });
 
 test("with no calls yet, Your calls says how to make one and links to today's cards", async ({ page }) => {

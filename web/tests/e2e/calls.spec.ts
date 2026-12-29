@@ -31,7 +31,8 @@ test("a card's panel goes move, history, your call, then why and the evidence; h
   expect([...order].sort((a, b) => a - b)).toEqual(order);
   // No call can be saved here, so the bar asks the reader to decide, then offers the explanation.
   await expect(panel.getByTestId("why-bar")).toHaveAttribute("data-bar", "decide");
-  await expect(panel.getByTestId("why-bar")).toContainText("Decide what you think happens next, then show the explanation.");
+  await expect(panel.getByTestId("why-lead")).toHaveText("Decide what you think happens next, then show the explanation.");
+  await expect(panel.getByTestId("why-lead")).toBeVisible();
   await expect(panel.getByTestId("why-record")).toHaveCount(0);
   await expectNoA11yViolations(page);
 });
