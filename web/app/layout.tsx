@@ -97,6 +97,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {user && <AccountLine user={user} signOut={signOutAction} place="footer" />}
           </footer>
         )}
+        {/* Nothing to see, and needed. Safari's engine draws nothing of a page until it has counted enough on it: over
+            200 letters, or over 1024 square pixels of drawings with a width and height of their own. Letters whose font
+            is still on its way when they are put on the page are never counted, so without this a first visit on a slow
+            line is a white page. It comes last, so that the page's content is there when it counts. */}
+        <svg className="first-drawing" width="33" height="33" aria-hidden="true" focusable="false" />
       </body>
     </html>
   );
