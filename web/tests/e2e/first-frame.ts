@@ -13,20 +13,22 @@ export async function firstFrame(browser: Browser, look: Look): Promise<"drawn" 
   const c = await browser.newContext({ baseURL: look.baseURL, userAgent: look.userAgent, viewport: { width: look.width, height: look.height } });
   try {
     const page = await c.newPage();
-    let held = 0;
-    let frame!: () => void;
+    let frame!: () => void, script!: () => void;
     const drawn = new Promise<void>((r) => (frame = r));
+    const held = new Promise<void>((r) => (script = r));
+    const within = <T, U>(p: Promise<T>, late: U) => Promise.race([p, new Promise<U>((r) => setTimeout(() => r(late), BLANK_AFTER_MS))]);
     page.on("console", (m) => { if (m.text() === "first frame") frame(); });
     await page.addInitScript(() => requestAnimationFrame(() => console.log("first frame")));
-    await page.route(/\/_next\/static\/chunks\/.+\.js(\?|$)/, () => void held++);
+    await page.route(/\/_next\/static\/chunks\/.+\.js(\?|$)/, () => script());
     const { css } = look;
     if (css) await page.route(/\/_next\/static\/.+\.css(\?|$)/, async (r) => {
       const response = await r.fetch();
       await r.fulfill({ response, body: css(await response.text()) });
     });
     await page.goto(look.url, { waitUntil: "commit" });
-    const seen = await Promise.race([drawn.then(() => "drawn" as const), new Promise<"blank">((r) => setTimeout(() => r("blank"), BLANK_AFTER_MS))]);
-    if (held === 0) throw new Error("firstFrame: no script was held, so this says nothing about a page whose code is late");
+    const seen = await within(drawn.then(() => "drawn" as const), "blank" as const);
+    // The two reach the test on ways of their own: on a busy machine the frame was heard of up to 16 ms before the script.
+    if (!(await within(held.then(() => true), false))) throw new Error("firstFrame: no script was held, so this says nothing about a page whose code is late");
     return seen;
   } finally {
     await c.close();
