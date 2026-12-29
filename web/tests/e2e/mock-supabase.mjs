@@ -1,8 +1,9 @@
 // A stand-in for the few Supabase endpoints the web app calls, so the live
 // sign-in flow can run end to end with no project and no secrets.
 //
-//   POST /auth/v1/otp      owner@example.com gets a code; busy@example.com is
-//                          rate limited; any other address has no account.
+//   POST /auth/v1/otp      owner@example.com gets a code, and so does an owner with a
+//                          long address (LONG_ADDRESS); busy@example.com is rate
+//                          limited; any other address has no account.
 //   POST /auth/v1/verify   246810 is the owner's code; 999999 is "too many
 //                          tries"; anything else is wrong or expired.
 //   GET  /auth/v1/user     validates an access token (getClaims with a
@@ -201,6 +202,10 @@ const account = (n, email, access, provider) => ({ id: `00000000-0000-4000-8000-
   role: "authenticated", email, email_confirmed_at: "2026-01-01T00:00:00Z", app_metadata: { provider }, user_metadata: {},
   identities: [], created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", is_anonymous: false, access });
 const user = account(1, OWNER, "owner", "email");
+// An owner with a long address, for the header's one row (sign-in.spec.ts).
+const LONG_ADDRESS = account(6, "a.rather.long.name.for.an.address.in.a.header@example.com", "owner", "email");
+/** The accounts a code is emailed to, by address. */
+const emailed = new Map([user, LONG_ADDRESS].map((u) => [u.email, u]));
 // The stand-in for Google's chooser; access is what my_access() answers for each.
 const GOOGLE_ACCOUNTS = {
   owner: user,
@@ -327,7 +332,7 @@ createServer(async (req, res) => {
     const { email, create_user } = await body(req);
     if (create_user !== false) return authError(res, 400, "validation_failed", "The web app must never create users");
     if (email === "busy@example.com") return authError(res, 429, "over_request_rate_limit", "Request rate limit reached");
-    if (email !== OWNER) return authError(res, 422, "otp_disabled", "Signups not allowed for otp");
+    if (!emailed.has(email)) return authError(res, 422, "otp_disabled", "Signups not allowed for otp");
     return send(res, 200, {});
   }
 
@@ -335,10 +340,11 @@ createServer(async (req, res) => {
     const { email, token, type } = await body(req);
     if (type !== "email") return authError(res, 400, "validation_failed", "Unexpected type");
     if (token === "999999") return authError(res, 429, "over_request_rate_limit", "Request rate limit reached");
-    if (email !== OWNER || token !== CODE) return authError(res, 403, "otp_expired", "Token has expired or is invalid");
+    const who = emailed.get(email);
+    if (!who || token !== CODE) return authError(res, 403, "otp_expired", "Token has expired or is invalid");
     const now = Math.floor(Date.now() / 1000);
-    return send(res, 200, { access_token: accessToken(), token_type: "bearer", expires_in: 3600, expires_at: now + 3600,
-      refresh_token: randomUUID(), user: publicUser(user) });
+    return send(res, 200, { access_token: accessToken(who), token_type: "bearer", expires_in: 3600, expires_at: now + 3600,
+      refresh_token: randomUUID(), user: publicUser(who) });
   }
 
   if (req.method === "GET" && path === "/auth/v1/user") {

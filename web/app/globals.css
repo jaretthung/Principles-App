@@ -202,7 +202,7 @@ a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 12
   padding-inline: var(--space-4);
 }
 /* One row on a wide screen: the name, the pages, search, the account. Where they don't fit on one row (a narrow
-   tablet, or a long account line), the next of them starts a row of its own: never squeezed, never past the screen. */
+   tablet), the next of them starts a row of its own: never squeezed, never past the screen. */
 .site-header__inner {
   max-width: var(--frame);
   display: flex;
@@ -222,6 +222,16 @@ a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 12
   align-items: center;
 }
 .site-header .account { margin-left: auto; }
+/* A wide screen has room for one row whatever the address: its length must not decide the header's height. The words
+   before it are left to a screen reader, and an address longer than the room left ends in an ellipsis (whole in its title). */
+@media (min-width: 72rem) {
+  .site-header__inner { flex-wrap: nowrap; }
+  .site-header__inner > * { flex: none; }
+  .site-header .account { flex: 0 1 auto; flex-wrap: nowrap; }
+  .site-header .account__who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .site-header .account .button { flex: none; white-space: nowrap; }
+  .site-header .account__as { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
 /* Search, in the header row: at the right on a wide screen, before the account; on a phone, a magnifier beside the
    name (the word stays its accessible name). */
 .search-link {

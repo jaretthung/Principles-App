@@ -242,7 +242,7 @@ describe("the guest, once signed in", () => {
       <AccountLine user={{ kind: "user", email: "me@example.com", access: "reader", guest: false }} signOut={async () => {}} />,
     );
     expect(html).toContain('title="me@example.com"');
-    expect(html).toContain('Signed in as <span class="account__email">me@example.com</span>');
+    expect(html).toContain('<span class="account__as">Signed in as </span><span class="account__email">me@example.com</span>');
     expect(html).toContain("Invited reader");
     expect(html).not.toContain("guest-badge");
   });
