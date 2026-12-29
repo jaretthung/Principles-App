@@ -21,7 +21,9 @@ export function AccountLine({ user, signOut, place = "header" }: {
         </>
       ) : (
         <span className="account__who" title={user.email ?? undefined}>
-          Signed in{user.email ? <> as <span className="account__email">{user.email}</span></> : null}
+          {user.email
+            ? <><span className="account__as">Signed in as </span><span className="account__email">{user.email}</span></>
+            : "Signed in"}
         </span>
       )}
       {user.access === "reader" && !user.guest && (
