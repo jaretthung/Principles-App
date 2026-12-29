@@ -271,6 +271,10 @@ test.describe("without JavaScript", () => {
 
   test("both are plain links, nothing is hidden, and Close goes to the day", async ({ page }) => {
     await page.goto(BASE + TXN);
+    // tap() brings its link into view by itself, which would hide a panel nobody can scroll.
+    const { overflow, more } = await panel(page).evaluate((d) => ({ overflow: getComputedStyle(d).overflowY, more: d.scrollHeight - d.clientHeight }));
+    expect(["auto", "scroll"]).toContain(overflow);
+    expect(more).toBeGreaterThan(0);
     await tap(page, page.getByTestId("candidate-event"));
     await at(page, ADI);
     await expect(page.getByTestId("event-chain")).toBeVisible();
