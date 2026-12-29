@@ -284,7 +284,7 @@ describe("past cases: the section", () => {
       + "Fell 3.00% (4.0 usual daily swings); the whole market moved hard that day, and SPY traded away from its index, "
       + `so net of the index it was ${MINUS}2.95%. `
       + "SPY closed 0.67% below the S&P 500 on 2018-01-24 (SPY -0.72%, index -0.05%) "
-      + "That day Not known: the event data does not reach back that far. "
+      + "Event that day Not known: the event data does not reach back that far. "
       + "What came next 1 trading day on: +0.5 usual daily swings 5 trading days on: +0.7 usual daily swings "
       + `20 trading days on: ${MINUS}5.9 usual daily swings Over the next 5 trading days it neither kept going nor gave the move back. `
       + "Why it moved Not researched yet.",
