@@ -147,6 +147,49 @@ test("a release's numbers and the day's moves: columns while they fit, a block a
   expect((await new AxeBuilder({ page }).include(moves).withTags(A11Y_TAGS).analyze()).violations).toEqual([]);
 });
 
+test("a past case's path in numbers: no place it can be scrolled to shows a figure's digits without its sign", async ({ page }) => {
+  await page.goto("/days/2024-10-11?card=size-intc");
+  await settled(page);
+  const path = page.getByTestId("case-detail").filter({ visible: true }).locator(".pc-numbers");
+  await path.locator("summary").click();
+  await expect(path.locator("tbody tr").first()).toBeVisible();
+  const across = () => path.locator("tbody tr").first().evaluate((r) => new Set([...r.children].map((c) => Math.round(c.getBoundingClientRect().top))).size === 1);
+  for (const [width, percent] of [[320, 100], [320, 125], [320, 200], [390, 200]] as const) {
+    await page.setViewportSize({ width, height: 700 });
+    await largeText(page, percent);
+    const at = `${width}px at ${percent}%`;
+    expect.soft(await panelOver(page), at).toBe(0);
+    expect.soft(await across(), `${at}: columns side by side`).toBe(percent === 100);
+    // Its head is out of sight in a block, and "\u22125" alone says nothing.
+    const lead = await path.locator("tbody th").first().evaluate((h) => getComputedStyle(h, "::before").content);
+    expect.soft(lead.startsWith('"Session'), `${at}: ${lead}`).toBe(percent > 100);
+    const seen = await path.evaluate((p) => {
+      const panel = p.closest("dialog")!;
+      const left = (n: Node, from: number, to: number) => { const r = document.createRange(); r.setStart(n, from); r.setEnd(n, to); return r.getBoundingClientRect(); };
+      const figures = [...p.querySelectorAll("tbody td")].map((c) => c.firstChild!).filter((n) => /^[+\u2212]/.test(n.textContent!));
+      // Everything that can move the figures sideways, the panel among them.
+      const boxes = [panel, ...p.querySelectorAll<HTMLElement>("*")].filter((e) => getComputedStyle(e).overflowX !== "visible" && e.scrollWidth > e.clientWidth && e.clientWidth > 1);
+      let cut = 0, places = 0;
+      const look = () => {
+        places++;
+        for (const n of figures) {
+          // What stands left of this has gone out of view: the panel's edge, a box's, or a column pinned over it.
+          const row = n.parentElement!.parentElement!, first = row.firstElementChild!;
+          const pinned = getComputedStyle(first).position === "sticky" ? first.getBoundingClientRect().right : 0;
+          const edge = Math.max(pinned, ...[panel, ...boxes].map((b) => b.getBoundingClientRect().left));
+          const sign = left(n, 0, 1), digits = left(n, 1, n.textContent!.length);
+          if (digits.right > edge + 1 && sign.left < edge - 1) cut++;
+        }
+      };
+      look();
+      for (const b of boxes) { for (let x = 0; x <= b.scrollWidth - b.clientWidth; x += 2) { b.scrollLeft = x; look(); } b.scrollLeft = 0; }
+      return { signed: figures.length > 10, cut, places };
+    });
+    expect.soft(seen, at).toEqual({ signed: true, cut: 0, places: 1 });
+  }
+  expect((await new AxeBuilder({ page }).include(".pc-numbers[open]").withTags(A11Y_TAGS).analyze()).violations).toEqual([]);
+});
+
 /** The industries page at 200% from its first drawing on, as a reader's own setting is. */
 async function openIndustriesAt200(page: Page) {
   await page.route("**/industries", async (route) => {

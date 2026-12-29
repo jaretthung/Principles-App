@@ -302,7 +302,7 @@ describe("past cases: the section", () => {
     const html = render(txn);
     expect([...html.matchAll(/<p class="pc-chart__axis"[^>]*>(.*?)<\/p>/g)].map((m) => m[1])).toEqual(["% from the close before the day", "Times one day’s usual swing, from the close before the day"]);
     expect(text(/<fieldset class="choice past-cases__units".*?<\/fieldset>/.exec(html)![0])).toContain("% from the day before Times one day’s usual swing");
-    const heads = [...html.matchAll(/<thead>.*?<\/thead>/g)].map((m) => text(m[0]).trim());
+    const heads = [...html.matchAll(/<thead[^>]*>.*?<\/thead>/g)].map((m) => text(m[0]).trim());
     expect(heads).toHaveLength(txn.items.length);
     for (const h of heads) expect(h).toMatch(/^Session % from the day before Times one day’s usual swing( [A-Z]+, %)?$/);
     expect(html.match(/data-testid="swing-note"/g)).toHaveLength(1);

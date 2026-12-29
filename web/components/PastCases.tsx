@@ -8,6 +8,7 @@ import {
 import { ADDS_UP_TEXT } from "@/lib/swings";
 import { PastCasesSync } from "./PastCasesSync";
 import { PriceHistory } from "./PriceHistory";
+import { RowsTable } from "./RowsTable";
 import { CaseCause } from "./CaseCause";
 import { SwingNote } from "./SwingNote";
 
@@ -206,6 +207,7 @@ function CaseDetail({ c, i, date, label, headingId, study }: {
   const cause = causeState(study);
   const fund = fundLine(c);
   const w = c.window;
+  const market = c.market_day ? w.benchmark_pct : null;
   return (
     <section className="pc-detail" data-i={i} aria-labelledby={headingId} data-testid="case-detail" data-case={caseKey(c)}>
       <h4 id={headingId}>{caseTitle(c)}</h4>
@@ -266,27 +268,15 @@ function CaseDetail({ c, i, date, label, headingId, study }: {
       </dl>
       <details className="pc-numbers">
         <summary>The path in numbers<span className="visually-hidden">, {caseTitle(c)}</span></summary>
-        <table>
-          <caption className="visually-hidden">{caseTitle(c)}: the path by trading day</caption>
-          <thead>
-            <tr>
-              <th scope="col">Session</th>
-              <th scope="col" className="n">% from the day before</th>
-              <th scope="col" className="n">Times one day’s usual swing</th>
-              {c.market_day && w.benchmark_pct && <th scope="col" className="n">{c.move.benchmark ?? "Market"}, %</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {w.offsets.map((o, k) => (
-              <tr key={o}>
-                <th scope="row">{sessionText(o)}</th>
-                <td className="n">{valueText(w.pct[k], "pct")}</td>
-                <td className="n">{valueText(w.swings[k], "swings")}</td>
-                {c.market_day && w.benchmark_pct && <td className="n">{valueText(w.benchmark_pct[k], "pct")}</td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <RowsTable
+          nameLabel
+          caption={`${caseTitle(c)}: the path by trading day`}
+          heads={["Session", "% from the day before", "Times one day’s usual swing", ...(market ? [`${c.move.benchmark ?? "Market"}, %`] : [])]}
+          rows={w.offsets.map((o, k) => ({
+            key: String(o), name: sessionText(o),
+            cells: [valueText(w.pct[k], "pct"), valueText(w.swings[k], "swings"), ...(market ? [valueText(market[k], "pct")] : [])],
+          }))}
+        />
       </details>
     </section>
   );
