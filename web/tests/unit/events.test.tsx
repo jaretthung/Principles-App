@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import dev from "@/fixtures/event-explainers.json";
 import type { DataPack, EventExplainer, EventExplainers } from "@/lib/types";
 import {
-  explainersOf, headlineOutcome, moveText, previousText, rowState, sharedText, swingsText, usuallyText, verdictText, withUnits,
+  explainersOf, headlineOutcome, moveText, previousText, readingAfter, rowState, sharedText, swingsText, usuallyText, verdictText, withUnits,
 } from "@/lib/events";
 import { EventsBand } from "@/components/EventsBand";
 import { EventDetail } from "@/components/EventDetail";
@@ -199,5 +199,28 @@ describe("events today: the panel", () => {
       const own = ownWords(render(e), e) + " " + ownWords(renderToStaticMarkup(<EventsBand section={{ ...section, items: [e] }} date={date} />), e);
       expect(own, e.id).not.toMatch(/\b(expected|expectations?|consensus|beat|missed)\b/i);
     }
+  });
+});
+
+describe("the verdict's word before its sentence", () => {
+  it("a jobs report whose two numbers disagree says \"mixed\" once", () => {
+    const e = item("jobs");
+    expect(e.direction).toMatchObject({ label: "mixed", reading: "mixed: payrolls and the unemployment rate point different ways" });
+    const line = renderToStaticMarkup(<EventDetail e={e} section={section} date={date} />).match(/<p data-testid="event-direction">([\s\S]*?)<\/p>/)![1]!;
+    expect(text(line)).toMatch(/^Mixed : payrolls and the unemployment rate point different ways \(/);
+  });
+
+  it("only the very label it prints, with its colon, whatever the case", () => {
+    expect(readingAfter("mixed", "MIXED:  payrolls")).toBe("payrolls");
+    expect(readingAfter("Mixed", "mixed: payrolls")).toBe("payrolls");
+    // Nothing left to say after it, or the label over again.
+    expect(readingAfter("mixed", "mixed: ")).toBeNull();
+    expect(readingAfter("mixed", "mixed")).toBeNull();
+    expect(readingAfter("mixed", null)).toBeNull();
+    // Anything else stands whole.
+    for (const s of ["mixed signals: payrolls rose", "unmixed: payrolls", "hotter than the previous release", "payrolls were mixed: see below"])
+      expect(readingAfter("mixed", s)).toBe(s);
+    expect(readingAfter("above the stand-in", "mixed: payrolls")).toBe("mixed: payrolls");
+    expect(readingAfter("in line with the stand-in", "in line with the previous release")).toBe("in line with the previous release");
   });
 });
