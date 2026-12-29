@@ -122,7 +122,7 @@ describe("the reply", () => {
       const groups = show(all(asked, "up")).groups;
       const at = (words: string) => groups.find((g) => g.words.startsWith(words))?.markets.length ?? 0;
       const count = (v: string) => r.steps.filter((x) => x.instrument && x.verdict === v).length;
-      expect([at("Went the usual way"), at("Went the other way"), at("Moved under 0.5")]).toEqual([count("fits"), count("against"), count("flat")]);
+      expect([at("Went the usual way"), at("Went the other way"), at("Moved by under 0.5")]).toEqual([count("fits"), count("against"), count("flat")]);
       expect(groups.flatMap((g) => g.markets)).toHaveLength(asked.length);
       // It is the markets' account, not the reader's: the same whatever was answered.
       expect(show(all(asked, "down")).groups).toEqual(groups);

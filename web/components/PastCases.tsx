@@ -5,13 +5,15 @@ import {
   outcomeWords, pathOf, relationText, scaleFor, selectedIndex, sessionText, tickText, valueText,
   type CaseStudy, type Scale, type Unit,
 } from "@/lib/past-cases";
+import { ADDS_UP_TEXT } from "@/lib/swings";
 import { PastCasesSync } from "./PastCasesSync";
 import { PriceHistory } from "./PriceHistory";
 import { CaseCause } from "./CaseCause";
+import { SwingNote } from "./SwingNote";
 
 const UNITS: { unit: Unit; label: string; axis: string }[] = [
   { unit: "pct", label: "% from the day before", axis: "% from the close before the day" },
-  { unit: "swings", label: "Usual daily swings", axis: "Usual daily swings from the close before the day" },
+  { unit: "swings", label: "Times one day’s usual swing", axis: "Times one day’s usual swing, from the close before the day" },
 ];
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -168,6 +170,7 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
           <span className="pc-legend__x">Sessions from each case’s day.</span>
         </figcaption>
       </figure>
+      <SwingNote paths />
 
       <fieldset className="pc-list">
         <legend>Choose a case to see it on the chart</legend>
@@ -247,8 +250,11 @@ function CaseDetail({ c, i, date, label, headingId, study }: {
                 <li key={h}><span className="pc-next__h">{h} trading {h === 1 ? "day" : "days"} on:</span> <span className="num">{text}</span></li>
               ))}
             </ul>
+            {[c.outcome.swings_5, c.outcome.swings_20].some((v) => typeof v === "number") && (
+              <p className="pc-next__from" data-testid="case-adds-up">{ADDS_UP_TEXT}</p>
+            )}
             {outcomeWords(c)}
-            {!w.complete && <> Only {w.sessions_after} trading {w.sessions_after === 1 ? "day" : "days"} so far, so the line stops there.</>}
+            {!w.complete && <> Only {w.sessions_after} trading {w.sessions_after === 1 ? "day" : "days"} so far, so the chart’s line stops there.</>}
           </dd>
         </div>
         <div>
@@ -266,7 +272,7 @@ function CaseDetail({ c, i, date, label, headingId, study }: {
             <tr>
               <th scope="col">Session</th>
               <th scope="col" className="n">% from the day before</th>
-              <th scope="col" className="n">Usual daily swings</th>
+              <th scope="col" className="n">Times one day’s usual swing</th>
               {c.market_day && w.benchmark_pct && <th scope="col" className="n">{c.move.benchmark ?? "Market"}, %</th>}
             </tr>
           </thead>

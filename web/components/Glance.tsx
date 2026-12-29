@@ -1,3 +1,4 @@
+import { SwingWords } from "./SwingNote";
 import type { GlanceRow, MacroGlance } from "@/lib/types";
 import { asExtremeCell, asExtremeNote, bp, commonHistory, delta, level, num, pct, z } from "@/lib/format";
 import { ScrollBox } from "@/components/ScrollBox";
@@ -54,10 +55,9 @@ export function Glance({ rows, macro, date, funds = new Set(), rowOf = () => und
         </table>
       </ScrollBox>
       <p className="footnote">{asExtremeNote(h.n, h.since)} The sign shows the direction.</p>
-      {/* Its meaning is the glossary's; here, only how a usual daily swing is measured. */}
+      {/* Its meaning is the glossary's; here, only what a usual daily swing is. */}
       <p className="footnote" data-testid="robust-z-note">
-        <Term id="robust-z">Robust z</Term> is counted from the median day, in usual daily swings. A usual daily swing
-        is a robust standard deviation: about two days in three stay within it.
+        <Term id="robust-z">Robust z</Term> counts a market’s move from its median day, in usual daily swings. <SwingWords />
       </p>
       <dl className="macro" aria-label="Volatility and Treasury yields">
         {macro.vix !== undefined && (

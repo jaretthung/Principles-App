@@ -64,8 +64,10 @@ describe("events today: words", () => {
     expect(withUnits(-1250.5, "thousands")).toBe(`${MINUS}1,251 thousand`);
     expect(moveText({ move: 12, units: "bp", swings: 2.38 })).toBe("+12.0 bp");
     expect(moveText({ move: -2, units: "%", swings: -2.02 })).toBe(`${MINUS}2.00%`);
-    expect(swingsText({ move: -2, units: "%", swings: -2.02 })).toBe(`${MINUS}2.0 usual daily swings`);
-    expect(verdictText("flat", null, 0.5)).toBe("flat: under 0.5 of a usual daily swing");
+    expect(swingsText({ move: -2, units: "%", swings: -2.02 })).toBe("2.0 times its usual daily swing");
+    expect(swingsText({ move: 0.8, units: "%", swings: 1 })).toBe("1.0 times its usual daily swing");
+    expect(swingsText({ move: 0.8, units: "%", swings: null })).toBeNull();
+    expect(verdictText("flat", null, 0.5)).toBe("flat: under 0.5 times its usual daily swing");
     expect(verdictText("not_judged", "no fixed direction")).toBe("not judged: no fixed direction");
   });
 
@@ -128,7 +130,7 @@ describe("events today: the panel", () => {
     expect(t).toContain("Read against 0.2% (mean of the last 3 first prints): a simple stand-in, not a consensus forecast.");
     expect(t).toContain("0.21%, revised to 0.27%");
     expect(t).toContain("Above the stand-in : hotter than the average of the last 3 releases");
-    expect(t).toContain("2-year Treasury yield moved +12.0 bp ( +2.6 usual daily swings ):");
+    expect(t).toContain("2-year Treasury yield moved +12.0 bp , 2.6 times its usual daily swing :");
     expect(html.match(/data-verdict="fits"/g)!.length).toBe(3 + 1);
     expect(html).toContain('data-verdict="against"');
     expect(html).toContain('data-verdict="flat"');
@@ -152,7 +154,7 @@ describe("events today: the panel", () => {
   it("earnings: EPS against Finnhub's estimate, named and linked; the run-up before; pending has no moves", () => {
     const t = text(render(item("earnings-adi")));
     expect(t).toContain("EPS $2.10 Finnhub's EPS estimate $1.95 ( Finnhub earnings calendar )");
-    expect(t).toContain("Over the 20 trading days before it, the stock moved");
+    expect(t).toMatch(/Over the 20 trading days before it, the stock moved [+−][\d.]+% , [\d.]+ times its usual swing over 20 trading days \./);
     const p = render(item("earnings-txn"));
     expect(text(p)).toContain("EPS not out yet");
     expect(p).toContain('data-testid="event-pending"');
@@ -163,7 +165,7 @@ describe("events today: the panel", () => {
     expect(text(render(item("fomc")))).toContain("No number is read by code for this event.");
     const claims = text(render(item("jobless-claims")));
     expect(claims).toContain("Markets rarely move much on this release.");
-    expect(claims).toContain("This step has no fixed direction. SPY moved −1.20% ( −1.3 usual daily swings ): not judged: no fixed direction .");
+    expect(claims).toContain("This step has no fixed direction. SPY moved −1.20% , 1.3 times its usual daily swing : not judged: no fixed direction .");
     expect(claims).not.toContain("points no fixed direction");
   });
 

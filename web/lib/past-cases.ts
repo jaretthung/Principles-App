@@ -8,6 +8,7 @@
 import type { CaseEarnings, CaseEvent, CaseWindow, PastCase } from "./types";
 import { CAUSE_TYPES, type Basis, type CauseType, type Segment, type WrittenSource } from "./written";
 import { NA, delta, dollars, longDate, mediumDate, movedBy, num, pct } from "./format";
+import { ITS_SWING, ONE_DAY_SWING, movedTimesText, timesText } from "./swings";
 
 /** A case's id in the URL (?case=): ticker and day, e.g. "TXN-2018-01-24". */
 export const caseKey = (c: Pick<PastCase, "ticker" | "date">) => `${c.ticker}-${c.date}`;
@@ -97,12 +98,10 @@ export function eventLine(event: CaseEvent | null, caseDate: string, asOf: strin
   return line;
 }
 
-const swingsText = (x: number | null) => (x === null ? "not known yet" : `${delta(x, 1)} usual daily swings`);
-
-/** What happened next, in usual daily swings, and in words. */
+/** What happened next, against the case's usual daily swing: one day's swing over 5 and 20 days too, and said so. */
 export function outcomeLines(c: PastCase): { h: number; text: string }[] {
   return ([[1, c.outcome.swings_1], [5, c.outcome.swings_5], [20, c.outcome.swings_20]] as const).map(([h, v]) => ({
-    h, text: swingsText(v ?? null),
+    h, text: typeof v === "number" ? movedTimesText(v, h === 1 ? ITS_SWING : ONE_DAY_SWING) : "not known yet",
   }));
 }
 
@@ -114,16 +113,16 @@ export function outcomeWords(c: PastCase): string {
 }
 
 /**
- * The day's move: "fell 8.50% (10.9 usual daily swings)", with the pack's
- * note when the swings overstate it. On a market day, net of its benchmark too;
+ * The day's move: "fell 8.50%, 10.9 times its usual daily swing", with the pack's
+ * note when the size overstates it. On a market day, net of its benchmark too;
  * when the benchmark itself traded away from its holdings that day, net of the
  * index instead.
  */
 export function moveLine(c: PastCase): string {
   // The verb follows the move as printed: one that prints as 0.00% "was unchanged", the wording movedBy() has app-wide.
-  const swings = `${num(Math.abs(c.move.z), 1)} usual daily swings${c.swing_note ? `; ${c.swing_note}` : ""}`;
-  // Without the return, its size in swings alone.
-  const base = Number.isFinite(c.move.return) ? `${movedBy(c.move.return)} (${swings})` : `moved ${swings}`;
+  const times = `${timesText(c.move.z)}${c.swing_note ? ` (${c.swing_note})` : ""}`;
+  // Without the return, its size alone.
+  const base = Number.isFinite(c.move.return) ? `${movedBy(c.move.return)}, ${times}` : `moved by ${times}`;
   if (!c.market_day || !c.move.benchmark) return base;
   if (typeof c.move.net_of_index === "number") {
     return `${base}; the whole market moved hard that day, and ${c.move.benchmark} traded away from its index, so net of the index it was ${pct(c.move.net_of_index)}`;

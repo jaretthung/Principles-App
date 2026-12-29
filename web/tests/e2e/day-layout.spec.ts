@@ -125,7 +125,8 @@ test("in practice mode a tile says what happened in the pack's words, and holds 
 });
 
 test("an open card gives its figures before any cause: beside the market, up to this day, and other markets", async ({ page }) => {
-  for (const width of [1280, 320]) {
+  // 390 as well as 320: more columns fit there, so each is narrower beside its words.
+  for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/days/2024-10-11?card=size-acn");
     const panel = page.getByTestId("detail-panel");

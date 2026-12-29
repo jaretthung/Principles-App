@@ -126,14 +126,14 @@ Open http://localhost:3000. The front door (`/`) is the newest day itself.
   - **Similar past days** (`past_cases`, phase 6): up to six single past days,
     each one case and never a rate. Each case's path from 5 sessions before its
     day to 20 after is drawn on one chart, lined up on its own day, with
-    today's path to now on the same axes, in % or in usual daily swings. On a
+    today's path to now on the same axes, in % or in times one day's usual swing. On a
     market day the benchmark's path is dashed under the chosen case. The list
     of cases is the control: native radios, so it works by keyboard, and with
     no script through CSS `:has()`. A click on a line chooses that case too,
     and `?case=TICKER-YYYY-MM-DD` keeps the choice in the URL. The chosen case
     shows its move (net of the benchmark on a market day), what was on that
     day (or "not known" for days older than the event data, never "none"),
-    what came next in swings, why it moved, and its path in a table. Why it
+    what came next against its usual swing, why it moved, and its path in a table. Why it
     moved is read from `case_studies` with the reader's own session
     (`lib/case-studies.ts`), selecting only the columns the analyst's schema
     lists, never the model, usage, cost or the validator's detail: whether it
@@ -395,7 +395,8 @@ Beside the brief, from the data pack:
   `fixtures/brief-retimes.json` (synthetic rows for 2024-10-11, one stored
   against another pack hash that must never show).
 - **Robust z** is defined once, under the glance table (in "The day at a glance"), in usual daily
-  swings: a robust standard deviation, about two days in three within it.
+  swings: a robust standard deviation, about two days in three within it over many years. A move's size is
+  said one way everywhere, "10.9 times its usual daily swing" (`lib/swings.ts`).
 
 ## Principles and Industries
 

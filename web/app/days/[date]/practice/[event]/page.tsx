@@ -5,6 +5,7 @@ import { Completeness } from "@/components/Completeness";
 import { Outcome } from "@/components/EventDetail";
 import { LinkPending } from "@/components/LinkPending";
 import { StepPractice } from "@/components/StepPractice";
+import { SwingNote } from "@/components/SwingNote";
 import { getBrief } from "@/lib/briefs";
 import { configOrError } from "@/lib/config";
 import { readingsOf, writtenOf } from "@/lib/day-events";
@@ -58,7 +59,7 @@ export default async function PracticePage(props: Props) {
             <Outcome e={e} r={r} sources={[]} quotes={false} />
           </section>
           <StepPractice date={date} event={e.id} markets={askedMarkets(r, called)} flat={plainNumber(r.flatSwings)}
-            moved={rowState(e) !== "pending"} held={heldMarkets(r, called)} />
+            moved={rowState(e) !== "pending"} held={heldMarkets(r, called)} note={<SwingNote plain />} />
         </>
       )}
     </article>

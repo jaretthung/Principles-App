@@ -172,12 +172,12 @@ describe("other markets that day", () => {
     }
   });
 
-  it("give each its size against its own usual swing, and the VIX in points, bare when the pack holds no size for it", () => {
+  it("give each its size against its own usual daily swing, and the VIX in points, bare when the pack holds no size for it", () => {
     expect(part(detail(REAL, "size-txn"), "facts-others")).toContain(
-      "Long Treasuries TLT −0.24% 0.4 times its usual swing Dollar UUP −0.50% 1.7 times its usual swing Oil USO +1.55% 0.4 times its usual swing VIX −0.26 points They");
-    expect(part(detail("2024-12-03", "volume-ktos"), "facts-others")).toContain("VIX +2.82 points 2.6 times its usual swing");
-    // An ordinary day is under 1: half of a market's days are, since a usual swing is worked out from its middle day.
-    expect(part(detail(REAL, "size-txn"), "facts-others")).toMatch(/Each market’s usual swing is worked out from its own past year; about half of its days are under 0\.7\.$/);
+      "Long Treasuries TLT −0.24% 0.4 times its usual daily swing Dollar UUP −0.50% 1.7 times its usual daily swing Oil USO +1.55% 0.4 times its usual daily swing VIX −0.26 points They");
+    expect(part(detail("2024-12-03", "volume-ktos"), "facts-others")).toContain("VIX +2.82 points 2.6 times its usual daily swing");
+    // An ordinary day is under 1: half of a market's days are, since a usual daily swing is worked out from its middle day.
+    expect(part(detail(REAL, "size-txn"), "facts-others")).toMatch(/Each market’s usual daily swing is worked out from its own past year; about half of its days are under 0\.7\.$/);
   });
 
   // The build session's day with no VIX close for the session before it: spans 2, a change of 11.87 points.

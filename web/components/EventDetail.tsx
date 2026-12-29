@@ -1,3 +1,4 @@
+import { SwingNote } from "./SwingNote";
 import type React from "react";
 import Link from "next/link";
 import type { Card, EventExplainer, EventExplainers } from "@/lib/types";
@@ -144,7 +145,7 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
                             {s.observed ? (
                               <>
                                 {named} moved <span className="num">{moveText(s.observed)}</span>
-                                {swingsText(s.observed) && <> (<span className="num">{swingsText(s.observed)}</span>)</>}: {" "}
+                                {swingsText(s.observed) && <>, <span className="num">{swingsText(s.observed)}</span></>}: {" "}
                               </>
                             ) : state === "pending" ? <>No move yet: </> : <>No move for {named}: </>}
                             <strong className="event-step__verdict">{stepVerdictText(s, r.guard, r.flatSwings)}</strong>
@@ -168,6 +169,7 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
                 })}
               </ol>
               <p className="event-caveat" data-testid="event-caveat">{capFirst(e.chain.caveat ?? section.caveat)}.</p>
+              {r.steps.some((s) => s.held_back !== true && swingsText(s.observed)) && <SwingNote />}
               {state === "pending" && <p className="quiet-line" data-testid="event-pending">{PENDING_TEXT}</p>}
             </section>,
             !why,
@@ -179,7 +181,7 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
               <p>
                 Over the {e.positioning.sessions} trading days before it, the stock moved{" "}
                 <span className="num">{moveText(e.positioning)}</span>
-                {typeof e.positioning.swings === "number" && <> (<span className="num">{swingsText(e.positioning)}</span> over that span)</>}.
+                {swingsText(e.positioning) && <>, <span className="num">{swingsText(e.positioning, `its usual swing over ${e.positioning.sessions} trading days`)}</span></>}.
               </p>
             </section>
           )}

@@ -113,7 +113,7 @@ test("open, then click to a sibling view: the sentence is closed there, and the 
   await page.goto(DAY);
   const strip = page.getByTestId("market-strip");
   const term = strip.getByRole("button", { name: "usual daily swings" });
-  const pop = strip.getByTestId("gloss-robust-z");
+  const pop = strip.getByTestId("gloss-usual-daily-swing");
   await term.click();
   await expect(pop).toBeVisible();
   // A sibling view by the section links: a client navigation that opens a reference section in the panel.

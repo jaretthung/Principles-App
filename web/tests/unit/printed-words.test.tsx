@@ -29,11 +29,14 @@ describe("a direction verb follows the move as printed", () => {
   const txn = (real as unknown as { cards: Card[] }).cards.find((c) => c.lead.subject.startsWith("TXN"))!.past_cases!;
   const base: PastCase = { ...txn.items[0]!, swing_note: null, market_day: false };
   const withMove = (r: number) => ({ ...base, move: { ...base.move, return: r, z: 0.02 } }) as PastCase;
-  it("a past case: the same wording, before its usual daily swings", () => {
-    expect(moveLine(withMove(-0.00004))).toBe("was unchanged (0.0 usual daily swings)");
-    expect(moveLine(withMove(0.00004))).toBe("was unchanged (0.0 usual daily swings)");
-    expect(moveLine(withMove(-0.00005))).toBe("fell 0.01% (0.0 usual daily swings)");
-    expect(moveLine(withMove(0.085))).toBe("rose 8.50% (0.0 usual daily swings)");
+  it("a past case: the same wording, before its size, whose sign is never the verb's", () => {
+    expect(moveLine(withMove(-0.00004))).toBe("was unchanged, under 0.1 times its usual daily swing");
+    expect(moveLine(withMove(0.00004))).toBe("was unchanged, under 0.1 times its usual daily swing");
+    expect(moveLine(withMove(-0.00005))).toBe("fell 0.01%, under 0.1 times its usual daily swing");
+    expect(moveLine(withMove(0.085))).toBe("rose 8.50%, under 0.1 times its usual daily swing");
+    // A robust z counts from the middle day, so it can have the other sign: the verb is the return's.
+    const opposite = { ...base, move: { ...base.move, return: 0.0002, z: -0.31 } } as PastCase;
+    expect(moveLine(opposite)).toBe("rose 0.02%, 0.3 times its usual daily swing");
   });
 });
 

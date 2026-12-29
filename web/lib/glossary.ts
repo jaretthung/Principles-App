@@ -38,7 +38,12 @@ const ENTRIES: readonly GlossaryEntry[] = [
   {
     id: "robust-z", name: "Robust z", method: true, on: ["day"],
     short: "How far a move was from a typical day’s, counted in that measure’s usual daily swings, built so one freak past day barely shifts it.",
-    read: "A large value either way marks a rare move for that measure; it says how unusual the move was, not why it happened.",
+    read: "A large value either way marks a rare move for that measure; it says how unusual the move was, not why it happened. It counts from the middle day, not from zero.",
+  },
+  {
+    id: "usual-daily-swing", name: "Usual daily swing", method: true, on: ["day"],
+    short: "How far a market’s price or yield usually moves in a day, worked out from its own moves in the year before the day shown.",
+    read: "Over many years, about two days in three stay within it. It says how big a move was for that market, not why it happened.",
   },
   {
     id: "percentile", name: "Percentile", method: true, on: ["day", "industries"],

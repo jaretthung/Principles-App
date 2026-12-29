@@ -24,7 +24,7 @@ test("Markets today sits under the section nav, before the story and the cards, 
   await page.goto(`/days/${DAY}`);
   const strip = page.getByTestId("market-strip");
   await expect(strip.getByRole("heading", { level: 2, name: "Markets on Jul 16" })).toBeVisible();
-  await expect(strip.getByTestId("strip-legend")).toContainText("Blue dots rose, orange dots fell, by more than one usual swing.");
+  await expect(strip.getByTestId("strip-legend")).toContainText("Blue dots rose, orange dots fell, by more than one usual daily swing.");
   const order = [
     await at(page, ".section-nav"), await at(page, "[data-testid=market-strip]"),
     await at(page, "[data-testid=brief]"), await at(page, "[data-testid=cards]"),

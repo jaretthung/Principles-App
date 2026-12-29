@@ -1,17 +1,18 @@
 import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
 import type { EventExplainer, EventExplainers } from "@/lib/types";
-import { monthDay, num } from "@/lib/format";
+import { delta, monthDay, num } from "@/lib/format";
 import type { Called } from "@/lib/names";
 import {
   DIRECTION_WORDS, NO_EVENTS_TEXT, capFirst, eventHref, headlineOutcome, headlineRow, heldBackMovesText, moveText, readEvent, rowState,
-  storedName, swingsText,
+  storedName,
   withUnits, type EventReading,
 } from "@/lib/events";
 import {
   DISAGREE_TEXT, SURPRISE_BASIS, SURPRISE_LEGEND, TICKS_LEGEND, anyDrawn, anyItem, anyTicks, basesDisagree, surpriseRows, type SurpriseRow, type surprisesOf,
 } from "@/lib/surprises";
 import { LINKS_ERROR_TEXT, LINKS_OLDER_TEXT, SIDES_RELEASE, testedCount, type PrincipleLine, type ReleaseLinksView } from "@/lib/release-links";
+import { SwingNote } from "./SwingNote";
 import { PrinciplesGate } from "./WhyGate";
 import { Term } from "@/components/Term";
 
@@ -120,7 +121,7 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
                 <tr>
                   <th scope="col">Instrument</th>
                   <th scope="col" className="n">Move</th>
-                  <th scope="col" className="n">Usual daily swings</th>
+                  <th scope="col" className="n">Times its usual daily swing</th>
                 </tr>
               </thead>
               <tbody>
@@ -128,7 +129,7 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
                   <tr key={r.instrument}>
                     <th scope="row">{called(r.instrument, r.instrument_name) ? `${called(r.instrument, r.instrument_name)} (${r.instrument})` : r.instrument}</th>
                     <td className="n num">{moveText(r)}</td>
-                    <td className="n num">{swingsText(r)?.replace(/ usual daily swings?$/, "") ?? "n/a"}</td>
+                    <td className="n num">{typeof r.swings === "number" ? delta(r.swings, 1) : "n/a"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -136,6 +137,7 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
           )}
           {/* Under the table: what it leaves out, and why, so a missing row is never read as no move. */}
           {heldMoves && <p className="quiet-line" data-testid="day-moves-held">{heldMoves}</p>}
+          {rows.length > 0 && <SwingNote />}
           {moves.window && <p className="quiet-line">From the {moves.window}.</p>}
         </details>
       )}
