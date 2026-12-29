@@ -14,6 +14,7 @@ import type { ChainStep, DataPack, EventExplainer, EventExplainers, ExplainerDir
 import type { AcceptedConsensus, AcceptedGuidance, AcceptedTone, CodeStep, Segment, WrittenExplainer } from "./written";
 import { NA, andList, delta, dollars as money, upTo } from "./format";
 import { named } from "./provenance";
+import { timesText } from "./swings";
 
 /** The section, when the pack has one that built. Null: no section (older packs) or it failed. */
 export function explainersOf(pack: DataPack): EventExplainers | null {
@@ -126,10 +127,10 @@ export function moveText(m: ExplainerMove | null | undefined): string {
   return m.units === "bp" ? `${delta(m.move, 1)} bp` : `${delta(m.move, 2)}%`;
 }
 
-/** "+2.4 usual daily swings", or null when the pack has no swing for it. */
-export function swingsText(m: ExplainerMove | null | undefined): string | null {
+/** "2.4 times its usual daily swing", or null when the pack has no size for it. The move beside it carries the sign. */
+export function swingsText(m: ExplainerMove | null | undefined, of?: string): string | null {
   if (!m || typeof m.swings !== "number") return null;
-  return `${delta(m.swings, 1)} usual daily ${Math.abs(m.swings) === 1 ? "swing" : "swings"}`;
+  return timesText(m.swings, of);
 }
 
 /** Which way today's reading points this step, as a sentence; null with no reading. */
@@ -145,7 +146,7 @@ export function verdictText(verdict: string | undefined, reason: string | null |
   switch (verdict) {
     case "fits": return "fits the usual direction";
     case "against": return "went the other way";
-    case "flat": return `flat: under ${plainNumber(flatSwings)} of a usual daily swing`;
+    case "flat": return `flat: under ${plainNumber(flatSwings)} times its usual daily swing`;
     case "not_judged": return reason ? `not judged: ${reason}` : "not judged";
     default: return "not judged";
   }

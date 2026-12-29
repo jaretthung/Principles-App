@@ -89,19 +89,19 @@ describe("past cases: words", () => {
 
   it("an unusually calm stretch before the day is said beside the size in swings", () => {
     const calm = (earnings.card.past_cases.items as unknown as PastCase[])[0]!;
-    expect(moveLine(calm)).toContain("usual daily swings; unusually calm before this day, so the size in swings overstates it)");
+    expect(moveLine(calm)).toContain("times its usual daily swing (unusually calm before this day, so the size in swings overstates it)");
   });
 
   it("on a day the benchmark traded away from its index, the move is net of the index", () => {
     const c = withCase({ market_day: true, move: { return: -0.03, z: -4, benchmark: "SPY", benchmark_return: -0.0072, net_return: -0.0228, index_return: -0.0005, net_of_index: -0.0295 } });
-    expect(moveLine(c)).toBe(`fell 3.00% (4.0 usual daily swings); the whole market moved hard that day, and SPY traded away from its index, so net of the index it was ${MINUS}2.95%`);
+    expect(moveLine(c)).toBe(`fell 3.00%, 4.0 times its usual daily swing; the whole market moved hard that day, and SPY traded away from its index, so net of the index it was ${MINUS}2.95%`);
   });
 
   it("the move, and net of the market on a market day", () => {
     expect(moveLine(withCase({ move: { return: -0.085, z: -10.9, benchmark: "SPY", benchmark_return: -0.01, net_return: -0.075 }, market_day: false })))
-      .toBe("fell 8.50% (10.9 usual daily swings)");
+      .toBe("fell 8.50%, 10.9 times its usual daily swing");
     expect(moveLine(withCase({ move: { return: -0.085, z: -10.9, benchmark: "SPY", benchmark_return: -0.03, net_return: -0.055 }, market_day: true })))
-      .toBe(`fell 8.50% (10.9 usual daily swings); the whole market moved hard that day, so net of SPY it was ${MINUS}5.50%`);
+      .toBe(`fell 8.50%, 10.9 times its usual daily swing; the whole market moved hard that day, so net of SPY it was ${MINUS}5.50%`);
   });
 
   it("the fund the move is measured against, and what it did that day", () => {
@@ -119,7 +119,12 @@ describe("past cases: words", () => {
 
   it("what came next, in swings and in words, and not yet when pending", () => {
     const c = withCase({ outcome: { pending: false, swings_1: 0.5, swings_5: -2.1, swings_20: null, follow: true, give_back: false } });
-    expect(outcomeLines(c).map((l) => l.text)).toEqual(["+0.5 usual daily swings", `${MINUS}2.1 usual daily swings`, "not known yet"]);
+    expect(outcomeLines(c).map((l) => l.text)).toEqual(["rose by 0.5 times its usual daily swing", "fell by 2.1 times one day’s usual swing", "not known yet"]);
+    // Stored to two decimals: one that prints as 0.0 has no direction to tell, and is not none.
+    for (const x of [0, 0.04, -0.04]) {
+      const at = outcomeLines(withCase({ outcome: { ...c.outcome, swings_1: x, swings_5: x } })).map((l) => l.text);
+      expect(at).toEqual(["moved by under 0.1 times its usual daily swing", "moved by under 0.1 times one day’s usual swing", "not known yet"]);
+    }
     expect(outcomeWords(c)).toMatch(/kept going/);
     expect(outcomeWords(withCase({ outcome: { ...c.outcome, follow: false, give_back: true } }))).toMatch(/gave the move back/);
     expect(outcomeWords(withCase({ outcome: { ...c.outcome, pending: true } }))).toMatch(/not known yet/);
@@ -257,7 +262,7 @@ describe("past cases: the section", () => {
 
   it("every case names its fund's move that day, right under its own", () => {
     const line = (html: string, key: string) =>
-      new RegExp(`data-case="${key}".*?swings[^<]*\\.</p><p data-testid="case-fund">([^<]*)</p>`).exec(html)?.[1];
+      new RegExp(`data-case="${key}".*?daily swing[^<]*\\.</p><p data-testid="case-fund">([^<]*)</p>`).exec(html)?.[1];
     // The stored figures: SOXX -0.02289 and -0.06892, XLK +0.00226; SPY +0.09060.
     const chips = render(txn);
     expect(line(chips, "TXN-2018-01-24")).toBe("That day SOXX fell 2.29%.");
@@ -281,14 +286,27 @@ describe("past cases: the section", () => {
     // The whole case, down to its path in numbers.
     expect(text(/<section class="pc-detail".*?<\/section>/.exec(html)![0]).split(" The path in numbers")[0]!.trim()).toBe(
       "TXN, Wednesday, January 24, 2018 Past case, researched later with hindsight. Same stock. "
-      + "Fell 3.00% (4.0 usual daily swings); the whole market moved hard that day, and SPY traded away from its index, "
+      + "Fell 3.00%, 4.0 times its usual daily swing; the whole market moved hard that day, and SPY traded away from its index, "
       + `so net of the index it was ${MINUS}2.95%. `
       + "SPY closed 0.67% below the S&P 500 on 2018-01-24 (SPY -0.72%, index -0.05%) "
       + "Event that day Not known: the event data does not reach back that far. "
-      + "What came next From that day’s close: 1 trading day on: +0.5 usual daily swings 5 trading days on: +0.7 usual daily swings "
-      + `20 trading days on: ${MINUS}5.9 usual daily swings Over the next 5 trading days it neither kept going nor gave the move back. `
+      + "What came next From that day’s close: 1 trading day on: rose by 0.5 times its usual daily swing 5 trading days on: rose by 0.7 times one day’s usual swing "
+      + "20 trading days on: fell by 5.9 times one day’s usual swing "
+      + "Moves add up over time: over 20 trading days, about 3 times one day’s usual swing is ordinary. "
+      + "Over the next 5 trading days it neither kept going nor gave the move back. "
       + "Why it moved Not researched yet.",
     );
+  });
+
+  it("the chart and its table run to day 20 against one day's swing, and say so; the note speaks of each path", () => {
+    const html = render(txn);
+    expect([...html.matchAll(/<p class="pc-chart__axis"[^>]*>(.*?)<\/p>/g)].map((m) => m[1])).toEqual(["% from the close before the day", "Times one day’s usual swing, from the close before the day"]);
+    expect(text(/<fieldset class="choice past-cases__units".*?<\/fieldset>/.exec(html)![0])).toContain("% from the day before Times one day’s usual swing");
+    const heads = [...html.matchAll(/<thead>.*?<\/thead>/g)].map((m) => text(m[0]).trim());
+    expect(heads).toHaveLength(txn.items.length);
+    for (const h of heads) expect(h).toMatch(/^Session % from the day before Times one day’s usual swing( [A-Z]+, %)?$/);
+    expect(html.match(/data-testid="swing-note"/g)).toHaveLength(1);
+    expect(text(/data-testid="swing-note">.*?<\/p>/.exec(html)![0])).toMatch(/Each path’s usual daily swing\b.* is worked out from the year before its own day\. Over many years, about two days in three stay within it\./);
   });
 
   it("what came next says where its swings start, also on a case too recent for all three", () => {
@@ -296,9 +314,9 @@ describe("past cases: the section", () => {
     const c = withCase({});
     const outcome = { pending: false, swings_1: -3.77, swings_5: -4.87, swings_20: null, follow: false, give_back: true };
     expect(next({ ...c, outcome, window: { ...c.window, complete: false, sessions_after: 9 } })).toBe(
-      `From that day’s close: 1 trading day on: ${MINUS}3.8 usual daily swings 5 trading days on: ${MINUS}4.9 usual daily swings `
-      + "20 trading days on: not known yet Over the next 5 trading days it gave the move back. "
-      + "Only 9 trading days so far, so the line stops there.",
+      "From that day’s close: 1 trading day on: fell by 3.8 times its usual daily swing 5 trading days on: fell by 4.9 times one day’s usual swing "
+      + "20 trading days on: not known yet Moves add up over time: over 20 trading days, about 3 times one day’s usual swing is ordinary. Over the next 5 trading days it gave the move back. "
+      + "Only 9 trading days so far, so the chart’s line stops there.",
     );
   });
 
@@ -328,7 +346,7 @@ describe("past cases: the section", () => {
 
   it("a case under 20 sessions old says how far its line goes", () => {
     const cper = cardOn("2024-05-07", "size-cper").past_cases!;
-    expect(text(render(cper, undefined, "2024-05-07"))).toContain("Only 7 trading days so far, so the line stops there.");
+    expect(text(render(cper, undefined, "2024-05-07"))).toContain("Only 7 trading days so far, so the chart’s line stops there.");
   });
 
   it("with no cases, the pack's note in words", () => {

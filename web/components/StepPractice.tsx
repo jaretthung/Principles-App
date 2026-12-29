@@ -11,12 +11,14 @@ const IDLE: PracticeState = { status: "idle" };
  * it has no control, so an answer can't be changed once the usual direction is on screen. The form is a Server Action's,
  * so it works without the page's code; nothing is stored in either case.
  */
-export function StepPractice({ date, event, markets, flat, moved = true, held = null }: {
+export function StepPractice({ date, event, markets, flat, moved = true, held = null, note }: {
   date: string; event: string; markets: AskedMarket[];
   /** "0.5": the part of a usual daily swing under which a move counts as little change, as the pack stores it. */
   flat: string;
   /** False when it was reported after the close: no price has moved on it yet, so there is no "how it went". */
   moved?: boolean;
+  /** What the sizes are set against, under the reply's markets: built by the server, so the glossary stays out of this script. */
+  note?: React.ReactNode;
   /** The markets not asked because their price is held back, in a sentence. */
   held?: string | null;
 }) {
@@ -30,7 +32,7 @@ export function StepPractice({ date, event, markets, flat, moved = true, held = 
     if (state.status === "refused") problem.current?.focus();
   }, [state]);
 
-  if (state.status === "shown") return <Answer shown={state.shown} head={head} />;
+  if (state.status === "shown") return <Answer shown={state.shown} head={head} note={note} />;
   const typed = state.status === "refused" ? state : null;
   return (
     <form action={action} className="practise" aria-labelledby={`${id}-title`} data-testid="practise-form">
@@ -45,7 +47,7 @@ export function StepPractice({ date, event, markets, flat, moved = true, held = 
       </div>
       <div className="practise__picks">
         <h3>Which way does a result like this usually push each one?</h3>
-        <p className="field__hint">Little change means under {flat} of a usual daily swing.</p>
+        <p className="field__hint">Little change means a move of under {flat} times the market’s usual daily swing.</p>
         {markets.map((m) => (
           <fieldset key={m.instrument} className="choice" data-testid="practise-market">
             <legend>{m.label}{!m.label.toLowerCase().includes(m.kind) && <span className="practise__kind"> {m.kind}</span>}</legend>
@@ -64,7 +66,7 @@ export function StepPractice({ date, event, markets, flat, moved = true, held = 
   );
 }
 
-function Answer({ shown, head }: { shown: Shown; head: React.RefObject<HTMLHeadingElement | null> }) {
+function Answer({ shown, head, note }: { shown: Shown; head: React.RefObject<HTMLHeadingElement | null>; note?: React.ReactNode }) {
   return (
     <div className="practise" data-testid="practise-answer">
       <h2 ref={head} tabIndex={-1}>Your answer beside the day</h2>
@@ -92,6 +94,7 @@ function Answer({ shown, head }: { shown: Shown; head: React.RefObject<HTMLHeadi
           </li>
         ))}
       </ul>
+      {shown.markets.some((m) => m.swings) && note}
       {shown.groups.length > 0 && (
         <section data-testid="practise-groups">
           <h3>{shown.groupsHead}</h3>

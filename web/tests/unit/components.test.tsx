@@ -311,13 +311,13 @@ describe("names that hold up out of context, and one definition of robust z", ()
   const card = fixtures.briefs.find((b) => b.date === "2023-12-19")!.data_pack.cards[0] as unknown as Card;
   const html = renderToStaticMarkup(<CardDetail card={card} rank={1} status="stats_only" date="2023-12-19" />);
 
-  it("each card's robust z opens the glossary's one sentence; the glance says only how a usual daily swing is measured", () => {
+  it("each card's robust z opens the glossary's one sentence; the glance says only what a usual daily swing is", () => {
     expect(html).toMatch(/<button type="button" class="term-pop" popoverTarget="[^"]+" data-term="\/glossary#robust-z" data-term-id="robust-z">Robust z<\/button>/);
     expect(html).toContain(entry("robust-z").short);
     const pack = fixtures.briefs[0]!.data_pack as unknown as DataPack;
     const glance = renderToStaticMarkup(<>{Glance({ rows: pack.glance, macro: pack.macro_glance, date: pack.date }).body}</>);
-    // The usual daily swing is a robust standard deviation, not a typical day's move (analyst shape change 7).
-    expect(textOf(glance)).toContain("Robust z is counted from the median day, in usual daily swings. A usual daily swing is a robust standard deviation: about two days in three stay within it.");
+    // The usual daily swing is not a typical day's move (analyst shape change 7).
+    expect(textOf(glance)).toContain("Robust z counts a market’s move from its median day, in usual daily swings. Its usual daily swing is worked out from its past year. Over many years, about two days in three stay within it.");
     expect(textOf(glance)).not.toMatch(/typical (daily )?move|freak/);
   });
 

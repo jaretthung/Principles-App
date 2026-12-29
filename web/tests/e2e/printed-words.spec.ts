@@ -20,7 +20,7 @@ async function chooseAndRead(page: Page) {
   await cases.getByRole("radio", { name: /CPER Apr 26, 2024/ }).check();
   await expect(page).toHaveURL(/[?&]case=CPER-2024-04-26/);
   await expect(chosen(page)).toHaveAttribute("data-case", "CPER-2024-04-26");
-  const line = `${movedBy(pick.move.return)} (${num(Math.abs(pick.move.z), 1)} usual daily swings)`;
+  const line = `${movedBy(pick.move.return)}, ${num(Math.abs(pick.move.z), 1)} times its usual daily swing`;
   await expect(chosen(page).locator("p").nth(1)).toHaveText(`${line[0]!.toUpperCase()}${line.slice(1)}.`);
 }
 
@@ -32,7 +32,7 @@ test("the chosen case's move is worded from the move as printed", async ({ page 
 
   await page.goto("/days/2024-05-07?card=size-cper");
   await chooseAndRead(page);
-  await expect(chosen(page).locator("p").nth(1)).toHaveText("Fell 5.03% (6.7 usual daily swings).");
+  await expect(chosen(page).locator("p").nth(1)).toHaveText("Fell 5.03%, 6.7 times its usual daily swing.");
 });
 
 test("the same, with the card opened by a click from the day page (client navigation)", async ({ page }) => {

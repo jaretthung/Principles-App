@@ -1,5 +1,6 @@
 import type { PastCase, PriceHistory as History } from "@/lib/types";
 import { delta, mediumDate } from "@/lib/format";
+import { ITS_SWING } from "@/lib/swings";
 import { PLOT, caseKey, historyPath, historyScale, markerCaseKey, ofLatest, shareText } from "@/lib/past-cases";
 
 /**
@@ -55,7 +56,7 @@ export function PriceHistory({ history, ticker, items, headingId }: {
           <path className="pc-history__line" d={historyPath(closes, s)} />
           {others.map(({ m, i, close }) => (
             <path key={`${m.date}-o`} className="pc-hmark" d={`M${s.x(i).toFixed(1)},${s.y(close).toFixed(1)}l0,0`}>
-              <title>{`${mediumDate(m.date)}: ${delta(m.z, 1)} usual daily swings`}</title>
+              <title>{`${mediumDate(m.date)}: ${delta(m.z, 1)} times ${ITS_SWING}`}</title>
             </path>
           ))}
           {typeof lastClose === "number" && (
@@ -65,7 +66,7 @@ export function PriceHistory({ history, ticker, items, headingId }: {
             <g key={`${m.date}-c`}>
               <path className="pc-hmark pc-hmark--case" data-i={pick} d={`M${s.x(i).toFixed(1)},${s.y(close).toFixed(1)}l0,0`} />
               <path className="pc-hit pc-hit--mark" data-pick={pick} d={`M${s.x(i).toFixed(1)},${s.y(close).toFixed(1)}l0,0`}>
-                <title>{`${mediumDate(m.date)}: ${delta(m.z, 1)} usual daily swings. Choose this case.`}</title>
+                <title>{`${mediumDate(m.date)}: ${delta(m.z, 1)} times ${ITS_SWING}. Choose this case.`}</title>
               </path>
             </g>
           ))}
@@ -93,7 +94,7 @@ export function PriceHistory({ history, ticker, items, headingId }: {
             <thead>
               <tr>
                 <th scope="col">Day</th>
-                <th scope="col" className="n">Move, usual daily swings</th>
+                <th scope="col" className="n">Move, times its usual daily swing</th>
                 <th scope="col">Listed below</th>
               </tr>
             </thead>

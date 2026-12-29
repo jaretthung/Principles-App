@@ -16,7 +16,7 @@ test("CPI is answered before it is shown: nothing of the answer in the page, the
   // The page and its data, as served.
   const html = await (await request.get(CPI)).text();
   expect(html).toContain("Name the usual moves");
-  for (const x of ["Gold usually falls", "Treasury yield rises", "usual daily swings", "not_judged", "verdict", "+12.0", "1.60"]) expect(html).not.toContain(x);
+  for (const x of ["Gold usually falls", "Treasury yield rises", "times its usual daily swing", "not_judged", "verdict", "+12.0", "1.60"]) expect(html).not.toContain(x);
 
   await page.getByLabel(/^Say why/).fill("Cooler prices, <b>lower</b> rates.");
   const markets = page.getByTestId("practise-market");

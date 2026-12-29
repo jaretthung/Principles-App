@@ -181,9 +181,9 @@ describe("where the move came from, without the split", () => {
 });
 
 describe("a past case without its move", () => {
-  it("gives the size in swings alone", () => {
+  it("gives its size alone, with no direction", () => {
     const c = { move: { return: null, z: -5.5 }, swing_note: null, market_day: false } as unknown as PastCase;
-    expect(moveLine(c)).toBe("moved 5.5 usual daily swings");
+    expect(moveLine(c)).toBe("moved by 5.5 times its usual daily swing");
   });
 });
 

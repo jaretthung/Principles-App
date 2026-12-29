@@ -1,5 +1,6 @@
 import type { Card } from "@/lib/types";
 import { delta, mediumDate, monthDay, num, pct, pctSign } from "@/lib/format";
+import { timesText } from "@/lib/swings";
 import { lately, otherMarkets, type Fact, type FactsPack, type Lately } from "@/lib/card-facts";
 
 const about = (v: number) => pct(v, { digits: 1 });
@@ -86,13 +87,13 @@ export function OtherMarkets({ pack, id }: { pack: FactsPack; id: string }) {
           <div key={r.id}>
             <dt>{r.name}{r.id !== "VIX" && <span className="facts__tag"> {r.id}</span>}</dt>
             <dd>{r.unit === "pct" ? pct(r.change) : `${delta(r.change, 2)} points`}
-              {r.z !== null && <span className="facts__usual">{num(Math.abs(r.z), 1)} times its usual swing</span>}</dd>
+              {r.z !== null && <span className="facts__usual">{timesText(r.z)}</span>}</dd>
           </div>
         ))}
       </dl>
       <p className="footnote">
         They moved on the same day. That alone doesn’t show that one moved the other.
-        {rows.some((r) => r.z !== null) && <> Each market’s usual swing is worked out from its own past year; about half of its days are under 0.7.</>}
+        {rows.some((r) => r.z !== null) && <> Each market’s usual daily swing is worked out from its own past year; about half of its days are under 0.7.</>}
       </p>
     </section>
   );

@@ -102,7 +102,7 @@ function dayGroups(asked: ChainStep[], r: EventReading, called: Called): Shown["
   return [
     { words: "Went the usual way", markets: directed("fits") },
     { words: "Went the other way", markets: directed("against") },
-    { words: `Moved under ${plainNumber(r.flatSwings)} of a usual daily swing`, markets: directed("flat") },
+    { words: `Moved by under ${plainNumber(r.flatSwings)} times its usual daily swing`, markets: directed("flat") },
     // Code gives its own reason for a step it did not judge ("in line: no move expected either way").
     ...[...new Set(none.map((s) => stepVerdictText(s, r.guard, r.flatSwings)))].map((words) => ({
       words: capFirst(words), markets: none.filter((s) => stepVerdictText(s, r.guard, r.flatSwings) === words).map((s) => labelOf(s, called)),

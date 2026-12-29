@@ -51,8 +51,8 @@ export function MarketStrip({ rows, links, title }: {
       <h2 id="mstrip-title" className="mstrip__title">{title}</h2>
       <p className="mstrip__legend" data-testid="strip-legend">
         How unusual each change was against the past year: the centre line is a typical day, the faint lines one and
-        two <Term id="robust-z">usual daily swings</Term>, a break past the end more than three. Blue dots rose, orange dots fell, by more than
-        one usual swing.
+        two <Term id="usual-daily-swing">usual daily swings</Term>, a break past the end more than three. Blue dots rose, orange dots fell, by more than
+        one usual daily swing.
       </p>
       <ol className="mstrip__rows" style={{ "--rows": Math.ceil(rows.length / 2) } as React.CSSProperties}>
         {rows.map((r) => (
