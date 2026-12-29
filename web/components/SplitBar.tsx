@@ -35,12 +35,27 @@ export function SplitBar({
     { key: "company", label: `${t} itself`, value: split.leftover },
   ];
   const total = { key: "total", label: "Total", value: split.return };
+  const heading = <h3 id={headingId}>{context ? "This day’s move, for context" : "Where the move came from"}</h3>;
+
+  // The parts are worked out from each other and add up to the move: without one of them there is no split to show.
+  if (![...parts, total].every((p) => finite(p.value))) {
+    return (
+      <section className="evidence" aria-labelledby={headingId} data-testid="split-missing">
+        {heading}
+        <p>
+          How much of {t}’s {finite(split.return) ? pct(split.return) : "move"} came with the market
+          {fund ? <>, with its sector ({fund})</> : null} and from {t} itself is not in this day’s data.
+        </p>
+      </section>
+    );
+  }
+
   const d = domainOf([...parts, total].map((p) => p.value), { symmetric: true });
   const zero = at(0, d);
 
   return (
     <section className="evidence" aria-labelledby={headingId}>
-      <h3 id={headingId}>{context ? "This day’s move, for context" : "Where the move came from"}</h3>
+      {heading}
       {context && (
         <p className="evidence__context" data-testid="split-context">
           {flagMeasures ? <>What was flagged: {flagMeasures}. </> : null}This splits this day’s one-day move, which is
@@ -71,7 +86,7 @@ export function SplitBar({
         })}
       </div>
       <p className="footnote">
-        Market: the S&amp;P 500’s move times {t}’s <Term id="beta">beta</Term> of {num(split.beta_market ?? null, 2)}, fitted on the prior 60
+        Market: the S&amp;P 500’s move times {t}’s <Term id="beta">beta</Term>{finite(split.beta_market) ? <> of {num(split.beta_market, 2)}</> : null}, fitted on the prior 60
         days.{fund ? <> Sector: {t}’s link to {fund}’s own move, after the market’s share.</> : null} The parts add up
         to the total.
       </p>

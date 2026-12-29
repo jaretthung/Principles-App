@@ -118,7 +118,8 @@ export function outcomeWords(c: PastCase): string {
 export function moveLine(c: PastCase): string {
   // The verb follows the move as printed: one that prints as 0.00% "was unchanged", the wording movedBy() has app-wide.
   const swings = `${num(Math.abs(c.move.z), 1)} usual daily swings${c.swing_note ? `; ${c.swing_note}` : ""}`;
-  const base = `${movedBy(c.move.return)} (${swings})`;
+  // Without the return, its size in swings alone.
+  const base = Number.isFinite(c.move.return) ? `${movedBy(c.move.return)} (${swings})` : `moved ${swings}`;
   if (!c.market_day || !c.move.benchmark) return base;
   if (typeof c.move.net_of_index === "number") {
     return `${base}; the whole market moved hard that day, and ${c.move.benchmark} traded away from its index, so net of the index it was ${pct(c.move.net_of_index)}`;
