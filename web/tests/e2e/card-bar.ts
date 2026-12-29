@@ -24,7 +24,11 @@ export const barOf = (page: Page) => page.locator(PANEL).evaluate((d) => {
   return { height: box.height, rows: new Set([...bar.querySelectorAll("button")].map((b) => Math.round(b.getBoundingClientRect().top))).size, buttons, sideways: d.scrollWidth - d.clientWidth };
 });
 
-/** Larger text, as a reader's browser setting makes it: every rem grows. */
+/**
+ * Larger text: every rem grows. On a phone that is what the browser's own text size setting does. On a wide window it is
+ * not: the setting also moves the widths in our @media rules, which this leaves alone (large-text.spec.ts has a test
+ * that uses the setting itself).
+ */
 export const largeText = (page: Page, percent = 200) => page.addStyleTag({ content: `html { font-size: ${percent}%; }` });
 
 /** Close stays at the head of the sheet while the card scrolls. At the card's top, middle and foot: is its centre, and a point near each corner, free of the bar? */

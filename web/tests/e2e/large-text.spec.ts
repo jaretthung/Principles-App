@@ -190,6 +190,27 @@ test("a past case's path in numbers: no place it can be scrolled to shows a figu
   expect((await new AxeBuilder({ page }).include(".pc-numbers[open]").withTags(A11Y_TAGS).analyze()).violations).toEqual([]);
 });
 
+// @cdp: the browser's own text size setting, through Chromium's DevTools protocol (Page.setFontSizes, an experimental call).
+// It moves the widths in our @media rules with the text, so a wide window draws a narrow one's layout, which largeText never does.
+test("with the browser's own text size at 200%, no page or open panel scrolls sideways on a wider window", { tag: "@cdp" }, async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mca.hideWhy", "0")); // practice mode keeps parts of a card shut
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Page.setFontSizes", { fontSizes: { standard: 32, fixed: 26 } });
+  for (const [path, opens] of [["/days/2024-10-11", false], ["/industries", false], ["/days/2024-10-11?card=size-acn", true], [`${RELEASES}?event=jobs-2026-02-25`, true]] as const) {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(path);
+    await settled(page);
+    await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+    for (const width of [1280, 768, 600]) {
+      await page.setViewportSize({ width, height: 900 });
+      // First that the setting holds, for the text and for the rules: were the call to go, the rest would pass for nothing.
+      expect(await page.evaluate(() => [getComputedStyle(document.documentElement).fontSize, matchMedia(`(width: ${innerWidth / 32}rem)`).matches]), `${path} at ${width}px: the setting`).toEqual(["32px", true]);
+      expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${path} at ${width}px`).toBeLessThanOrEqual(0);
+      if (opens) expect.soft(await panelOver(page), `the panel of ${path} at ${width}px`).toBe(0);
+    }
+  }
+});
+
 /** The industries page at 200% from its first drawing on, as a reader's own setting is. */
 async function openIndustriesAt200(page: Page) {
   await page.route("**/industries", async (route) => {
