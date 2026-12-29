@@ -2653,6 +2653,9 @@ html[data-hide-why] .claim-detail:not(:has(> section > .why-gate--once[data-why-
 .funds thead th.funds__spark { width: clamp(7.5rem, 16.5vw, 13.5rem); }
 .funds--sens thead th.n { width: clamp(7.6rem, 15vw, 11.5rem); }
 .funds--driver thead th.n { width: 9rem; }
+/* The widths come with the headings, one by one, and each new one moves the others: none is seen before the row is whole,
+   which is when the first group's body is there. The head keeps its place; a table with no fund still has a body, an empty one. */
+.funds:not(:has(> tbody)) thead { visibility: hidden; }
 .sort { color: inherit; }
 .sort[aria-current], th[aria-sort] .sort { color: var(--ink); }
 .sens__label { font-weight: 650; }

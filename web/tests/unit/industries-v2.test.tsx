@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import boardV1 from "./data/industries-1-board.json";
 import boardA from "./data/industries-2-board-a.json";
 import ind from "@/fixtures/industries.json";
+import indV4 from "@/fixtures/industries-v4.json";
 import {
   DRIVERS, greyRule, industryBoardProblem, listedMissing, sensState, windowN, windowText, type IndustryBoard,
 } from "@/lib/industries";
@@ -225,5 +226,21 @@ describe("industries: which sensitivities are grey, by the board's version", () 
     const t = text(await page(b));
     expect(t).toContain("r² 0.00, n = 241");
     expect(t.match(/, n = \d/g)).toHaveLength(1);
+  });
+});
+
+// app/globals.css hides a funds table's headings until the table has a body: one without a body would never show them.
+describe("every funds table has a body, whatever the board holds", () => {
+  const v4 = indV4.industry_board[0]!.board as unknown as Record<string, unknown> & { funds: { ret: object; rel_spy: object; sens?: unknown }[] };
+  const bare = { ...v4, funds: v4.funds.map((f) => ({ ...f, ret: {}, rel_spy: {}, sens: null })) };
+  it.each([
+    ["industries/1", v1, 0], ["industries/2", A, 0], ["industries/2, a driver with nothing", B, 0], ["industries/4", v4, 2],
+    ["every figure missing", bare, 2], ["no fund at all, v2", { ...A, funds: [] }, 0], ["no fund at all, v4", { ...v4, funds: [] }, 0],
+  ] as const)("%s", async (_, board, byDriver) => { // the two tables always there, and the By driver view's own
+    for (const sp of [{}, { view: "rel" }, { view: "unusual" }, { sort: "d1" }, { driver: "credit" }] as Record<string, string>[]) {
+      const found = (await page(board, sp)).match(/<table class="funds.*?<\/table>/gs) ?? [];
+      expect(found.length, JSON.stringify(sp)).toBe(2 + (sp.driver ? byDriver : 0));
+      for (const t of found) expect(t).toMatch(/<\/thead><tbody/);
+    }
   });
 });

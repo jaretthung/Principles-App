@@ -10,8 +10,10 @@ const V4 = "http://localhost:3115"; // the industries/4 board, which has the by-
 /** Where every heading of the first table stands, across the page. */
 const heads = (page: Page) => page.locator("table.funds").first().locator("thead th").evaluateAll((ths) => ths.map((th) => Math.round(th.getBoundingClientRect().x * 10) / 10));
 
-test("the page arriving in two pieces: the Returns table's columns stand where they will stay", async ({ page, baseURL }) => {
-  // The app's own answers, passed on; the page itself stops after the table's second row until the test lets the rest go.
+// After the second fund's row, or inside the heading row, after so many of its headings: those are not seen before the
+// row is whole, for each new one moves the others (a <colgroup> keeps them still in Chromium only).
+for (const after of ["two funds", 1, 2, 3, 4, 5, 6] as const) test(`the page arriving in two pieces, cut after ${after === "two funds" ? after : `${after} heading${after === 1 ? "" : "s"}`}: no heading of the Returns table that can be seen moves`, async ({ page, baseURL }) => {
+  // The app's own answers, passed on; the page itself stops at the cut until the test lets the rest go.
   let rest = () => {};
   const go = new Promise<void>((ok) => { rest = ok; });
   const server = http.createServer((req, res) => {
@@ -25,8 +27,10 @@ test("the page arriving in two pieces: the Returns table's columns stand where t
       res.writeHead(from.statusCode!, headers);
       if (req.url !== "/industries" || !req.headers.accept?.includes("text/html")) { res.end(body); return; }
       let cut = body.indexOf("<table");
-      for (let row = 0; row < 4; row++) cut = body.indexOf("<tr", cut + 1); // the headings, a group's name, two funds: up to the second fund
-      cut = body.indexOf("</tr>", cut) + "</tr>".length;
+      if (after === "two funds") {
+        for (let row = 0; row < 4; row++) cut = body.indexOf("<tr", cut + 1); // the headings, a group's name, two funds: up to the second fund
+        cut = body.indexOf("</tr>", cut) + "</tr>".length;
+      } else for (let th = 0; th < after; th++) cut = body.indexOf("</th>", cut) + "</th>".length;
       res.write(body.subarray(0, cut));
       await go;
       res.end(body.subarray(cut));
@@ -34,19 +38,48 @@ test("the page arriving in two pieces: the Returns table's columns stand where t
   });
   await new Promise<void>((ok) => { server.listen(0, "127.0.0.1", ok); });
   try {
+    // At every frame drawn: each heading that can be seen, and where. It ends with one place for each, or something moved.
+    await page.addInitScript(() => {
+      const seen: Record<number, number[]> = {};
+      Object.assign(window, { seen });
+      const look = () => {
+        const sheets = [...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]")];
+        if (sheets.length > 0 && sheets.every((l) => l.sheet !== null)) {
+          document.querySelector("table.funds")?.querySelectorAll("thead th").forEach((th, i) => {
+            if (!th.checkVisibility({ visibilityProperty: true })) return;
+            const x = Math.round(th.getBoundingClientRect().x * 10) / 10;
+            if (!(seen[i] ??= []).includes(x)) seen[i].push(x);
+          });
+        }
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    const seen = () => page.evaluate(() => new Promise<Record<number, number[]>>((ok) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => ok((window as unknown as { seen: Record<number, number[]> }).seen)));
+    }));
     await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/industries`, { waitUntil: "commit" });
     const rows = page.locator("table.funds").first().locator("tr[data-ticker]");
-    await expect(rows).toHaveCount(2);
+    await expect(rows).toHaveCount(after === "two funds" ? 2 : 0);
+    if (after !== "two funds") await expect(page.locator("table.funds").first().locator("thead th")).toHaveCount(after);
     // Measured as a reader sees it: a page is not drawn before its stylesheets are there.
     await page.waitForFunction(() => {
       const sheets = [...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]")];
       return sheets.length > 0 && sheets.every((l) => l.sheet !== null);
     });
     const early = await heads(page);
+    const first = await seen();
+    if (after !== "two funds") expect.soft(first, "headings seen before their row is whole").toEqual({});
     rest();
     await page.waitForLoadState("load");
     expect(await rows.count()).toBeGreaterThan(2);
-    expect(await heads(page)).toEqual(early);
+    const last = await heads(page);
+    const shown = await page.locator("table.funds").first().locator("thead th").evaluateAll((ths) => ths.map((th) => th.checkVisibility()));
+    expect(shown.filter(Boolean).length).toBeGreaterThanOrEqual(5);
+    if (after === "two funds") expect(last).toEqual(early);
+    expect(await seen(), "every place each heading was seen at").toEqual(Object.fromEntries(
+      last.map((x, i) => [i, [x]] as const).filter(([i]) => shown[i]), // a phone never shows the closes' heading
+    ));
   } finally {
     rest();
     server.closeAllConnections();
