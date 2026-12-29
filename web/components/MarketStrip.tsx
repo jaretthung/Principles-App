@@ -34,16 +34,16 @@ function Track({ row }: { row: StripRow }) {
 }
 
 /**
- * "Markets today": twelve fixed markets on one shared axis of how unusual the day's change was. Comparing the
+ * "Markets on Nov 24": twelve fixed markets on one shared axis of how unusual the day's change was. Comparing the
  * marks by position on one axis is the point, so the axis is aligned across every row of a block. Facts only:
  * never held back in practice mode, and the same without JavaScript (it is server-rendered SVG). `links`: a row id
  * to the page its row opens (a driver's view on /industries); a row with one is a link as a whole (its name the link,
  * stretched over the row), any other row is not.
  */
-export function MarketStrip({ rows, links, title = "Markets today" }: {
+export function MarketStrip({ rows, links, title }: {
   rows: StripRow[]; links?: ReadonlyMap<string, string>;
-  /** The heading: the day page's "Markets today", or the morning briefing's stored label for the close it shows. */
-  title?: string;
+  /** The heading: the day page's "Markets on Nov 24", or the morning briefing's stored label for the close it shows. */
+  title: string;
 }) {
   const note = stripNote(rows);
   return (

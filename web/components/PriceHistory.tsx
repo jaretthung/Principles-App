@@ -79,7 +79,7 @@ export function PriceHistory({ history, ticker, items, headingId }: {
       <p className="pc-legend">
         <span className="pc-key"><span className="pc-dot pc-dot--case" aria-hidden="true" />A case listed below (click to choose it)</span>
         <span className="pc-key"><span className="pc-dot pc-dot--other" aria-hidden="true" />Another similar day, not researched</span>
-        <span className="pc-key"><span className="pc-dot pc-dot--now" aria-hidden="true" />Now</span>
+        <span className="pc-key"><span className="pc-dot pc-dot--now" aria-hidden="true" />The latest close{history.dates[last] ? `, ${mediumDate(history.dates[last]!)}` : ""}</span>
         <span id={summaryId} className="visually-hidden">
           {marks.length} similar {marks.length === 1 ? "day is" : "days are"} marked, {shown.length} of them listed below as cases.
           Every marked day is in the table that follows.

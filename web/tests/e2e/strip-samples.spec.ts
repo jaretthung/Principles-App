@@ -254,7 +254,7 @@ test.describe("a VIX change over two sessions", () => {
 test("the conditions the day was matched on say where the day had no 10-year yield of its own, readable at every width", async ({ page }) => {
   await page.goto(`${STALE}/days/${DAY}?ref=analogs`);
   await expect(page.locator("html")).toHaveAttribute("data-live", "");
-  await page.getByTestId("detail-panel").getByText("Today’s conditions, as matched").click();
+  await page.getByTestId("detail-panel").getByText("This day’s conditions, as matched").click();
   const none = page.locator('tr[data-feature="y10_chg_1d_bp"]').getByTestId("feature-none");
   await expect(none).toHaveText("No value for this day; matched as no change");
   const carried = page.locator('tr[data-feature="curve_2s10s"]').getByTestId("feature-carried");

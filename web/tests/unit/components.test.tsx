@@ -335,7 +335,7 @@ describe("checks that did not run, and data that did not arrive", () => {
     expect(renderToStaticMarkup(<NewsCoverageLine news={did} />)).toBe(
       `<p class="quiet-line" data-testid="news-coverage" data-check="did_not_run">${did.note}</p>`,
     );
-    expect(renderToStaticMarkup(<NewsCoverageLine news={{ ...did, note: null }} />)).toContain("did not run today. No news flag today does not mean news was quiet.");
+    expect(renderToStaticMarkup(<NewsCoverageLine news={{ ...did, note: null }} />)).toContain("did not run for this day. No news flag on it does not mean news was quiet.");
     expect(renderToStaticMarkup(<NewsCoverageLine news={{ ...did, check: "partial", note: null }} />)).toContain("ran on only some topics");
     // The note's wording alone never shows the line.
     expect(renderToStaticMarkup(<NewsCoverageLine news={{ ...did, check: "ran" }} />)).toBe("");

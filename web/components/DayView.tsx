@@ -11,7 +11,7 @@ import { callTargetOf } from "@/lib/calls";
 import { readingsOf, writtenOf } from "@/lib/day-events";
 import { notOffered } from "@/lib/step-practice";
 import { BriefEnd, BriefTop, BriefWithheld } from "@/components/WrittenBrief";
-import { longDate, num } from "@/lib/format";
+import { longDate, mediumDate, monthDay, num } from "@/lib/format";
 import { STATUS_TEXT, VERDICT, aboutExpected } from "@/lib/verdict";
 import { CardDetail, CardTile, cardHref } from "@/components/CardView";
 import { BenchmarkNotice } from "@/components/BenchmarkNotice";
@@ -161,7 +161,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
 
   const nav = [
     shown ? { href: "#brief", label: "Story" } : null,
-    explainers && explainers.items.length > 0 ? { href: "#events", label: "Events today" } : null,
+    explainers && explainers.items.length > 0 ? { href: "#events", label: `Events on ${monthDay(date)}` } : null,
     { href: "#cards-title", label: "Flags" },
     { href: `${dayHref}?ref=glance`, label: "Market" },
     (pack.sector_table ?? []).length > 0 ? { href: `${dayHref}?ref=sectors`, label: "Sectors" } : null,
@@ -195,7 +195,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       <SectionNav links={nav} />
 
       {/* What the markets did, before anyone's story of why: facts only, so never held back. */}
-      {strip && <MarketStrip rows={strip} links={stripLinks ?? undefined} />}
+      {strip && <MarketStrip title={`Markets on ${monthDay(date)}`} rows={strip} links={stripLinks ?? undefined} />}
 
       {/* A gap today changes how SPY reads, so it comes before the story and the cards, open. */}
       <BenchmarkNotice benchmark={pack.benchmark} date={date} place="top" />
@@ -214,7 +214,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
             brief={written.brief}
             canCall={canCall}
             dayCards={ids}
-            jump={hasCards ? { to: "cards-title", text: chance.verdict === "quiet" ? "Go to today’s rarest moves" : "Go to the flagged events" } : undefined}
+            jump={hasCards ? { to: "cards-title", text: chance.verdict === "quiet" ? "Go to this day’s rarest moves" : "Go to the flagged events" } : undefined}
           />
         )}
         {written.state === "withheld" && <BriefWithheld />}
@@ -243,7 +243,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
         <DayNotices news={pack.news} dataQuality={pack.data_quality} completeness={pack.completeness} names={heldNames}
           benchmark={pack.benchmark} date={date} />
         {!hasCards ? (
-          <p className="empty">No move passed both the <Term id="robust-z">robust z</Term> and the <Term id="percentile">percentile</Term> test today.</p>
+          <p className="empty">No move passed both the <Term id="robust-z">robust z</Term> and the <Term id="percentile">percentile</Term> test on this day.</p>
         ) : (
           <>
             <TileRow label={v.cardsTitle}>
@@ -276,7 +276,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       </nav>
 
       {openCard >= 0 && (
-        <DetailPanel key={`card-${cardParam}`} closeHref={dayHref} returnTo={cardAnchor(pack.cards[openCard]!)} label={`Card ${openCard + 1} of ${pack.cards.length}`}
+        <DetailPanel key={`card-${cardParam}`} closeHref={dayHref} returnTo={cardAnchor(pack.cards[openCard]!)} day={mediumDate(date)} label={`Card ${openCard + 1} of ${pack.cards.length}`}
           prev={stepTo(openCard - 1)} next={stepTo(openCard + 1)}>
           <CardDetail
             {...cardProps(pack.cards[openCard]!, openCard)}
@@ -304,14 +304,14 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       )}
       {openEvent && explainers && (
         <DetailPanel key={`event-${openEvent.id}`} closeHref={dayHref} returnTo={`event-${openEvent.id}`}
-          label={`Event ${explainers.items.indexOf(openEvent) + 1} of ${explainers.items.length}`}>
+          day={mediumDate(date)} label={`Event ${explainers.items.indexOf(openEvent) + 1} of ${explainers.items.length}`}>
           <EventDetail e={openEvent} section={explainers} reading={readings.get(openEvent.id)}
             sources={shown ? written.brief.sources : []} date={date} dayCards={ids} canCall={canCall} cards={pack.cards} at={at} called={called}
             practise={notOffered(openEvent, readings.get(openEvent.id)!, pack) ? undefined : practiseHref(date, openEvent)} />
         </DetailPanel>
       )}
       {openRef && (
-        <DetailPanel key={`ref-${openRef.id}`} closeHref={dayHref} returnTo={`ctx-${openRef.id}`} label="More about the day">
+        <DetailPanel key={`ref-${openRef.id}`} closeHref={dayHref} returnTo={`ctx-${openRef.id}`} day={mediumDate(date)} label="More about the day">
           {/* The dialog is the region, named by this heading; a second region with the same name would be noise. */}
           <div className="detail-ref" data-testid={`ref-${openRef.id}`}>
             <h2 id="panel-title" tabIndex={-1}>

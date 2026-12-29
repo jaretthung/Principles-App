@@ -52,7 +52,7 @@ describe("the strip with links", () => {
   const links = new Map([...stripDrivers(board4)].map(([id, d]) => [id, hrefFor({ kind: "driver", id: d, from: DAY })]));
   // The rows only: the legend's and note's terms carry their own glossary links.
   const rowsOf = (h: string) => h.match(/<ol class="mstrip__rows"[\s\S]*?<\/ol>/)![0];
-  const html = rowsOf(renderToStaticMarkup(<MarketStrip rows={rows} links={links} />));
+  const html = rowsOf(renderToStaticMarkup(<MarketStrip title="Markets" rows={rows} links={links} />));
 
   it("a linked row: its name is the link, named by the row's sentence and where it goes", () => {
     const y10 = rows.find((r) => r.id === stripId("y10"))!;
@@ -95,7 +95,7 @@ describe("the strip with links", () => {
   });
 
   it("with no links (no board, or a failed read): no row is a link", () => {
-    expect(rowsOf(renderToStaticMarkup(<MarketStrip rows={rows} />))).not.toContain("<a ");
-    expect(rowsOf(renderToStaticMarkup(<MarketStrip rows={rows} links={new Map()} />))).not.toContain("<a ");
+    expect(rowsOf(renderToStaticMarkup(<MarketStrip title="Markets" rows={rows} />))).not.toContain("<a ");
+    expect(rowsOf(renderToStaticMarkup(<MarketStrip title="Markets" rows={rows} links={new Map()} />))).not.toContain("<a ");
   });
 });

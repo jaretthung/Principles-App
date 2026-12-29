@@ -1,7 +1,7 @@
 import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
 import type { EventExplainer, EventExplainers } from "@/lib/types";
-import { num } from "@/lib/format";
+import { monthDay, num } from "@/lib/format";
 import type { Called } from "@/lib/names";
 import {
   DIRECTION_WORDS, NO_EVENTS_TEXT, capFirst, eventHref, headlineOutcome, headlineRow, heldBackMovesText, moveText, readEvent, rowState,
@@ -43,7 +43,7 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
   const items = section.items;
   // One quiet line where the band would be, so an absent band is never read as missing data.
   if (items.length === 0) {
-    return <p className="quiet-line events-none" data-testid="events-none">{capFirst(section.note ?? NO_EVENTS_TEXT)}.</p>;
+    return <p className="quiet-line events-none" data-testid="events-none">{NO_EVENTS_TEXT}.</p>;
   }
   const rowsOf = new Map(items.map((e) => [e.id, e.status === "pass" && e.kind === "release" && surprises ? surpriseRows(e.event_key, surprises) : []]));
   const allRows = [...rowsOf.values()].flat();
@@ -61,7 +61,7 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
   return (
     <section className="events-band" aria-labelledby="events-title" data-testid="events-band">
       <div className="events-band__head">
-        <h2 id="events-title">Events today</h2>
+        <h2 id="events-title">Events on {monthDay(date)}</h2>
         <p className="events-band__sub">{capFirst(section.label)}.</p>
         {/* Wherever a surprise figure prints, the line says what it is measured against (not a consensus), drawn or not. */}
         {anyItem(allRows) && (
@@ -105,7 +105,7 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
       </ul>
       {(section.more_earnings ?? 0) > 0 && (
         <p className="quiet-line" data-testid="more-earnings">
-          {num(section.more_earnings!, 0)} more company {section.more_earnings === 1 ? "result" : "results"} today, not listed.
+          {num(section.more_earnings!, 0)} more company {section.more_earnings === 1 ? "result" : "results"} on this day, not listed.
         </p>
       )}
       {moves && (rows.length > 0 || heldMoves) && (

@@ -91,19 +91,19 @@ export type RowState = "withheld" | "pending" | "reacted";
 export const rowState = (e: EventExplainer): RowState =>
   e.status !== "pass" ? "withheld" : e.state === "pending" ? "pending" : "reacted";
 
-export const PENDING_TEXT = "Reported after today’s close: it reacts on the next trading day, so there are no moves yet.";
+export const PENDING_TEXT = "Reported after this day’s close: it reacts on the next trading day, so this day has no moves for it.";
 export const USUALLY_SMALL_TEXT = "Markets rarely move much on this release.";
 /** Between the general rule and today's verdicts, when today is read against a proxy. */
 export const PROXY_TODAY_TEXT =
-  "That is the general rule. Today is read against a simple stand-in, not a consensus forecast, so the verdicts below say only how prices moved against the usual direction, not how today compared with what anyone forecast.";
+  "That is the general rule. This day is read against a simple stand-in, not a consensus forecast, so the verdicts below say only how prices moved against the usual direction, not how the day compared with what anyone forecast.";
 /** In place of the proxy's note, when a consensus code accepted is the basis. */
 export const CONSENSUS_TODAY_TEXT =
-  "That is the general rule. Today is read against the consensus forecast quoted above: the verdicts below say how prices moved against the usual direction, given how the release came in against that forecast.";
+  "That is the general rule. This day is read against the consensus forecast quoted above: the verdicts below say how prices moved against the usual direction, given how the release came in against that forecast.";
 /** In place of the proxy's note, when the Fed's tone that code accepted is the basis. */
 export const TONE_TODAY_TEXT =
-  "That is the general rule. Today is read against the news’s reading of the Fed’s tone, quoted above: the verdicts below say how prices moved against the usual direction, given that tone. A tone has no size, so a day that moved far more than usual is not judged.";
+  "That is the general rule. This day is read against the news’s reading of the Fed’s tone, quoted above: the verdicts below say how prices moved against the usual direction, given that tone. A tone has no size, so a day that moved far more than usual is not judged.";
 /** Where the band would be, on a day no event reacted, when the pack gives no reason. */
-export const NO_EVENTS_TEXT = "No scheduled release or tracked company result reacted today";
+export const NO_EVENTS_TEXT = "No scheduled release or tracked company result reacted on this day";
 
 /** A move as the pack gives it: "+12.0 bp", "−2.00%". */
 export function moveText(m: ExplainerMove | null | undefined): string {
@@ -121,8 +121,8 @@ export function swingsText(m: ExplainerMove | null | undefined): string | null {
 export function usuallyText(expected: string | null | undefined): string | null {
   if (!expected) return null;
   if (expected === "no fixed direction") return "This step has no fixed direction.";
-  if (expected === "little change") return "Today’s reading points to little change.";
-  return `Today’s reading points ${expected}.`;
+  if (expected === "little change") return "This day’s reading points to little change.";
+  return `This day’s reading points ${expected}.`;
 }
 
 /** A step's verdict in words; the caveat goes with every chain that shows one. */

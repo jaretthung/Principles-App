@@ -74,7 +74,7 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
     <section className="evidence past-cases" aria-labelledby={headingId} data-testid="past-cases" id={rootId}>
       <h3 id={headingId}>Similar past days</h3>
       <p>
-        Past days when a move like today’s happened. Each is one case: not a rate and not a forecast.
+        Past days with a move like the one on {mediumDate(date)}. Each is one case: not a rate and not a forecast.
       </p>
       {history && ticker && history.dates.length > 1 && (
         <PriceHistory history={history} ticker={ticker} items={items} headingId={`${headingId}-history`} />
@@ -82,7 +82,7 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
       {ruleBlock}
       <p className="pc-sub">
         {items.length === 1 ? "The closest case" : `The ${items.length} closest cases`}, lined up on their own day from 5
-        trading days before to 20 after, with today’s path on the same axes:
+        trading days before to 20 after, with the path up to {mediumDate(date)} on the same axes:
       </p>
 
       <fieldset className="choice past-cases__units">
@@ -151,10 +151,10 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
         })}
         <figcaption className="pc-legend">
           <span id={summaryId} className="visually-hidden">
-            Chart: each past case’s path from 5 trading days before its day to 20 after, and today’s path from 5 trading days
-            before to today. The numbers are under each case below.
+            Chart: each past case’s path from 5 trading days before its day to 20 after, and the path of the 5 trading days
+            up to {mediumDate(date)}. The numbers are under each case below.
           </span>
-          <span className="pc-key"><span className="pc-swatch pc-swatch--today" aria-hidden="true" />Today</span>
+          <span className="pc-key"><span className="pc-swatch pc-swatch--today" aria-hidden="true" />{mediumDate(date)}, this card’s day</span>
           <span className="pc-key" data-testid="pc-chosen-key">
             <span className="pc-swatch pc-swatch--sel" aria-hidden="true" />
             {items.map((c, i) => (

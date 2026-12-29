@@ -31,7 +31,7 @@ export type ReleaseLinksView =
   | { state: "older" }
   | { state: "none" };
 
-export const LINKS_ERROR_TEXT = "Principles tested: not available tonight.";
+export const LINKS_ERROR_TEXT = "Principles tested: not available.";
 export const LINKS_OLDER_TEXT = "Which principles a release tested is kept for the latest day only (see Principles).";
 
 export const isLink = (l: unknown): l is ReleaseLink => !!l && typeof l === "object"

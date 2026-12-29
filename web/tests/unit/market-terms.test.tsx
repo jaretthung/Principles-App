@@ -27,7 +27,7 @@ const rows = marketStrip(pack, DAY)!;
 const ALL = "Yields are Treasury yields. Dollar is the fund UUP. Credit is HYG’s return minus IEF’s.";
 
 const note = (rs: StripRow[]) => {
-  const html = renderToStaticMarkup(<MarketStrip rows={rs} />);
+  const html = renderToStaticMarkup(<MarketStrip title="Markets" rows={rs} />);
   const m = html.match(/<p class="mstrip__note"[^>]*>([\s\S]*?)<\/p>/);
   return { html, text: m ? textOf(m[1]!) : null };
 };
@@ -79,7 +79,7 @@ describe("the note under the strip", () => {
     const r = stripRow(late, DAY);
     expect(r).toMatchObject({ level: expect.stringMatching(/^spread /), from: "Dec 2", stale: false });
     expect(r.sentence).toContain(`high-yield spread ${num(ctx.level as number, 2)} percentage points, as of ${mediumDate("2024-12-02")}`);
-    expect(textOf(renderToStaticMarkup(<MarketStrip rows={[r]} />))).toMatch(/spread [\d.]+ pts from Dec 2/);
+    expect(textOf(renderToStaticMarkup(<MarketStrip title="Markets" rows={[r]} />))).toMatch(/spread [\d.]+ pts from Dec 2/);
     // On the day itself, no day is printed.
     expect(stripRow({ ...raw, context: { ...ctx, stale: false, observed: DAY } }, DAY).from).toBeNull();
   });

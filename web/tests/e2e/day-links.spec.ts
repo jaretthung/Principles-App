@@ -216,7 +216,7 @@ test("in practice mode both links wait with what they stand in, and the event sa
   // XLV's card is still unread, so the day's story waits, and this chain with it.
   await expect(panel(page).getByTestId("event-chain")).toBeHidden();
   const bar = panel(page).getByTestId("why-bar");
-  await expect(bar).toContainText("Practice mode: how today’s moves fit its usual chain stays hidden with the day’s story until you have shown every card, or choose to show it.");
+  await expect(bar).toContainText("Practice mode: how this day’s moves fit its usual chain stays hidden with the day’s story until you have shown every card, or choose to show it.");
   await expect(bar.getByTestId("why-left")).toHaveText("1 of 2 cards still to show.");
   await expect(bar.getByTestId("why-show")).toHaveText("Show the explanation");
 

@@ -137,8 +137,8 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
             <>
               <p>
                 {holds === "why"
-                  ? <>Practice mode: why it mattered, and how today’s moves fit its usual chain, stay hidden with the day’s story {until}.</>
-                  : <>Practice mode: how today’s moves fit its usual chain stays hidden with the day’s story {until}.</>}
+                  ? <>Practice mode: why it mattered, and how this day’s moves fit its usual chain, stay hidden with the day’s story {until}.</>
+                  : <>Practice mode: how this day’s moves fit its usual chain stays hidden with the day’s story {until}.</>}
               </p>
               {count}
               {practise && <Link className="button button--outline" href={practise} prefetch={false} data-testid="practise-link">Name the usual moves first</Link>}

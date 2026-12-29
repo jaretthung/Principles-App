@@ -30,7 +30,7 @@ test("a gap today is a compact notice above the cards, with today's sentence", a
   await page.goto("/days/2024-10-11");
   await expectOnly(page, "benchmark-gap");
   const notice = page.getByTestId("benchmark-gap");
-  await expect(notice.getByRole("heading", { level: 2 })).toHaveText("SPY parted from its index today");
+  await expect(notice.getByRole("heading", { level: 2 })).toHaveText("SPY parted from its index on Oct 11");
   // One gap, measured two ways: against the index rebuilt from its members, and as FRED publishes it.
   await expect(notice.locator("li")).toHaveCount(2);
   await expect(notice.locator("li").nth(0)).toHaveText("SPY closed 0.61% below the S&P 500 (SPY +2.58%, S&P 500 +3.19%, rebuilt from its members).");
@@ -56,7 +56,7 @@ test("a gap on an earlier day only is one dated line, with the detail behind a d
   await expect(line).toBeHidden();
   await notices.getByTestId("day-notices-summary").click();
   await expect(line).toBeVisible();
-  await expect(line.locator(".benchmark-earlier__title")).toHaveText("SPY matched its index today; it parted on Nov 29.");
+  await expect(line.locator(".benchmark-earlier__title")).toHaveText("SPY matched its index on Dec 3; it parted on Nov 29.");
   // Not a warning: no heading, no alert, and the detail starts closed.
   await expect(line.getByRole("heading")).toHaveCount(0);
   await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
@@ -87,7 +87,7 @@ test("a day that could not be checked says so in one quiet line", async ({ page 
   await expectOnly(page, "benchmark-unchecked");
   // Only SPY could not be checked; the funds that were are named too.
   await expect(page.getByTestId("benchmark-unchecked")).toHaveText(
-    "Benchmark not yet checked: it is not known yet whether SPY tracked its index today. QQQ and DIA matched theirs.",
+    "Benchmark not yet checked: when this day was saved, it was not known whether SPY tracked its index. QQQ and DIA matched theirs.",
   );
   await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
   await expectNoA11yViolations(page);

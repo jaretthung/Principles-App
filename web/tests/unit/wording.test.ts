@@ -20,6 +20,44 @@ const claimWords = (strings: Shown[]) =>
   strings.filter((s) => (s.child || !idLike(s.text)) && /\bclaims?\b/i.test(s.text.replace(/\bjobless claims\b/gi, "")))
     .map((s) => `${s.at}: ${s.text.trim()}`);
 
+/** Read against the reader's own clock, or handed to the tutor: "today" there is the real one. */
+const REAL_TODAY = [/^lib\/(tutor|morning)/, /^components\/(Tutor|Morning)/, /^app\/(tutor|morning|api)/];
+/**
+ * Shown only for the latest stored day or the latest board, never on a past day's page. A new line belongs here only if
+ * that is true of it.
+ */
+const LATEST_ONLY = [
+  // The way to the latest day.
+  "components/SiteNav.tsx: Today",
+  "app/page.tsx: Today:",
+  "app/calls/page.tsx: Start with today’s cards",
+  // The principles and industries pages, which show the latest board under its own date.
+  "lib/industries.ts: : not shown tonight,",
+  "lib/library.ts: Not computed tonight:",
+  "lib/library.ts: No value tonight",
+  "lib/library.ts: no value tonight",
+  "lib/library.ts: — today’s figure, which decided.",
+  "lib/principles.ts: not computed tonight:",
+  "lib/principles.ts: not on tonight’s board",
+  "lib/principles.ts: tonight’s board isn’t available",
+  "lib/principles.ts: fired today",
+  "lib/principles.ts: , and its window takes in today",
+  "lib/principles.ts: fired earlier, and its window takes in today",
+  "lib/principles.ts: of today’s cards",
+  "lib/principles.ts: Not available tonight.",
+  "components/Library.tsx: Fired today",
+  "components/Library.tsx: Not computed tonight:",
+  "components/Library.tsx: No reading tonight.",
+  "components/Library.tsx: Tonight’s board isn’t available.",
+  "components/Library.tsx: (today)",
+  "app/industries/page.tsx: Tonight’s board isn’t available.",
+  "app/principles/page.tsx: Tonight’s board isn’t available",
+  // A release's principles, on the principles page and on the latest day (lib/release-links.ts).
+  "lib/library.ts: Today’s figure decided; measured from the stored history, this release falls on the other side of the principle’s threshold.",
+  // Not shown: how a stored reason begins, to know it by.
+  "components/DataQuality.tsx: no close today",
+];
+
 describe("wording the front end owns", () => {
   it("no string a page could show calls a principle a claim", async () => {
     const strings = await shownStrings();
@@ -64,6 +102,18 @@ describe("wording the front end owns", () => {
       export const C = "Credit spread";
       export const D = "Credit is HYG’s return minus IEF’s; the high-yield spread is printed beside it.";`;
     expect(creditSpread(await stringsIn(src, "probe.tsx")).length).toBe(2);
+  });
+
+  it("no page's own words call a stored day today: a day is read long after it is over", async () => {
+    const present = (strings: Shown[]) => strings.filter((s) => (s.child || !idLike(s.text)) && /\b(today|tonight|yesterday)\b/i.test(s.text));
+    const found = present(await shownStrings()).filter((s) => !REAL_TODAY.some((r) => r.test(s.at)))
+      .map((s) => `${s.at}: ${s.text.replace(/\s+/g, " ").trim()}`).filter((s) => !LATEST_ONLY.includes(s));
+    expect(found).toEqual([]);
+    // The guard catches it in a constant, a template, a label passed down and a child.
+    const src = `export const A = "Events today";
+      export const B = (n: number) => \`\${n} tests today\`;
+      export const C = () => <Row label="Today’s conditions">No sector funds in the data today.</Row>;`;
+    expect(present(await stringsIn(src, "probe.tsx")).length).toBe(4);
   });
 
   it("the sides sentence, as ruled", () => {

@@ -74,8 +74,8 @@ describe("events today: words", () => {
     expect(withUnits(178.255, "thousands")).toBe("178.3 thousand");
     expect(withUnits(0.207, "%")).toBe("0.21%");
     expect(withUnits(4.3, "%")).toBe("4.3%");
-    expect(usuallyText("up")).toBe("Today’s reading points up.");
-    expect(usuallyText("little change")).toBe("Today’s reading points to little change.");
+    expect(usuallyText("up")).toBe("This day’s reading points up.");
+    expect(usuallyText("little change")).toBe("This day’s reading points to little change.");
     expect(usuallyText("no fixed direction")).toBe("This step has no fixed direction.");
     expect(usuallyText(null)).toBeNull();
   });
@@ -100,7 +100,7 @@ describe("events today: the band", () => {
     expect(t).toContain("Beat Finnhub's estimate : EPS $2.10");
     expect(t).not.toContain("Finnhub's EPS estimate $1.95");
     expect(t).toContain("Texas Instruments (TXN) quarterly results, Q4 2025 · after the close, reacts next trading day EPS not out yet");
-    expect(t).toContain("1 more company result today, not listed.");
+    expect(t).toContain("1 more company result on this day, not listed.");
     expect(t).toContain("after the close, reacts next trading day");
     expect(t).toContain("Not shown: no glossary entry for this event.");
     expect(html).toContain(`href="/days/${date}?event=cpi-${date}"`);
@@ -113,9 +113,9 @@ describe("events today: the band", () => {
 
   it("a day with no event says so", () => {
     const none = renderToStaticMarkup(<EventsBand section={{ ...section, items: [], note: "no event reacted today", more_earnings: 0 }} date={date} />);
-    expect(text(none)).toBe("No event reacted today.");
+    expect(text(none)).toBe("No scheduled release or tracked company result reacted on this day.");
     const bare = renderToStaticMarkup(<EventsBand section={{ ...section, items: [], note: null }} date={date} />);
-    expect(text(bare)).toBe("No scheduled release or tracked company result reacted today.");
+    expect(text(bare)).toBe("No scheduled release or tracked company result reacted on this day.");
   });
 });
 

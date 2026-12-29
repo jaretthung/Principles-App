@@ -46,7 +46,7 @@ describe("a change that covers more than one session", () => {
     const heard = rows.find((r) => r.id === "VIX")!.sentence;
     expect(heard).toContain(`up 11.9 points. ${VIX} Robust z `);
     expect(heard.endsWith(` ${SIZE}`)).toBe(true);
-    const html = renderToStaticMarkup(<MarketStrip rows={rows} />);
+    const html = renderToStaticMarkup(<MarketStrip title="Markets" rows={rows} />);
     expect(html.match(/data-testid="strip-spans"/g)).toHaveLength(1);
     expect(html).toContain(`aria-hidden="true" data-testid="strip-spans"><span>${VIX}</span><span>${SIZE}</span></span>`);
   });

@@ -1804,7 +1804,9 @@ html:has(dialog.detail[open]) { overflow: hidden; }
   border-bottom: 1px solid var(--rule);
   font-size: var(--step--1);
 }
+.detail__place { display: grid; line-height: 1.25; }
 .detail__label { color: var(--ink-2); }
+.detail__day { color: var(--ink-2); white-space: nowrap; }
 /* A card's Previous and Next, between its place and Close: quiet links, each a 44px target. */
 .detail__steps { display: flex; gap: var(--space-1); margin-left: auto; }
 .detail__step {
@@ -1859,6 +1861,8 @@ html[data-hide-why] dialog.detail:has(.call__form :is(input, select, textarea):f
 .detail-card > .members { margin-top: var(--space-5); }
 /* On a phone the sheet is the frame: no second box inside it, so the text keeps its width. */
 @media (max-width: 40rem) {
+  /* As wide as the sheet's body, so the card's place and its day keep a line each beside two steps at 320px. */
+  .detail__bar { gap: var(--space-2); padding-inline: var(--space-3); }
   .detail__body { padding-inline: var(--space-3); background: var(--surface); }
   .detail-card { border: 0; border-radius: 0; padding: 0; background: none; }
 }

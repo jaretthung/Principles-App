@@ -4,8 +4,8 @@ import type { Verdict } from "./types";
 export const VERDICT: Record<Verdict, { label: string; meaning: string; cardsTitle: string }> = {
   quiet: {
     label: "Quiet",
-    meaning: "Within what chance alone produces. The cards below are today’s rarest moves, not evidence that something happened.",
-    cardsTitle: "Today’s rarest moves, within chance",
+    meaning: "Within what chance alone produces. The cards below are this day’s rarest moves, not evidence that something happened.",
+    cardsTitle: "This day’s rarest moves, within chance",
   },
   busy: {
     label: "Busy",

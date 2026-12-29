@@ -56,9 +56,9 @@ test("the cards come before the reference figures, and the brief can jump straig
 
 test("on a quiet day the link names the quiet day's cards", async ({ page }) => {
   await page.goto("/days/2024-05-07");
-  await page.getByRole("link", { name: "Go to today’s rarest moves" }).click();
+  await page.getByRole("link", { name: "Go to this day’s rarest moves" }).click();
   await expect(page.locator("#cards-title")).toBeFocused();
-  await expect(page.locator("#cards-title")).toHaveText("Today’s rarest moves, within chance");
+  await expect(page.locator("#cards-title")).toHaveText("This day’s rarest moves, within chance");
 });
 
 test("a table is a tab stop only while it scrolls, and then scrolls by keyboard", async ({ page }, info) => {

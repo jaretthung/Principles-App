@@ -40,10 +40,10 @@ export function SplitBar({
 
   return (
     <section className="evidence" aria-labelledby={headingId}>
-      <h3 id={headingId}>{context ? "Today’s move, for context" : "Where the move came from"}</h3>
+      <h3 id={headingId}>{context ? "This day’s move, for context" : "Where the move came from"}</h3>
       {context && (
         <p className="evidence__context" data-testid="split-context">
-          {flagMeasures ? <>What was flagged: {flagMeasures}. </> : null}This splits today’s one-day move, which is
+          {flagMeasures ? <>What was flagged: {flagMeasures}. </> : null}This splits this day’s one-day move, which is
           not what was flagged.
         </p>
       )}
