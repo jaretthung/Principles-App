@@ -31,10 +31,23 @@ export function SiteNav({ showCalls, showTutor = false }: { showCalls: boolean; 
   const path = usePathname();
   // In large text on a phone the bar scrolls sideways (globals.css). The page's own word is in view on every page, Back
   // included, and so is the word with the focus: the browser scrolls to that one only when none of it shows.
-  const row = useRef<HTMLUListElement>(null);
+  const row = useRef<HTMLUListElement>(null), started = useRef(false);
   useEffect(() => {
     const here = row.current?.querySelector('[aria-current="page"]');
-    if (here) bringIntoRow(here);
+    if (!here) return;
+    const inSight = () => here.getBoundingClientRect().width > 0;
+    let was = inSight();
+    // At every new page, and once the bar comes back when an open card or a term is closed. Not when the code arrives after
+    // the reader has moved the row, and not at a change of width: it must not slip back under the finger that moved it.
+    if (started.current || row.current!.scrollLeft === 0) bringIntoRow(here);
+    started.current = true;
+    const watch = new ResizeObserver(() => {
+      const now = inSight();
+      if (now && !was) bringIntoRow(here);
+      was = now;
+    });
+    watch.observe(here);
+    return () => watch.disconnect();
   }, [path]);
   const links = [
     { href: "/morning", text: "Morning", current: under(path, "/morning"), wide: false },

@@ -1,10 +1,23 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { largeText } from "./card-bar";
 import { settled } from "./settled";
 
 test.beforeEach(({}, info) => {
   test.skip(!["desktop", "webkit"].includes(info.project.name), "sets its own width, 320");
 });
+
+/** What stands past the screen's edge, and the cards whose words run over their own edge. */
+const past = (page: Page) => page.evaluate(() => {
+  // A box that scrolls by itself (the section menu, a table) may hold more than the screen shows.
+  const scrolls = (e: Element) => { for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).overflowX !== "visible") return true; return false; };
+  const names = (es: Element[]) => [...new Set(es.map((e) => `${e.tagName}.${e.getAttribute("class") ?? ""}`))];
+  return {
+    sideways: document.documentElement.scrollWidth - innerWidth,
+    parts: names([...document.body.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > innerWidth + 0.5 && !scrolls(e))),
+    cards: names([...document.querySelectorAll(".ratio, .claim, .mstory__chain")].filter((e) => e.scrollWidth > e.clientWidth)),
+  };
+});
+const NOTHING = { sideways: 0, parts: [], cards: [] };
 
 // A day with the longest figures on its cards, and one with a written brief above them.
 for (const day of ["2024-07-16", "2024-12-03"]) {
@@ -19,17 +32,23 @@ for (const day of ["2024-07-16", "2024-12-03"]) {
 
     for (const percent of [150, 200]) {
       await largeText(page, percent);
-      const past = await page.evaluate(() => {
-        // A box that scrolls by itself (the section menu, a table) may hold more than the screen shows.
-        const scrolls = (e: Element) => { for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).overflowX !== "visible") return true; return false; };
-        const parts = [...document.body.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > innerWidth + 0.5 && !scrolls(e));
-        return { sideways: document.documentElement.scrollWidth - innerWidth, parts: [...new Set(parts.map((e) => `${e.tagName}.${e.getAttribute("class") ?? ""}`))] };
-      });
-      expect(past, `${percent}%`).toEqual({ sideways: 0, parts: [] });
+      expect(await past(page), `${percent}%`).toEqual(NOTHING);
       expect(await beside(), `${percent}%: the figures stand under the name`).toBe(false);
     }
   });
 }
+
+test("industries, principles and the morning page in large text on a 320px phone: nothing runs past the edge", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const path of ["/industries", "/principles", "/morning"]) {
+    await page.goto(path);
+    await settled(page);
+    for (const percent of [150, 200]) {
+      await largeText(page, percent);
+      expect.soft(await past(page), `${path} at ${percent}%`).toEqual(NOTHING);
+    }
+  }
+});
 
 // The menu at the foot of a phone. "Latest day" stands in for a longer word than the bar has today.
 for (const word of ["Today", "Latest day"]) {
@@ -59,15 +78,19 @@ for (const word of ["Today", "Latest day"]) {
   });
 }
 
-test("in large text the bottom menu starts at the page on screen", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 568 });
-  // From the first drawing on, as a reader's own setting is.
+/** The industries page at 200% from its first drawing on, as a reader's own setting is. */
+async function openIndustriesAt200(page: Page) {
   await page.route("**/industries", async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, body: (await response.text()).replace("</head>", "<style>html { font-size: 200%; }</style></head>") });
   });
   await page.goto("/industries");
   await settled(page);
+}
+
+test("in large text the bottom menu starts at the page on screen", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openIndustriesAt200(page);
   const here = page.getByTestId("site-nav").locator('[aria-current="page"]');
   await expect(here).toHaveText("Industries");
   await expect(here).toBeInViewport({ ratio: 0.99 });
@@ -105,3 +128,35 @@ for (const percent of [150, 200]) {
     }
   });
 }
+
+test("the bottom menu shows the page's word once a card opened from another page is closed", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openIndustriesAt200(page);
+  await page.getByTestId("fund-card").first().click();
+  const here = page.getByTestId("site-nav").locator('[aria-current="page"]');
+  await expect(here).toHaveText("Days");
+  await expect(here, "the bar steps aside for an open card").toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(here).toBeInViewport({ ratio: 0.99 });
+});
+
+test("a bottom menu the reader has moved before the page's code arrives stays where they put it", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  await page.route("**/_next/static/**/*.js", async (route) => { await held; await route.continue(); });
+  await page.route("**/morning", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace("</head>", "<style>html { font-size: 200%; }</style></head>") });
+  });
+  await page.goto("/morning", { waitUntil: "commit" });
+  const list = page.locator(".site-nav__list");
+  await expect(list.getByRole("link", { name: "Industries" })).toBeAttached();
+  await list.evaluate((ul) => { ul.scrollLeft = 200; });
+  expect(await list.evaluate((ul) => ul.scrollLeft)).toBe(200);
+  release();
+  // The code has arrived once React holds the row.
+  await expect.poll(() => list.evaluate((ul) => Object.keys(ul).some((k) => k.startsWith("__reactFiber")))).toBe(true);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await list.evaluate((ul) => ul.scrollLeft)).toBe(200);
+});
