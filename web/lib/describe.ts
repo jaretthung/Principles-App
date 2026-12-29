@@ -8,6 +8,8 @@ import { corr, movedBy, num, pct, pctSign, ratio } from "./format";
 
 const n = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const s = (v: unknown): string => (typeof v === "string" ? v : "");
+/** A released figure as the pack holds it, a number or its text; null when there is none. */
+const figure = (v: unknown): string | null => (n(v) !== null ? String(v) : s(v).trim() || null);
 
 export const CHECK_LABELS: Record<string, string> = {
   size: "Size",
@@ -44,47 +46,88 @@ export function cardName(card: { subject: string; display?: string }): string {
   return typeof card.display === "string" && card.display.trim() ? card.display : subjectName(card.subject);
 }
 
-/** What happened, in one sentence. `name` is the card's name for print (cardName), when there is a card. */
+const NOT_HERE = "is not in this day’s data.";
+
+/**
+ * What happened, in one sentence. `name` is the card's name for print (cardName), when there is a card.
+ *
+ * A figure the pack does not have: when the sentence is about it, the sentence says it is not there; when it stands
+ * beside the main one, the words that need it are left out. Never "n/a" in a sentence, and never a made-up zero.
+ */
 export function describe(r: CheckResult, name: string = subjectName(r.subject)): string {
   const d = r.detail ?? {};
   switch (r.check) {
     case "size": {
       const v = n(r.value);
-      return `${name} ${movedBy(v)}.`;
+      return v === null ? `How much ${name} moved ${NOT_HERE}` : `${name} ${movedBy(v)}.`;
     }
-    case "volume":
-      return n(d.ratio_to_20d) === null
-        ? `How ${name}’s trading volume compared with its 20-day average is not in this day’s data.`
-        : `${name} traded ${ratio(n(d.ratio_to_20d))} its 20-day average volume.`;
-    case "own_way":
-      return `${name} ${movedBy(n(d.actual))} when its usual link to ${s(d.driver)} implied ${pct(n(d.expected))}, leaving ${pct(n(d.residual))} unexplained.`;
-    case "broken_pair":
-      return `${s(d.a)} ${movedBy(n(d.return_a))} and ${s(d.b)} ${movedBy(n(d.return_b))}. They usually move ${s(d.usually) === "opposite" ? "in opposite directions" : "together"} (60-day correlation ${corr(n(d.rho_60d))}).`;
+    case "volume": {
+      const times = n(d.ratio_to_20d);
+      return times === null
+        ? `How ${name}’s trading volume compared with its 20-day average ${NOT_HERE}`
+        : `${name} traded ${ratio(times)} its 20-day average volume.`;
+    }
+    case "own_way": {
+      const actual = n(d.actual), expected = n(d.expected), residual = n(d.residual), driver = s(d.driver);
+      if (actual === null) return `How much ${name} moved ${NOT_HERE}`;
+      const moved = `${name} ${movedBy(actual)}`;
+      if (!driver || expected === null) return `${moved}.`;
+      return `${moved} when its usual link to ${driver} implied ${pct(expected)}${residual === null ? "" : `, leaving ${pct(residual)} unexplained`}.`;
+    }
+    case "broken_pair": {
+      const ra = n(d.return_a), rb = n(d.return_b), rho = n(d.rho_60d), usually = s(d.usually);
+      if (!s(d.a) || !s(d.b) || ra === null || rb === null) return `How ${name} moved ${NOT_HERE}`;
+      const moved = `${s(d.a)} ${movedBy(ra)} and ${s(d.b)} ${movedBy(rb)}.`;
+      if (!usually) return moved;
+      return `${moved} They usually move ${usually === "opposite" ? "in opposite directions" : "together"}${rho === null ? "" : ` (60-day correlation ${corr(rho)})`}.`;
+    }
     case "under_surface": {
       const m = s(d.measure) || name;
-      if ("share_up" in d)
-        return `${pct(n(d.share_up), { digits: 0, sign: false })} of stocks rose, against ${pct(n(d.expected_share_up), { digits: 0, sign: false })} expected for an S&P 500 move of ${pct(n(d.spy_return))}.`;
-      if ("gap" in d) return `${m}: a gap of ${pct(n(d.gap))} with the S&P 500 at ${pct(n(d.spy_return))}.`;
-      return `${m}: a spread of ${pct(n(d.spread), { sign: false })} between ${s(d.best)} (best) and ${s(d.worst)} (worst).`;
+      const spy = n(d.spy_return);
+      if ("share_up" in d) {
+        const up = n(d.share_up), expected = n(d.expected_share_up);
+        if (up === null) return `How many stocks rose ${NOT_HERE}`;
+        const rose = `${pct(up, { digits: 0, sign: false })} of stocks rose`;
+        if (expected === null || spy === null) return `${rose}.`;
+        return `${rose}, against ${pct(expected, { digits: 0, sign: false })} expected for an S&P 500 move of ${pct(spy)}.`;
+      }
+      const gap = n(d.gap), spread = n(d.spread);
+      if (gap !== null) return `${m}: a gap of ${pct(gap)}${spy === null ? "" : ` with the S&P 500 at ${pct(spy)}`}.`;
+      if (spread === null) return `${m}: not in this day’s data.`;
+      return `${m}: a spread of ${pct(spread, { sign: false })}${s(d.best) && s(d.worst) ? ` between ${s(d.best)} (best) and ${s(d.worst)} (worst)` : ""}.`;
     }
-    case "fear_gauge":
-      return `The VIX ${movedBy(n(d.vix_change_pct), { digits: 1 })} to ${num(n(d.vix))}, when an S&P 500 move of ${pct(n(d.spy_return))} usually comes with ${pct(n(d.expected_change_pct), { digits: 1 })}.`;
+    case "fear_gauge": {
+      const change = n(d.vix_change_pct), vix = n(d.vix), spy = n(d.spy_return), expected = n(d.expected_change_pct);
+      if (change === null) return `How much the VIX moved ${NOT_HERE}`;
+      const moved = `The VIX ${movedBy(change, { digits: 1 })}${vix === null ? "" : ` to ${num(vix)}`}`;
+      if (spy === null || expected === null) return `${moved}.`;
+      return `${moved}, when an S&P 500 move of ${pct(spy)} usually comes with ${pct(expected, { digits: 1 })}.`;
+    }
     case "streak": {
       if (s(d.measure) === "run length") {
-        const run = n(d.run) ?? 0;
+        const run = n(d.run);
+        if (run === null) return `How many days in a row ${name} moved the same way ${NOT_HERE}`;
         return `${name} has ${run >= 0 ? "risen" : "fallen"} ${num(Math.abs(run), 0)} days in a row.`;
       }
       const dist = n(d.distance);
+      if (dist === null) return `How far ${name} is from its 200-day average ${NOT_HERE}`;
       // Above or below as printed, at one place: a distance that prints as 0.0% is "at" the average, with no figure.
       const side = pctSign(dist, 1);
-      if (dist !== null && side === 0) return `${name} is at its 200-day average.`;
-      return `${name} is ${pct(dist === null ? null : Math.abs(dist), { digits: 1, sign: false })} ${side < 0 ? "below" : "above"} its 200-day average.`;
+      if (side === 0) return `${name} is at its 200-day average.`;
+      return `${name} is ${pct(Math.abs(dist), { digits: 1, sign: false })} ${side < 0 ? "below" : "above"} its 200-day average.`;
     }
-    case "data_surprise":
+    case "data_surprise": {
       // `expected` is the provider's estimate (only company reports carry one), never the stand-in a release is read against.
-      return `${s(d.name) || name}: actual ${String(d.actual ?? "n/a")} against the provider’s estimate of ${String(d.expected ?? "n/a")}.`;
-    case "news_spike":
-      return `Coverage of “${name}” reached ${pct(n(d.share_of_coverage), { digits: 3, sign: false })} of world news.`;
+      const what = s(d.name) || name, actual = figure(d.actual), estimate = figure(d.expected);
+      if (actual === null) return `${what}: the actual figure ${NOT_HERE}`;
+      return `${what}: actual ${actual}${estimate === null ? "" : ` against the provider’s estimate of ${estimate}`}.`;
+    }
+    case "news_spike": {
+      const share = n(d.share_of_coverage);
+      return share === null
+        ? `How much of world news was about “${name}” ${NOT_HERE}`
+        : `Coverage of “${name}” reached ${pct(share, { digits: 3, sign: false })} of world news.`;
+    }
     default:
       return `${name}.`;
   }

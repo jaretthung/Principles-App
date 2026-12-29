@@ -37,6 +37,8 @@ export function SimilarTrigger({
   const first = trigger.first_date ?? (complete ? dates[0] : undefined);
   const small = cases < SMALL_N;
   const horizons = horizonsOf(trigger.outcomes);
+  // The sentence on all days leaves out a horizon without its figure.
+  const compared = horizons.filter((h) => Number.isFinite(trigger.outcomes[h]!.ordinary.share_up));
 
   const dateList = (
     <ul className="date-list">
@@ -96,14 +98,16 @@ export function SimilarTrigger({
               {trigger.cases.some((c) => horizons.some((h) => c.returns[h] === null || c.returns[h] === undefined)) && (
                 <p className="footnote">n/a: that many trading days had not yet passed.</p>
               )}
-              <p className="footnote" data-testid="trigger-all-days">
-                For comparison, all days rose{" "}
-                {horizons.map((h, i) => {
-                  const o = trigger.outcomes[h]!.ordinary;
-                  const sep = i === 0 ? "" : i === horizons.length - 1 ? " and " : ", ";
-                  return <span key={h}>{sep}{pct(o.share_up, { digits: 0, sign: false })} of the time after {num(Number(h), 0)} {h === "1" ? "day" : "days"}</span>;
-                })}.
-              </p>
+              {compared.length > 0 && (
+                <p className="footnote" data-testid="trigger-all-days">
+                  For comparison, all days rose{" "}
+                  {compared.map((h, i) => {
+                    const o = trigger.outcomes[h]!.ordinary;
+                    const sep = i === 0 ? "" : i === compared.length - 1 ? " and " : ", ";
+                    return <span key={h}>{sep}{pct(o.share_up, { digits: 0, sign: false })} of the time after {num(Number(h), 0)} {h === "1" ? "day" : "days"}</span>;
+                  })}.
+                </p>
+              )}
             </>
           ) : (
             <>

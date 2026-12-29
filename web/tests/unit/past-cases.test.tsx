@@ -79,6 +79,11 @@ describe("past cases: words", () => {
     expect(whenText("bmo")).toBe("before the open");
     expect(whenText("10:00")).toBe("at 10:00 ET");
     expect(whenText("later")).toBeNull();
+    // 12:00 stands for the feed's "during market hours" on a company's results, and is a clock time on anything else.
+    const noon = eventLine({ ...ev, time_et: "12:00" }, "2025-02-07", "2026-11-24");
+    expect(noon.kind === "event" && noon.text).toBe("X earnings, Feb 6, 2025, during market hours.");
+    const release = eventLine({ event_key: "CPI", name: "CPI", date: "2025-02-07", time_et: "12:00" }, "2025-02-07", "2026-11-24");
+    expect(release.kind === "event" && release.text).toBe("CPI, at 12:00 ET.");
   });
 
   it("an unusually calm stretch before the day is said beside the size in swings", () => {
