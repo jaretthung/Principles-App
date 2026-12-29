@@ -349,19 +349,27 @@ describe("reaction tables' captions", () => {
     expect(caps).toEqual(["Prices after a release (1 of 2)", "Prices after a release (2 of 2)", "Prices after A’s quarterly results"]);
     expect(caps.join(" ")).not.toMatch(/ODD_ONE|EARNINGS/);
   });
-  it("on the real pack: every table has its own caption, earnings by company, and the server logs nothing", () => {
+  it("on the real pack: one table per window, each event by name with its day and time, and the server logs nothing", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const pack = ((real as { pack?: unknown }).pack ?? real) as unknown as DataPack;
     const html = renderToStaticMarkup(<Context pack={pack} date={pack.date} />);
-    const caps = [...html.matchAll(/<caption>([^<]*)<\/caption>/g)].map((m) => m[1]!.replace(/&#x27;/g, "'"));
-    const keys = new Set((pack.reactions ?? []).map((r) => r.event_key));
-    expect(caps).toHaveLength(keys.size);
-    expect(new Set(caps).size).toBe(caps.length);
-    expect(caps).toContain("Prices after ADI earnings (Q4 2026)");
-    // An earnings reaction with no event listed today (reported after yesterday's close): the company's results.
-    expect(caps).toContain("Prices after HPE’s quarterly results");
-    expect(caps).toContain("Prices after the Industrial Production and Capacity Utilization release");
-    expect(caps.join(" ")).not.toMatch(/EARNINGS:|a release/);
+    const caps = [...html.matchAll(/<caption[^>]*>(Prices[^<]*)<\/caption>/g)].map((m) => m[1]!.replace(/&#x27;/g, "'"));
+    // Nine events, two windows: one table each, its events named beside it.
+    expect(caps).toEqual(["Prices after what came out before the open on Nov 24", "Prices after what came out after the close on Nov 23"]);
+    const said = html.split('data-testid="reaction-shared">').slice(1).map((m) => [m.slice(0, m.indexOf("<")), ...[...m.slice(0, m.indexOf("</ul>")).matchAll(/<li>([^<]*)</g)].map((x) => x[1])]);
+    expect(said).toEqual([
+      [
+        "These came out before the same open, so these prices cannot tell them apart.",
+        "Industrial Production and Capacity Utilization: Nov 24, 09:15 ET", "ADI earnings (Q4 2026): Nov 24, before the open",
+        "BBY earnings (Q3 2027): Nov 24, before the open", "DLTR earnings (Q3 2027): Nov 24, before the open",
+        "MDT earnings (Q2 2027): Nov 24, before the open", "SJM earnings (Q2 2027): Nov 24, before the open",
+      ],
+      [
+        "These came out after the same close, so these prices cannot tell them apart.",
+        "A earnings (Q4 2026): Nov 23, after the close", "HPE earnings (Q4 2026): Nov 23, after the close", "J earnings (Q4 2026): Nov 23, after the close",
+      ],
+    ]);
+    expect(html).not.toMatch(/EARNINGS:|a release/);
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });
