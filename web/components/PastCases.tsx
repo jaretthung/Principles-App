@@ -216,7 +216,7 @@ function CaseDetail({ c, i, date, label, headingId, study }: {
       )}
       <dl className="pc-facts">
         <div>
-          <dt>That day</dt>
+          <dt>Event that day</dt>
           <dd data-testid="case-event" data-kind={ev.kind}>
             {ev.text}
             {ev.kind === "event" && ev.earnings && (
