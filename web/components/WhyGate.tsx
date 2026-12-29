@@ -112,6 +112,8 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
   return (
     <div className={className ? `why-gate ${className}` : "why-gate"} data-open={open ? "" : undefined} data-why-date={date} data-why-key={revealKey}
       data-testid={bar ? "why-gate" : "why-gate-more"}>
+      {/* In its own place in the card, not in the pinned bar: pinned, it would cover two more lines of the card's facts. */}
+      {bar === "decide" && <p className="why-gate__lead" data-testid="why-lead">Decide what you think happens next, then show the explanation.</p>}
       {bar && (
         <div className="why-gate__bar" data-bar={bar} data-testid="why-bar">
           {bar === "record" && (
@@ -120,12 +122,7 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
               {show}
             </>
           )}
-          {bar === "decide" && (
-            <>
-              <p>Decide what you think happens next, then show the explanation.</p>
-              {show}
-            </>
-          )}
+          {bar === "decide" && show}
           {bar === "day" && (
             <>
               <p>Practice mode: the day’s {holds === "cause" ? "cause" : "story"} stays hidden {until}.</p>
