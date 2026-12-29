@@ -286,7 +286,7 @@ function Events({ pack }: { pack: DataPack }): Section {
           )}
           {/* Where events share the table its caption stands above their names, as a heading. */}
           <RowsTable
-            region={captions[i]} room="15.6rem" caption={captions[i]!} captionShown={t.events.length === 1}
+            region={captions[i]} room="18.4rem" caption={captions[i]!} captionShown={t.events.length === 1}
             heads={["Ticker", "After 30 min", "At the close", "Next day"]}
             rows={t.rows.map((r) => ({
               key: `${r.ticker}-${r.date ?? ""}`, name: <Named ticker={r.ticker} pack={pack} />,

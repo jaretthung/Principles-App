@@ -299,6 +299,33 @@ for (const own of [true, false]) {
   });
 }
 
+// A table can also be cut between its two forms: a little too narrow for its columns, not yet narrow enough for rows.
+for (const own of [true, false]) {
+  test(`no panel's table can cut a figure between its two forms, ${own ? "the browser's own text size at 24px" : "at 150%"}`, own ? { tag: "@cdp" } : {}, async ({ page }) => {
+    if (own) await (await page.context().newCDPSession(page)).send("Page.setFontSizes", { fontSizes: { standard: 24, fixed: 24 } });
+    const whole = { scrolls: false, cut: [] };
+    for (const [ref, name] of PANEL_TABLES) {
+      await page.setViewportSize({ width: 412, height: 700 });
+      await page.goto(`http://localhost:3122/days/2026-11-24?ref=${ref}`);
+      if (!own) await page.addStyleTag({ content: "html { font-size: 150%; }" });
+      await settled(page);
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), "the text size").toBe("24px");
+      const panel = page.getByTestId("detail-panel");
+      if (ref === "analogs") await panel.locator("details.more summary").click();
+      const boxes = panel.getByRole("region", { name });
+      for (const box of await boxes.all()) expect.soft(await standing(box), `${ref} at 412px`).toMatchObject(whole);
+      if (ref !== "events") continue;
+      // Every column with a signed figure, as a day after the release has them: this day's rows leave some without one.
+      const filled = await boxes.evaluateAll((all) => all.flatMap((b) => [...b.querySelectorAll("tbody td")]).filter((c) => c.textContent === "n/a").map((c) => { c.textContent = "−0.80%"; }).length);
+      expect(filled, "cells without a figure").toBeGreaterThan(0);
+      for (let width = 390; width <= 480; width += 5) {
+        await page.setViewportSize({ width, height: 700 });
+        for (const [i, box] of (await boxes.all()).entries()) expect.soft(await standing(box), `reactions ${i + 1}, every figure in, at ${width}px`).toMatchObject(whole);
+      }
+    }
+  });
+}
+
 /** The industries page at 200% from its first drawing on, as a reader's own setting is. */
 async function openIndustriesAt200(page: Page) {
   await page.route("**/industries", async (route) => {
