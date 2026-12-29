@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from "node:fs";
 import { withoutPopovers } from "./text";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -267,6 +268,43 @@ describe("past cases: the section", () => {
     for (const cases of [...realCards, ...days.flatMap((d) => d.data_pack.cards)].flatMap((c) => c.past_cases ?? [])) {
       expect(render(cases).match(/data-testid="case-fund"/g)?.length ?? 0).toBe(cases.items.length);
     }
+  });
+
+  it("on a day the fund parted from its index, the case says both returns once, in its notice, and no third measure", () => {
+    const parted = withCase({
+      market_day: true, benchmark_gap: true,
+      move: { return: -0.03, z: -4, benchmark: "SPY", benchmark_return: -0.0072, net_return: -0.0228, index_return: -0.0005, net_of_index: -0.0295 },
+      benchmark_check: { ...xlv.items.find((c) => c.benchmark_gap)!.benchmark_check!, lines: ["SPY closed 0.67% below the S&P 500 on 2018-01-24 (SPY -0.72%, index -0.05%)"] },
+    });
+    const html = render({ ...txn, items: [parted] });
+    expect(html).not.toContain('data-testid="case-fund"');
+    // The whole case, down to its path in numbers.
+    expect(text(/<section class="pc-detail".*?<\/section>/.exec(html)![0]).split(" The path in numbers")[0]!.trim()).toBe(
+      "TXN, Wednesday, January 24, 2018 Past case, researched later with hindsight. Same stock. "
+      + "Fell 3.00% (4.0 usual daily swings); the whole market moved hard that day, and SPY traded away from its index, "
+      + `so net of the index it was ${MINUS}2.95%. `
+      + "SPY closed 0.67% below the S&P 500 on 2018-01-24 (SPY -0.72%, index -0.05%) "
+      + "That day Not known: the event data does not reach back that far. "
+      + "What came next 1 trading day on: +0.5 usual daily swings 5 trading days on: +0.7 usual daily swings "
+      + `20 trading days on: ${MINUS}5.9 usual daily swings Over the next 5 trading days it neither kept going nor gave the move back. `
+      + "Why it moved Not researched yet.",
+    );
+  });
+
+  it("every stored case's figures close: its move less its fund's is the net one", () => {
+    // Read from every fixture file: the two figures stand side by side, so they must be of the same day and plain.
+    const moves: [string, PastCase["move"]][] = [];
+    const walk = (o: unknown, file: string): void => {
+      if (Array.isArray(o)) return o.forEach((v) => walk(v, file));
+      if (!o || typeof o !== "object") return;
+      const { move, ticker, date } = o as { move?: PastCase["move"]; ticker?: string; date?: string };
+      if (move && typeof move === "object" && "net_return" in move) moves.push([`${file} ${ticker} ${date}`, move]);
+      Object.values(o).forEach((v) => walk(v, file));
+    };
+    for (const f of readdirSync("fixtures").filter((n) => n.endsWith(".json"))) walk(JSON.parse(readFileSync(`fixtures/${f}`, "utf8")), f);
+    const both = moves.filter(([, m]) => typeof m.net_return === "number" && typeof m.benchmark_return === "number");
+    expect(both.length).toBeGreaterThan(90);
+    expect(both.filter(([, m]) => Math.abs(m.return - m.benchmark_return! - m.net_return!) > 1e-9).map(([where]) => where)).toEqual([]);
   });
 
   it("a market day draws its benchmark under the case and says so in the list", () => {
