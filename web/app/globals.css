@@ -1718,7 +1718,8 @@ details.releases > .events-band { margin-top: var(--space-2); }
   .tiles > li { display: block; }
   .tile.card {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    /* The name's column is never narrower than the name: a long figure wraps its badge under itself instead. */
+    grid-template-columns: minmax(min-content, 1fr) auto;
     column-gap: var(--space-3);
     row-gap: var(--space-1);
     padding: var(--space-3);
@@ -1729,6 +1730,7 @@ details.releases > .events-band { margin-top: var(--space-2); }
   .tile.card > .card__figures {
     grid-column: 2;
     grid-row: 2;
+    align-self: baseline;
     justify-content: flex-end;
     column-gap: var(--space-2);
     text-align: right;

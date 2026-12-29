@@ -327,6 +327,26 @@ test("reference sections are tiles that open in the same panel", async ({ page }
   await expect(page.locator("#ctx-sectors a")).toBeFocused();
 });
 
+test("on a phone a tile's name and its figure never run into each other, at any common width", async ({ page }, info) => {
+  test.skip(info.project.use.viewport?.width !== 320, "narrow screens only");
+  for (const date of ["2024-10-11", "2024-12-03", "2024-07-16"]) {
+    await page.goto(`/days/${date}`);
+    for (const width of [320, 360, 375, 390, 412]) {
+      await page.setViewportSize({ width, height: 900 });
+      const close = await page.locator("article.tile").evaluateAll((all) => all.flatMap((t) => {
+        const text = document.createRange();
+        text.selectNodeContents(t.querySelector(".tile__link")!);
+        const name = text.getBoundingClientRect();
+        const beside = [...t.querySelectorAll(".card__figures > *")].map((e) => e.getBoundingClientRect())
+          .filter((r) => r.top < name.bottom && r.bottom > name.top);
+        const gap = Math.min(...beside.map((r) => r.left)) - name.right;
+        return gap < 8 ? [`${t.getAttribute("data-card-id")}: ${gap.toFixed(1)}px`] : [];
+      }));
+      expect(close, `${date} at ${width}`).toEqual([]);
+    }
+  }
+});
+
 test("on a phone the tiles are compact rows one under another, nothing runs past the screen, and arrow keys move along them", async ({ page }, info) => {
   test.skip(info.project.use.viewport?.width !== 320, "narrow screens only");
   await page.goto("/days/2024-07-16");
