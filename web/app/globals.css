@@ -216,7 +216,6 @@ a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 12
   font-weight: 650;
   color: var(--ink);
   text-decoration: none;
-  white-space: nowrap;
   min-height: 44px;
   display: inline-flex;
   align-items: center;
@@ -537,6 +536,15 @@ h2[id], h3[id], article.card, details.ctx, #chance, #brief { scroll-margin-top: 
 .mstrip__dot { fill: var(--mark); }
 .mstrip__row[data-stale] .mstrip__dot { fill: var(--surface); stroke: var(--mark-neutral); stroke-width: 2; }
 .mstrip__break line { stroke: var(--mark); stroke-width: 2; stroke-linecap: round; }
+/* Large text on a phone: the track goes under the name and the change, at the block's full width, still on one axis. */
+@media (max-width: 40rem) { .mstrip__rows { container-type: inline-size; } }
+@container (max-width: 16rem) {
+  .mstrip__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name change" "level change" "badge badge" "track track";
+  }
+  .mstrip__badge .badge { white-space: normal; }
+}
 @media (min-width: 40rem) {
   .mstrip__row {
     grid-template-columns: 9rem 5rem minmax(6rem, 1fr) 10.25rem;
@@ -1742,6 +1750,16 @@ details.releases > .events-band { margin-top: var(--space-2); }
   .tile .card__cause { -webkit-line-clamp: 2; line-clamp: 2; }
   .tile:hover,
   .tile:focus-within { transform: none; }
+  .tiles { container-type: inline-size; }
+}
+/* Large text on a phone (a 320px screen holds 18rem at the usual size): name and figures no longer fit side by side,
+   so the figures go under the name, and a figure or a badge may run over two lines. */
+@container (max-width: 16rem) {
+  .tile.card { grid-template-columns: minmax(0, 1fr); }
+  .tile.card > .card__figures { grid-column: 1; grid-row: 3; justify-content: flex-start; text-align: left; }
+  .tile .card__move,
+  .tile .badge,
+  .tile .chip { white-space: normal; }
 }
 
 /* ---------- Reference tiles ---------- */
@@ -1751,7 +1769,8 @@ details.releases > .events-band { margin-top: var(--space-2); }
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  /* Never wider than the page: in large text 15rem is more than a phone has. */
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
   gap: var(--space-3);
 }
 .ref-tile {
@@ -1975,7 +1994,8 @@ html[data-hide-why] .why-gate:not([data-open]):not([data-shown]) > .why-gate__ba
   margin-top: var(--space-4); padding: var(--space-3); border: 1px dashed var(--rule-strong); border-radius: 6px;
 }
 .why-gate__bar p { margin: 0; flex: 1 1 100%; color: var(--ink-2); }
-.why-gate__bar .button { padding-inline: var(--space-4); }
+/* Side room in proportion to the screen, not to the text: in large text the button's longest word needs it. */
+.why-gate__bar .button { padding-inline: min(var(--space-4), 5vw); }
 .why-gate__body > * + * { margin-top: var(--space-2); }
 /* The day's story (components/WrittenBrief.tsx): the gate takes no box, so its parts stay items of the brief's grid
    and, with practice mode off, lay out exactly as without a gate. :where keeps the rule above at its own weight. */
