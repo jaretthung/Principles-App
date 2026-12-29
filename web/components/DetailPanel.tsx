@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { panelHistory } from "@/lib/panel-history";
@@ -23,7 +23,9 @@ export function DetailPanel({
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
 
-  useEffect(() => {
+  // Before the panel is painted, not after: a dialog on screen that is not modal yet doesn't hear Escape, and one pressed
+  // in that moment was lost, with the panel left open.
+  useLayoutEffect(() => {
     const d = ref.current;
     if (!d) return;
     // This runs once the page's code has loaded, which on a slow phone is after the reader has started: what they

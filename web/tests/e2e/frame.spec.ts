@@ -38,7 +38,7 @@ test("at /, panels open and close on /, and the earlier day is linked by its dat
   await page.goto("/");
   await page.locator("#card-volume-ktos a.tile__link").click();
   await expect(page).toHaveURL(/\/\?card=volume-ktos$/);
-  await expect(page.getByTestId("detail-panel")).toBeVisible();
+  await expect(page.locator("dialog.detail:modal")).toHaveCount(1); // a click before the page's code runs loads the card
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByTestId("detail-panel")).toHaveCount(0);

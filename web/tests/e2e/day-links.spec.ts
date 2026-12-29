@@ -180,6 +180,33 @@ test("Escape does as Close does, from either end", async ({ page }) => {
   await expect(tile(page, "XLV")).toBeFocused();
 });
 
+test("Escape the moment a panel is drawn, while the page is still busy, closes it", async ({ page }) => {
+  // A busy phone, made certain: from the moment the panel is in the page, React's own queue waits a second. What it does
+  // in the step that draws the panel is done by then, and what it leaves for after the paint is not.
+  await page.addInitScript(() => {
+    let until = 0;
+    const own = Object.getOwnPropertyDescriptor(MessagePort.prototype, "onmessage")!;
+    Object.defineProperty(MessagePort.prototype, "onmessage", { ...own, set(f: ((e: MessageEvent) => void) | null) {
+      own.set!.call(this, f && ((e: MessageEvent) => {
+        const wait = until - performance.now();
+        if (wait > 0) setTimeout(() => f.call(this, e), wait); else f.call(this, e);
+      }));
+    } });
+    new MutationObserver((_, seen) => {
+      if (!document.querySelector("dialog.detail")) return;
+      seen.disconnect();
+      until = performance.now() + 1000;
+      document.documentElement.dataset.drawn = "";
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await open(page, PATH);
+  await tile(page, "TXN").click();
+  await page.locator("html[data-drawn]").waitFor();
+  await page.keyboard.press("Escape");
+  await onDay(page);
+  await expect(tile(page, "TXN")).toBeFocused();
+});
+
 test("in practice mode both links wait with what they stand in, and the event says why its chain is hidden and what opens it", async ({ page }) => {
   await open(page, TXN);
   await expect(panel(page).getByTestId("candidate-event")).toBeHidden();
