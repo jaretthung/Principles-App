@@ -364,6 +364,8 @@ export interface Comovement {
 
 /** A calendar event (FRED release, FOMC statement). Fields beyond these pass through. */
 export interface CalendarEvent {
+  /** The event's row, which its reactions name as `event_id`. */
+  id?: number | string | null;
   event_key?: string | null;
   name?: string | null;
   date?: string | null;
@@ -376,9 +378,12 @@ export interface CalendarEvent {
 }
 
 export interface Reaction {
+  event_id?: number | string | null;
   event_key?: string | null;
+  /** The event's own day, which can be the one before the pack's. */
   date?: string | null;
   ticker: string;
+  /** "pre", "during", "post" or "unknown" (analyst stats/events.py). */
   timing?: string | null;
   r_30m: Num;
   r_close: Num;
@@ -599,6 +604,8 @@ export interface DataPack {
   movers_by_rarity?: Mover[];
   comovement?: Comovement | null;
   events_today?: CalendarEvent[];
+  /** All of the trading day before's events, those before its close too. */
+  events_prior?: CalendarEvent[];
   events_next?: CalendarEvent[];
   reactions?: Reaction[];
   /** Absent before the first pack built with stage 1. */

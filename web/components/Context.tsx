@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
-import type { CalendarEvent, DataPack, Reaction } from "@/lib/types";
+import { Fragment, type ReactNode } from "react";
+import type { CalendarEvent, DataPack } from "@/lib/types";
 import { NewsCitation, ProvisionalMark, citationOf, newsGap, notCoveredText, provisionalText } from "./NewsCoverage";
 import {
-  asExtremeCell, asExtremeNote, bpOfFraction, commonHistory, corr, mediumDate, num, pct, z,
+  asExtremeCell, asExtremeNote, bpOfFraction, commonHistory, corr, mediumDate, monthDay, num, pct, z,
 } from "@/lib/format";
 import { asMatched, CHECK_HELP, FEATURES, falseAlarmRate, labelParts } from "@/lib/context";
 import { CHECK_LABELS } from "@/lib/describe";
@@ -17,6 +17,7 @@ import { RELEASE_NAMES } from "@/lib/principles";
 import { Term } from "@/components/Term";
 import { capFirst, heldToday, releasedText } from "@/lib/events";
 import { whenText } from "@/lib/past-cases";
+import { reactedWhen, reactionTables, sharedWords, type ReactedEvent } from "@/lib/reactions";
 import { glanceRow, spansOf } from "@/lib/spans";
 
 /**
@@ -274,24 +275,41 @@ export function EventItem({ e, withDate }: { e: CalendarEvent; withDate?: boolea
  * (lib/principles.ts); never the raw key. Two tables on one page never share a caption (it is their accessible name).
  */
 export function reactionCaptions(keys: readonly string[], today: readonly CalendarEvent[]): string[] {
+  return numbered(keys.map((key) => reactionCaption(key, ownNames(today))));
+}
+
+const TICKER_OF = (key: string) => /^EARNINGS:(.+)$/.exec(key)?.[1]?.trim();
+
+/** The pack's own name for each of the day's events, by its key. */
+function ownNames(events: readonly CalendarEvent[]): Map<string, string> {
   const named = new Map<string, string>();
-  for (const e of today) {
+  for (const e of events) {
     const n = e.name?.trim();
     if (e.event_key && n && !named.has(e.event_key)) named.set(e.event_key, n);
   }
-  const captions = keys.map((key) => {
-    const own = named.get(key);
-    const ticker = /^EARNINGS:(.+)$/.exec(key)?.[1]?.trim();
-    if (ticker) return own ? `Prices after ${own}` : `Prices after ${ticker}’s quarterly results`;
-    if (key === "FOMC") return `Prices after the ${own ?? RELEASE_NAMES.FOMC}`;
-    const name = own ?? RELEASE_NAMES[key];
-    return name ? `Prices after the ${name} release` : "Prices after a release";
-  });
-  // Only events with no name at all can collide: number those ("Prices after a release (2 of 3)").
-  return captions.map((c, i) => {
-    const same = captions.flatMap((x, j) => (x === c ? [j] : []));
-    return same.length < 2 ? c : `${c} (${same.indexOf(i) + 1} of ${same.length})`;
-  });
+  return named;
+}
+
+function reactionCaption(key: string, named: ReadonlyMap<string, string>): string {
+  const own = named.get(key);
+  const ticker = TICKER_OF(key);
+  if (ticker) return own ? `Prices after ${own}` : `Prices after ${ticker}’s quarterly results`;
+  if (key === "FOMC") return `Prices after the ${own ?? RELEASE_NAMES.FOMC}`;
+  const name = own ?? RELEASE_NAMES[key];
+  return name ? `Prices after the ${name} release` : "Prices after a release";
+}
+
+/** Captions that would still be the same are numbered ("Prices after a release (2 of 3)"). */
+const numbered = (captions: string[]) => captions.map((c, i) => {
+  const same = captions.flatMap((x, j) => (x === c ? [j] : []));
+  return same.length < 2 ? c : `${c} (${same.indexOf(i) + 1} of ${same.length})`;
+});
+
+/** An event in a shared table: its name, its day and when it came out. Never the raw key. */
+function reactedText(e: ReactedEvent): string {
+  const ticker = TICKER_OF(e.key);
+  const name = e.event?.name?.trim() || (ticker ? `${ticker}’s quarterly results` : RELEASE_NAMES[e.key] ?? "A release");
+  return `${name}: ${[e.date && monthDay(e.date), reactedWhen(e)].filter(Boolean).join(", ")}`;
 }
 
 function Events({ pack }: { pack: DataPack }): Section {
@@ -299,12 +317,14 @@ function Events({ pack }: { pack: DataPack }): Section {
   const rx = pack.reactions ?? [];
   // A stock whose price is held back today shows no move here either (lib/events.ts heldToday).
   const held = heldToday(pack);
-  const byEvent = new Map<string, Reaction[]>();
-  for (const r of rx) {
-    const k = r.event_key || "Event";
-    byEvent.set(k, [...(byEvent.get(k) ?? []), r]);
-  }
-  const captions = reactionCaptions([...byEvent.keys()], today);
+  const tables = reactionTables(rx, [...today, ...(pack.events_prior ?? [])], held);
+  const named = ownNames(today);
+  const captions = numbered(tables.map((t) => {
+    const e = t.events[0]!;
+    if (t.events.length > 1) return sharedWords(t).caption;
+    // The day is said where it is not the page's own.
+    return `${reactionCaption(e.key, named)}${e.date && e.date !== pack.date.slice(0, 10) ? `, ${monthDay(e.date)}` : ""}`;
+  }));
   const hint = today.length || rx.length
     ? `${num(today.length, 0)} ${today.length === 1 ? "release" : "releases"} on this day`
     : "None in the data";
@@ -313,36 +333,46 @@ function Events({ pack }: { pack: DataPack }): Section {
       {today.length === 0 ? <Empty>No scheduled releases in the data for this day.</Empty> : (
         <ul className="plain-list events">{today.map((e, i) => <EventItem key={i} e={e} />)}</ul>
       )}
-      {[...byEvent].map(([key, rows], i) => (
-        <Scroll key={key} label={captions[i]!}>
-          <table>
-            <caption>{captions[i]}</caption>
-            <thead>
-              <tr>
-                <th scope="col">Ticker</th>
-                <th scope="col" className="n">After 30 min</th>
-                <th scope="col" className="n">At the close</th>
-                <th scope="col" className="n">Next day</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={`${r.ticker}-${r.date ?? ""}`}>
-                  <th scope="row"><Named ticker={r.ticker} pack={pack} /></th>
-                  {held.has(r.ticker) ? (
-                    <td colSpan={3} data-testid="reaction-held">Price held back until confirmed</td>
-                  ) : (
-                    <>
-                      <td className="n">{pct(r.r_30m)}</td>
-                      <td className="n">{pct(r.r_close)}</td>
-                      <td className="n">{pct(r.r_next_day)}</td>
-                    </>
-                  )}
+      {tables.map((t, i) => (
+        <Fragment key={captions[i]}>
+          {t.events.length > 1 && (
+            <>
+              <h3 className="ctx__sub">{captions[i]}</h3>
+              <p data-testid="reaction-shared">{sharedWords(t).sentence}</p>
+              <ul className="plain-list" data-testid="reaction-events">{t.events.map((e, k) => <li key={k}>{reactedText(e)}</li>)}</ul>
+            </>
+          )}
+          <Scroll label={captions[i]!}>
+            <table>
+              {/* Where events share the table its caption stands above their names, as a heading. */}
+              <caption className={t.events.length > 1 ? "visually-hidden" : undefined}>{captions[i]}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Ticker</th>
+                  <th scope="col" className="n">After 30 min</th>
+                  <th scope="col" className="n">At the close</th>
+                  <th scope="col" className="n">Next day</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </Scroll>
+              </thead>
+              <tbody>
+                {t.rows.map((r) => (
+                  <tr key={`${r.ticker}-${r.date ?? ""}`}>
+                    <th scope="row"><Named ticker={r.ticker} pack={pack} /></th>
+                    {held.has(r.ticker) ? (
+                      <td colSpan={3} data-testid="reaction-held">Price held back until confirmed</td>
+                    ) : (
+                      <>
+                        <td className="n">{pct(r.r_30m)}</td>
+                        <td className="n">{pct(r.r_close)}</td>
+                        <td className="n">{pct(r.r_next_day)}</td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Scroll>
+        </Fragment>
       ))}
     </>
   ));
