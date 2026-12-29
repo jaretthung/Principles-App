@@ -202,7 +202,7 @@ const account = (n, email, access, provider) => ({ id: `00000000-0000-4000-8000-
   role: "authenticated", email, email_confirmed_at: "2026-01-01T00:00:00Z", app_metadata: { provider }, user_metadata: {},
   identities: [], created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", is_anonymous: false, access });
 const user = account(1, OWNER, "owner", "email");
-// An owner with a long address, for the header's one row (sign-in.spec.ts).
+// An owner with a long address, for the header's one row (account-header.spec.ts).
 const LONG_ADDRESS = account(6, "a.rather.long.name.for.an.address.in.a.header@example.com", "owner", "email");
 /** The accounts a code is emailed to, by address. */
 const emailed = new Map([user, LONG_ADDRESS].map((u) => [u.email, u]));

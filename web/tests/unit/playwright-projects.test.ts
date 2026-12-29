@@ -29,7 +29,7 @@ describe("the Playwright projects", () => {
     const wk = (await projects("1")).filter((p) => /webkit/i.test(p.name ?? ""));
     expect(wk.map((p) => p.name)).toEqual(["webkit", "webkit-320"]);
     for (const p of wk) {
-      expect(String(p.testMatch)).toBe(String(/(day-layout|sheet-hydration|day-links|industries-columns|practice-answer|first-drawing)\.spec\.ts/));
+      expect(String(p.testMatch)).toBe(String(/(day-layout|sheet-hydration|day-links|industries-columns|practice-answer|first-drawing|account-header)\.spec\.ts/));
       expect(String(p.grepInvert)).toBe(String(/@cdp/));
       expect(p.name).not.toMatch(/-desktop$/);
     }
