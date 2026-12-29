@@ -709,6 +709,8 @@ td.n { text-align: right; white-space: nowrap; }
 .macro dd { margin: 0; }
 .macro__spans { display: block; color: var(--ink-2); max-width: 70ch; }
 .macro div:has(.macro__spans) { flex-basis: 100%; }
+/* Words where a column's figure would stand: on the figures' edge, their lines about as long as each other. */
+.cell-words { text-align: right; text-wrap: balance; }
 /* Under a measure's name in a table. */
 .cell-spans { display: block; font-size: var(--step--1); font-weight: 400; color: var(--ink-2); max-width: 60ch; }
 
@@ -2539,6 +2541,14 @@ html[data-hide-why] .claim-detail:not(:has(> section > .why-gate--once[data-why-
 .funds__unit { display: block; font-weight: 400; font-size: var(--step--1); color: var(--ink-2); }
 .funds--sens thead th.n { min-width: 6.5rem; vertical-align: bottom; }
 .funds thead th { vertical-align: bottom; }
+/* Every column but the name has a width of its own, a little more than its figures need, and the name takes the rest.
+   Without them a column is as wide as the rows that are there: this page is long enough to be drawn while it is still
+   arriving, and the columns moved when a longer name came. A wider figure than these still widens its column. */
+.funds thead th.n { width: clamp(6rem, 11vw, 8.25rem); }
+.funds[data-view="unusual"] thead th.n { width: clamp(5.25rem, 14vw, 10.5rem); }
+.funds thead th.funds__spark { width: clamp(7.5rem, 16.5vw, 13.5rem); }
+.funds--sens thead th.n { width: clamp(7.6rem, 15vw, 11.5rem); }
+.funds--driver thead th.n { width: 9rem; }
 .sort { color: inherit; }
 .sort[aria-current], th[aria-sort] .sort { color: var(--ink); }
 .sens__label { font-weight: 650; }
@@ -2590,7 +2600,18 @@ html[data-hide-why] .claim-detail:not(:has(> section > .why-gate--once[data-why-
   .funds th.fund, .funds--sens th.fund { min-width: 0; }
   .funds .fund__label { font-size: var(--step--1); }
   .funds .fund__ticker { font-size: 0.75rem; }
-  .funds thead th.n { min-width: 0; white-space: normal; }
+  /* The widest thing in a name; it breaks before it pushes the other columns. */
+  .funds th.fund .chip { white-space: normal; }
+  .funds thead th.n { min-width: 0; white-space: normal; width: max(2.8rem, 11.5vw); }
+  /* At 320px there is nothing to spare: each column has just what its longest word or figure needs. */
+  .funds:is([data-view="abs"], [data-view="rel"]) thead th.n:nth-child(2) { width: max(2.4rem, 11.5vw); }
+  .funds:is([data-view="abs"], [data-view="rel"]) thead th.n:nth-child(4) { width: max(3.25rem, 11.5vw); }
+  .funds[data-view="unusual"] thead th.n { width: max(3.6rem, 16vw); }
+  .funds--sens thead th.n { width: max(2.7rem, 13vw); }
+  .funds--sens:not(.funds--driver) thead th.n:nth-child(2) { width: max(3.2rem, 13vw); }
+  .funds--sens:not(.funds--driver) thead th.n:nth-child(3) { width: max(2.5rem, 13vw); }
+  .funds--sens:not(.funds--driver) thead th.n:nth-child(5) { width: max(2.75rem, 13vw); }
+  .funds--driver thead th.n { width: max(4.5rem, 16vw); }
   .funds td.n { font-size: var(--step--1); }
   .funds--sens .sens__r2 { font-size: 0.75rem; }
   .funds :is(th, td):not(:first-child) { padding-left: 0.375rem; }
@@ -2666,6 +2687,7 @@ summary { min-height: 24px; }
 .term-pop {
   font: inherit;
   color: inherit;
+  text-align: inherit; /* a button centres its lines: a term over two lines reads as the text around it does */
   background: none;
   border: 0;
   margin: 0;

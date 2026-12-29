@@ -250,3 +250,35 @@ test.describe("a VIX change over two sessions", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 });
+
+test("the conditions the day was matched on say where the day had no 10-year yield of its own, readable at every width", async ({ page }) => {
+  await page.goto(`${STALE}/days/${DAY}?ref=analogs`);
+  await expect(page.locator("html")).toHaveAttribute("data-live", "");
+  await page.getByTestId("detail-panel").getByText("Today’s conditions, as matched").click();
+  const none = page.locator('tr[data-feature="y10_chg_1d_bp"]').getByTestId("feature-none");
+  await expect(none).toHaveText("No value for this day; matched as no change");
+  const carried = page.locator('tr[data-feature="curve_2s10s"]').getByTestId("feature-carried");
+  await expect(carried).toHaveText("10-year yield carried from Dec 2, 2024");
+  // Whole inside the table's own box, with nothing to scroll sideways for.
+  for (const words of [none, carried]) {
+    await expect(words).toBeVisible();
+    const cut = await words.evaluate((e) => {
+      const box = e.closest(".table-scroll")!, r = e.getBoundingClientRect(), b = box.getBoundingClientRect();
+      return [box.scrollWidth - box.clientWidth, r.left < b.left - 0.5, r.right > b.right + 0.5];
+    });
+    expect(cut).toEqual([0, false, false]);
+  }
+  // The words end where the column's figures do, and a measure's name over two lines starts both at the left.
+  const off = await none.evaluate((cell) => {
+    const lines = (e: Element) => { const r = document.createRange(); r.selectNodeContents(e); return [...r.getClientRects()]; };
+    const box = (e: Element) => e.getBoundingClientRect();
+    const terms = [...cell.closest("table")!.querySelectorAll(".term-pop")];
+    return {
+      words: lines(cell).map((l) => Math.round(box(cell).right - l.right)).filter((d) => d !== 0),
+      terms: terms.flatMap((t) => lines(t).map((l) => Math.round(l.left - box(t).left))).filter((d) => d !== 0),
+      looked: terms.length > 0,
+    };
+  });
+  expect(off).toEqual({ words: [], terms: [], looked: true });
+  expect((await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze()).violations).toEqual([]);
+});

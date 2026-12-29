@@ -3,7 +3,7 @@
  * it, so the words match how the number was computed.
  */
 import type { Num } from "./types";
-import { bp, corr, delta, level, num, pct } from "./format";
+import { andList, bp, corr, delta, level, mediumDate, num, pct } from "./format";
 import { entry } from "./glossary";
 
 type Fmt = (x: Num) => string;
@@ -38,6 +38,46 @@ export const FEATURES: { key: string; label: string; fmt: Fmt; term?: { id: stri
   { key: "iwm_spy_20d", label: "Small caps minus S&P 500, 20 days", fmt: ret },
   { key: "stock_bond_corr_60d", label: "60-day correlation of SPY and long Treasuries (TLT)", fmt: (x) => corr(x) },
 ];
+
+/** A change stored as 0 because the day has no value of its own: what the similar days were matched on, said as that. */
+export const MATCHED_AS_NONE = "No value for this day; matched as no change";
+
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const dayOf = (v: unknown): string | null => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) && !Number.isNaN(Date.parse(v.slice(0, 10))) ? v.slice(0, 10) : null);
+
+/**
+ * How a matched measure stands on a day with no VIX close, or no Treasury yield, of its own. features.py carries the
+ * last one forward before it takes the difference, so the change reads 0 and the level is an earlier day's. The day's
+ * macro block tells: no `vix` value in it, or a yield's date before the day's. Without the block or the date the page can't
+ * know, and says nothing. `instead` stands in the number's place, only where that number is 0; `carried` goes beside it.
+ * Known limit: a date here is the last STORED value's, and features.py keeps stock-market days only. After a stock
+ * holiday with a bond yield, a session with none names the holiday, while its figure is from the session before it.
+ */
+export function asMatched(key: string, pack: { date?: unknown; features?: unknown; macro_glance?: unknown }): { instead?: string; carried?: string } {
+  const value = obj(pack.features)[key];
+  const macro = pack.macro_glance;
+  const day = dayOf(pack.date);
+  if (typeof value !== "number" || !macro || typeof macro !== "object" || !day) return {};
+  const m = obj(macro);
+  const earlier = (k: string) => { const d = dayOf(m[k]); return d && d < day ? d : null; };
+  const noVix = m.vix == null;
+  switch (key) {
+    case "vix_chg_1d": return noVix && value === 0 ? { instead: MATCHED_AS_NONE } : {};
+    case "y10_chg_1d_bp": return earlier("y10_as_of") && value === 0 ? { instead: MATCHED_AS_NONE } : {};
+    case "vix_level": return noVix ? { carried: "carried from an earlier day" } : {};
+    case "curve_2s10s": {
+      // The gap's two yields can be from different days: then each earlier one is named. With one date missing the
+      // gap may have come from another series, and nothing is said.
+      if (!dayOf(m.y10_as_of) || !dayOf(m.y2_as_of)) return {};
+      const [ten, two] = [earlier("y10_as_of"), earlier("y2_as_of")];
+      if (ten && ten === two) return { carried: `carried from ${mediumDate(ten)}` };
+      const each = [ten && `10-year yield carried from ${mediumDate(ten)}`, two && `2-year yield carried from ${mediumDate(two)}`].filter((x) => typeof x === "string");
+      return each.length ? { carried: andList(each) } : {};
+    }
+    case "hy_oas": { const d = earlier("hy_oas_as_of"); return d ? { carried: `carried from ${mediumDate(d)}` } : {}; }
+    default: return {};
+  }
+}
 
 /** What each check looks for, in one plain sentence (analyst/src/mca/stats/checks.py). */
 export const CHECK_HELP: Record<string, string> = {
