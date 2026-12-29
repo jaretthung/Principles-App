@@ -36,7 +36,7 @@
 //   GET  /__requests                what was recorded, oldest first
 //   POST /__reset                   forgets them
 //
-// Run on its own with `node tests/e2e/mock-anthropic.mjs [port]` (default 54401),
+// Run on its own with `node tests/e2e/mock-anthropic.mjs [port]` (default 3133),
 // or import startFakeAnthropic() and listen on port 0.
 
 import { createServer } from "node:http";
@@ -247,7 +247,7 @@ export function startFakeAnthropic(port = 0, expectedKey = "fake-key") {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const port = Number(process.argv[2] ?? 54401);
+  const port = Number(process.argv[2] ?? 3133);
   startFakeAnthropic(port, process.env.TUTOR_FAKE_KEY ?? "fake-key").then(({ url }) => {
     console.log(`fake Anthropic on ${url}`);
   });

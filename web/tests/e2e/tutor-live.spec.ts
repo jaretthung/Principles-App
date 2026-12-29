@@ -2,12 +2,12 @@ import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 
-// The tutor in live mode, on 3120, against the stand-in for Supabase with the chat tables (54402) and the fake
-// Anthropic API (54401): no real model, no key. One shared conversation store, so the tests run in order and each
+// The tutor in live mode, on 3120, against the stand-in for Supabase with the chat tables (3134) and the fake
+// Anthropic API (3133): no real model, no key. One shared conversation store, so the tests run in order and each
 // starts from an empty one.
 test.describe.configure({ mode: "serial" });
 
-const MOCK = "http://127.0.0.1:54402";
+const MOCK = "http://127.0.0.1:3134";
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
 
 /**
@@ -62,7 +62,7 @@ test("a new conversation: a starter fills the box, the answer streams in, and th
   await starters.first().click();
   await expect(composer(page)).toBeFocused();
   await expect(composer(page)).toHaveValue(/^What moved markets on the latest day/);
-  const asked = await page.request.get("http://127.0.0.1:54401/__requests");
+  const asked = await page.request.get("http://127.0.0.1:3133/__requests");
   const before = ((await asked.json()) as unknown[]).length;
 
   // Enter adds a line; Ctrl+Enter sends.
@@ -86,7 +86,7 @@ test("a new conversation: a starter fills the box, the answer streams in, and th
   const entry = page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: /What moved on the latest day/ });
   await expect(entry).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
-  const after = ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as unknown[]).length;
+  const after = ((await (await page.request.get("http://127.0.0.1:3133/__requests")).json()) as unknown[]).length;
   expect(after).toBeGreaterThan(before);
 
   // The record is the server's: a reload shows the same conversation, with no tool or context rows.
@@ -336,7 +336,7 @@ test("Quiz me asks a due view first, then a day; the day stays unlinked while op
   await signIn(page, "/tutor");
   const memory = ((await (await page.request.post(`${MOCK}/mock/tutor-seed?name=view`)).json()) as { memory: string }).memory;
   await page.goto("/tutor");
-  const fake = async () => ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as unknown[]).length;
+  const fake = async () => ((await (await page.request.get("http://127.0.0.1:3133/__requests")).json()) as unknown[]).length;
   const before = await fake();
 
   // A view whose check-by date has come is asked before any day. No model call sets a question.
@@ -646,7 +646,7 @@ for (const p of [
     await signIn(page, "/tutor");
     await page.request.post(`${MOCK}/mock/tutor-reset`);
     await page.request.post(`${MOCK}/mock/tutor-fault?mode=missing`);
-    const fakeBefore = ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as unknown[]).length;
+    const fakeBefore = ((await (await page.request.get("http://127.0.0.1:3133/__requests")).json()) as unknown[]).length;
     const res = await page.goto(p.path);
     expect(res?.status()).toBe(200);
     await expect(page.getByTestId(p.testid)).toHaveAttribute("data-state", "not_set_up");
@@ -660,7 +660,7 @@ for (const p of [
     await expect(page.getByTestId(p.testid).getByRole("textbox")).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Conversations" })).toHaveCount(0);
     expect((await tutorRequests(page)).sort()).toEqual([...p.reads].sort());
-    const fakeAfter = ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as unknown[]).length;
+    const fakeAfter = ((await (await page.request.get("http://127.0.0.1:3133/__requests")).json()) as unknown[]).length;
     expect(fakeAfter).toBe(fakeBefore);
     await expectNoA11yViolations(page);
   });
@@ -739,7 +739,7 @@ test("the turn route takes a new conversation's day only if the app stores it; a
   await signIn(page, "/tutor");
   const origin = new URL(page.url()).origin;
   const turn = (data: Record<string, unknown>) => page.request.post("/tutor/api/turn", { data, headers: { origin } });
-  const fakeCount = async () => ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as unknown[]).length;
+  const fakeCount = async () => ((await (await page.request.get("http://127.0.0.1:3133/__requests")).json()) as unknown[]).length;
   const asked = await fakeCount();
 
   // A well-formed, real date with no brief: refused before any thread, reserve or model request.
@@ -760,7 +760,7 @@ test("the turn route takes a new conversation's day only if the app stores it; a
   const ok = await turn({ text: "What moved?", day: "2023-12-19" });
   expect(ok.status()).toBe(200);
   expect((await ok.text()).trim().split("\n").map((l) => (JSON.parse(l) as { type: string }).type).at(-1)).toBe("end");
-  const sent = (await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as { path: string; body: { messages?: { content: { text?: string }[] }[] } }[];
+  const sent = (await (await page.request.get("http://127.0.0.1:3133/__requests")).json()) as { path: string; body: { messages?: { content: { text?: string }[] }[] } }[];
   const last = sent.filter((r) => r.path === "/v1/messages").at(-1)!;
   expect(last.body.messages![0]!.content[0]!.text).toContain("asked_from_day_page: 2023-12-19");
 });
@@ -769,7 +769,7 @@ test("answer and grade routes: one stored answer, one grade request of the item'
   await signIn(page, "/tutor");
   const origin = new URL(page.url()).origin;
   const api = (path: string, data: Record<string, unknown>) => page.request.post(path, { data, headers: { origin } });
-  const sent = async () => ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as { path: string; body: Record<string, unknown> }[]);
+  const sent = async () => ((await (await page.request.get("http://127.0.0.1:3133/__requests")).json()) as { path: string; body: Record<string, unknown> }[]);
   const grades = async () => ((await (await page.request.get(`${MOCK}/mock/tutor-grades`)).json()) as { id: string; item: string; lesson_keepable: boolean; kept: boolean; mechanism: number | null }[]);
   const seedDay = async (q: string) => ((await (await page.request.post(`${MOCK}/mock/tutor-seed?name=quiz-day&${q}`)).json()) as { thread: string; item: string });
 
@@ -801,7 +801,7 @@ test("an answer the app can't grade against stores nothing; a grade the cap refu
   await signIn(page, "/tutor");
   const origin = new URL(page.url()).origin;
   const api = (path: string, data: Record<string, unknown>) => page.request.post(path, { data, headers: { origin } });
-  const fakeCount = async () => ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as unknown[]).length;
+  const fakeCount = async () => ((await (await page.request.get("http://127.0.0.1:3133/__requests")).json()) as unknown[]).length;
 
   // 2024-12-03 has no stored cause: asked with all five marks (as only a record changed since could leave it), the
   // answer is refused and nothing is stored or asked.
@@ -827,7 +827,7 @@ test("an answer the app can't grade against stores nothing; a grade the cap refu
   await page.request.post(`${MOCK}/mock/tutor-fault?mode=none`);
   const sentBefore = await fakeCount();
   expect(await (await api("/tutor/api/quiz/grade", { thread })).json()).toEqual({ ok: true, graded: true });
-  const sent = ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as { path: string; body: { messages: { content: string }[]; output_config: { format: { schema: { properties: Record<string, unknown> } } } } }[]).slice(sentBefore);
+  const sent = ((await (await page.request.get("http://127.0.0.1:3133/__requests")).json()) as { path: string; body: { messages: { content: string }[]; output_config: { format: { schema: { properties: Record<string, unknown> } } } } }[]).slice(sentBefore);
   const req = sent.find((s) => s.path === "/v1/messages")!;
   expect(req.body.messages[0]!.content).toContain("Rates fell after the jobs report.");
   expect(Object.keys(req.body.output_config.format.schema.properties)).not.toContain("mechanism");
@@ -839,7 +839,7 @@ test("two grades of one answer sent together store one grade; keep stores the le
   const origin = new URL(page.url()).origin;
   const api = (path: string, data: Record<string, unknown>) => page.request.post(path, { data, headers: { origin } });
   const grades = async () => ((await (await page.request.get(`${MOCK}/mock/tutor-grades`)).json()) as { id: string; lesson_keepable: boolean; kept: boolean }[]);
-  const messages = async () => ((await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as { path: string }[]).filter((r) => r.path === "/v1/messages").length;
+  const messages = async () => ((await (await page.request.get("http://127.0.0.1:3133/__requests")).json()) as { path: string }[]).filter((r) => r.path === "/v1/messages").length;
 
   const { thread } = (await (await page.request.post(`${MOCK}/mock/tutor-seed?name=quiz`)).json()) as { thread: string };
   await page.request.post(`${MOCK}/mock/tutor-fault?mode=day-cap`);
@@ -979,7 +979,7 @@ test("a view retired while its quiz is open is graded on the words stored when i
   await page.getByLabel("How sure are you of your answer, 0 to 100?").fill("55");
   await page.getByRole("button", { name: "Send my answer" }).click();
   await expect(quiz(page)).toHaveAttribute("data-quiz-state", "graded");
-  const sent = (await (await page.request.get("http://127.0.0.1:54401/__requests")).json()) as { path: string; body: { messages: { content: string }[] } }[];
+  const sent = (await (await page.request.get("http://127.0.0.1:3133/__requests")).json()) as { path: string; body: { messages: { content: string }[] } }[];
   const grade = sent.filter((r) => r.path === "/v1/messages").at(-1)!;
   expect(grade.body.messages[0]!.content).toContain("<saved_view>");
   expect(grade.body.messages[0]!.content).toContain("Long Treasuries rally into the first cut");

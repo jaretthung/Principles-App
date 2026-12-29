@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { accessToken, clickReads, readDelay, reads, signIn, track } from "./live-reads";
 import { STEP_MS, withCleanup, within } from "./steps";
 
-// Live mode on 3117, against the second stand-in (MOCK_BOARDS=1 on 54400), which logs every /rest/v1 request per
+// Live mode on 3117, against the second stand-in (MOCK_BOARDS=1 on 3132), which logs every /rest/v1 request per
 // sign-in (GET /mock/reads) and can slow that sign-in's reads (POST /mock/read-delay). Unit 8a: a link waiting on the
 // server is underlined in the accent colour (components/LinkPending.tsx) after 120 ms, until the new page paints, and it
 // costs no read: the counts below are those measured on 12-10 before the mark existed.

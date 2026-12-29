@@ -1,12 +1,12 @@
 import { expect, test, type Page, type Request, type Route } from "@playwright/test";
 import { practiceOff } from "./practice";
 
-// Live mode on 3117, against the second stand-in (MOCK_BOARDS=1 on 54400), which has the boards of migration 1400 and
+// Live mode on 3117, against the second stand-in (MOCK_BOARDS=1 on 3132), which has the boards of migration 1400 and
 // counts each sign-in's board reads (tests/e2e/mock-supabase.mjs). The board is read once per table per request,
 // whichever page, panel or link asks (lib/boards-read.ts), and only for the newest briefs' (date, pack_hash) pairs:
 // the stand-in refuses any other board read.
 
-const MOCK = "http://127.0.0.1:54400";
+const MOCK = "http://127.0.0.1:3132";
 
 /**
  * The page each test keeps open after signIn must read nothing during a count window. Its nav links prefetch "/",

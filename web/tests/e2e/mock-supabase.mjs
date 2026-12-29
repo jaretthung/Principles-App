@@ -117,7 +117,7 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 
-const PORT = Number(process.env.MOCK_SUPABASE_PORT ?? 54399);
+const PORT = Number(process.env.MOCK_SUPABASE_PORT ?? 3131);
 const OWNER = "owner@example.com";
 const CODE = "246810";
 const fixtureJson = (f) => JSON.parse(readFileSync(new URL(`../../fixtures/${f}`, import.meta.url), "utf8")).briefs;
@@ -180,7 +180,7 @@ const readsOf = (t) => morningReads.get(t) ?? morningReads.set(t, { morning_brie
 const countRead = (t, table) => { readsOf(t)[table] += 1; };
 
 const BOARDS = process.env.MOCK_BOARDS === "1";
-// With MOCK_TUTOR=1 (the stand-in on 54402, for the live tutor server on 3120): the tutor's tables and functions.
+// With MOCK_TUTOR=1 (the stand-in on 3134, for the live tutor server on 3120): the tutor's tables and functions.
 const TUTOR_MODULE = process.env.MOCK_TUTOR === "1" ? await import("./mock-supabase-tutor.mjs") : null;
 const TUTOR = TUTOR_MODULE?.tutorRoute ?? null;
 const fixtureFile = (f) => JSON.parse(readFileSync(new URL(`../../fixtures/${f}`, import.meta.url), "utf8"));

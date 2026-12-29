@@ -6,7 +6,7 @@ import { holdScripts } from "./hold-scripts";
 import { accessToken, auth } from "./live-reads";
 
 // The stand-in this spec's server reads (playwright.config.ts: MOCK).
-const LIVE_MOCK = "http://127.0.0.1:54399";
+const LIVE_MOCK = "http://127.0.0.1:3131";
 
 // "Your call" in live mode, against tests/e2e/mock-supabase.mjs: the call is
 // written through the Server Action with the reader's session, and the
