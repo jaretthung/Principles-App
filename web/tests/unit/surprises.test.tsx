@@ -147,15 +147,15 @@ describe("surprises: one series as a row", () => {
 });
 
 describe("surprises: a series with no number tonight", () => {
-  it("keys the words on kind: a failed fetch is 'not available tonight', never the exception", () => {
+  it("keys the words on kind: a failed fetch is 'not available', never the exception", () => {
     const ppi = surpriseRows("PPI", s);
-    expect(ppi).toEqual([{ kind: "missing", series: "PPIFIS", name: "PPI final demand, m/m", text: "PPI final demand, m/m: not available tonight", sentence: "PPI final demand, m/m: not available tonight." }]);
+    expect(ppi).toEqual([{ kind: "missing", series: "PPIFIS", name: "PPI final demand, m/m", text: "PPI final demand, m/m: not available", sentence: "PPI final demand, m/m: not available." }]);
     expect(JSON.stringify(ppi)).not.toContain("ConnectionError");
   });
 
   it("other kinds print the analyst's reason; packs without kind fall back to the prefix", () => {
     expect(missingText({ series: "X", name: "X", reason: "no proxy yet", kind: "no_proxy" })).toBe("no proxy yet");
-    expect(missingText({ series: "X", name: "X", reason: "fetch failed: Timeout" })).toBe("not available tonight");
+    expect(missingText({ series: "X", name: "X", reason: "fetch failed: Timeout" })).toBe("not available");
     expect(missingText({ series: "X", name: "X", reason: "too few earlier prints for the proxy" })).toBe("too few earlier prints for the proxy");
   });
 
@@ -205,7 +205,7 @@ describe("the band with surprises", () => {
   it("no legend for missing rows only; an unsized figure still says what it is measured against, with no dot legend", () => {
     const onlyMissing = band({ surprises: { items: [], missing: s.missing, history: s.history } });
     expect(onlyMissing).not.toContain("surprise-legend");
-    expect(text(onlyMissing)).toContain("PPI final demand, m/m: not available tonight.");
+    expect(text(onlyMissing)).toContain("PPI final demand, m/m: not available.");
     // A figure against the stand-in prints, so the line saying it is not a consensus prints too (never popover-only);
     // nothing is drawn, so the dot and tick legend does not.
     const onlyUnsized = band({ surprises: { items: s.items.filter((i) => i.series === "JTSJOL"), missing: [], history: s.history } });
@@ -234,7 +234,7 @@ describe("the band with surprises", () => {
   it("unsized, missing and history-less series", () => {
     expect(text(rowHtml(html, "jolts-2026-02-25"))).toContain("; not sized: 6 earlier releases, 12 needed");
     expect(rowHtml(html, "jolts-2026-02-25")).not.toContain("surprise-dot");
-    expect(text(rowHtml(html, "ppi-2026-02-25"))).toContain("PPI final demand, m/m: not available tonight.");
+    expect(text(rowHtml(html, "ppi-2026-02-25"))).toContain("PPI final demand, m/m: not available.");
     expect(html).not.toContain("ConnectionError");
     const jobs = rowHtml(html, "jobs-2026-02-25");
     const unrate = jobs.split('data-series="UNRATE"')[1]!;

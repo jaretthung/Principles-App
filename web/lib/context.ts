@@ -16,14 +16,14 @@ const share: Fmt = (x) => pct(x, { digits: 0, sign: false });
  * words, never a stored name). One per term: the first row that names it.
  */
 export const FEATURES: { key: string; label: string; fmt: Fmt; term?: { id: string; words: string } }[] = [
-  { key: "spy_ret_1d", label: "S&P 500 (SPY) return today", fmt: ret },
+  { key: "spy_ret_1d", label: "S&P 500 (SPY) return on this day", fmt: ret },
   { key: "spy_ret_5d", label: "SPY return over 5 days", fmt: ret },
   { key: "spy_ret_20d", label: "SPY return over 20 days", fmt: ret },
   { key: "spy_dist_200d", label: "SPY distance from its 200-day average", fmt: ret },
   { key: "spy_rvol_20d", label: "SPY volatility over 20 days, annualized", fmt: (x) => pct(x, { digits: 1, sign: false }) },
   { key: "vix_level", label: "VIX level", fmt: (x) => num(x) },
-  { key: "vix_chg_1d", label: "VIX change today (log change)", fmt: (x) => delta(x, 3) },
-  { key: "y10_chg_1d_bp", label: "10-year yield change today", fmt: (x) => bp(x), term: { id: "treasury-yield", words: "10-year yield" } },
+  { key: "vix_chg_1d", label: "VIX change on this day (log change)", fmt: (x) => delta(x, 3) },
+  { key: "y10_chg_1d_bp", label: "10-year yield change on this day", fmt: (x) => bp(x), term: { id: "treasury-yield", words: "10-year yield" } },
   { key: "y10_chg_20d_bp", label: "10-year yield change over 20 days", fmt: (x) => bp(x) },
   { key: "curve_2s10s", label: "10-year minus 2-year yield", fmt: (x) => level(x) },
   { key: "curve_chg_20d_bp", label: "Change in that gap over 20 days", fmt: (x) => bp(x) },
@@ -32,7 +32,7 @@ export const FEATURES: { key: string; label: string; fmt: Fmt; term?: { id: stri
   { key: "dollar_ret_20d", label: "US dollar return over 20 days", fmt: ret, term: { id: "dollar-index", words: "US dollar" } },
   { key: "oil_ret_20d", label: "Oil return over 20 days", fmt: ret },
   { key: "gold_ret_20d", label: "Gold return over 20 days", fmt: ret },
-  { key: "breadth_1d", label: "Share of S&P 500 stocks rising today", fmt: share },
+  { key: "breadth_1d", label: "Share of S&P 500 stocks rising on this day", fmt: share },
   { key: "breadth_10d", label: "Average share rising over 10 days", fmt: share },
   { key: "rsp_spy_20d", label: "Equal-weight minus cap-weight S&P 500, 20 days", fmt: ret },
   { key: "iwm_spy_20d", label: "Small caps minus S&P 500, 20 days", fmt: ret },

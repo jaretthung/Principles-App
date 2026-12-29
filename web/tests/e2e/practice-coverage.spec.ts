@@ -160,7 +160,7 @@ test("the event panel holds why it mattered and the chain back with the day, its
   await expect(panel.getByTestId("event-chain")).toBeHidden();
   const bar = panel.getByTestId("why-bar");
   await expect(bar).toHaveAttribute("data-bar", "event");
-  await expect(bar).toContainText("Practice mode: why it mattered, and how today’s moves fit its usual chain, stay hidden with the day’s story until you have shown every card, or choose to show it.");
+  await expect(bar).toContainText("Practice mode: why it mattered, and how this day’s moves fit its usual chain, stay hidden with the day’s story until you have shown every card, or choose to show it.");
   await expect(bar.getByTestId("why-left")).toHaveText("4 of 4 cards still to show.");
 
   await bar.getByTestId("why-show").click();

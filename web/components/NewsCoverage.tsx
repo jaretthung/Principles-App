@@ -4,8 +4,8 @@ import { andList } from "@/lib/format";
 import { Term } from "@/components/Term";
 
 const FALLBACK: Record<string, string> = {
-  did_not_run: "The news-spike check did not run today. No news flag today does not mean news was quiet.",
-  partial: "The news-spike check ran on only some topics today. No news flag on the others does not mean news was quiet.",
+  did_not_run: "The news-spike check did not run for this day. No news flag on it does not mean news was quiet.",
+  partial: "The news-spike check ran on only some topics for this day. No news flag on the others does not mean news was quiet.",
 };
 
 /** The text to show when the news check did not cover the day, keyed on `check`, or null when it ran in full. */
@@ -88,7 +88,7 @@ export function provisionalText(news: N | null | undefined): string | null {
   const p = provisionalOf(news);
   if (!p) return null;
   const files = p.read !== null ? `${p.read} of ${p.expected} hourly GDELT files` : "some of the hourly GDELT files";
-  return `Today’s news shares are provisional: they come from ${files}, read before the UTC day ended. They aren’t stored; the next run stores the whole day.`;
+  return `This day’s news shares are provisional: they come from ${files}, read before the UTC day ended. They aren’t stored; the next run stores the whole day.`;
 }
 
 /**

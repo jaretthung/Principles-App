@@ -57,7 +57,7 @@ describe("benchmark notice", () => {
     const html = renderToStaticMarkup(
       <BenchmarkNotice benchmark={{ state: "gap", state_today: "gap", from: "2024-11-27", to: "2024-12-03", comparisons: [cmp([g("2024-11-28", 0.0078), g("2024-12-03", 0.0063)])] }} place="top" date="2024-12-03" />,
     );
-    expect(html).toContain("SPY parted from its index today");
+    expect(html).toContain("SPY parted from its index on Dec 3");
     expect(html).toContain(`SPY closed 0.63% above the S&amp;P 500 (SPY ${MINUS}0.31%, S&amp;P 500 ${MINUS}0.94%, rebuilt from its members).`);
     expect(html).toContain("The checks use SPY as a stand-in for the S&amp;P 500, so figures that lean on it carry this gap.");
     expect(html).toContain("Earlier gaps, between Wed, Nov 27 and Tue, Dec 3");
@@ -68,10 +68,10 @@ describe("benchmark notice", () => {
     const html = renderToStaticMarkup(
       <BenchmarkNotice benchmark={{ state: "gap", state_today: "ok", from: "2024-11-27", to: "2024-12-03", comparisons: [cmp([g("2024-11-29", -0.0085)])] }} place="notices" date="2024-12-03" />,
     );
-    expect(html).toContain('<p class="benchmark-earlier__title">SPY matched its index today; it parted on Nov 29.</p>');
+    expect(html).toContain('<p class="benchmark-earlier__title">SPY matched its index on Dec 3; it parted on Nov 29.</p>');
     expect(html).toMatch(/<details><summary>Show the earlier gap<\/summary><p>Earlier, between Wed, Nov 27 and Tue, Dec 3:<\/p>/);
     expect(html).toContain("Nov 29, 2024</time>: SPY closed 0.85% below the S&amp;P 500");
-    expect(html).not.toContain("parted from its index today");
+    expect(html).not.toContain("parted from its index on Dec 3");
     expect(html).not.toContain('class="notice"');
   });
   it("names each fund and each earlier day, and says when today was not checked", () => {
@@ -79,19 +79,19 @@ describe("benchmark notice", () => {
     const two = renderToStaticMarkup(
       <BenchmarkNotice benchmark={{ state: "gap", state_today: "ok", comparisons: [cmp([g("2024-11-27", 0.005), g("2024-11-29", -0.0085)]), qqq] }} place="notices" date="2024-12-03" />,
     );
-    expect(two).toContain("The index funds matched their indexes today; earlier, SPY parted on Nov 27 and Nov 29; QQQ parted on Nov 28.");
+    expect(two).toContain("The index funds matched their indexes on Dec 3; earlier, SPY parted on Nov 27 and Nov 29; QQQ parted on Nov 28.");
     expect(two).toContain("Show the 3 earlier gaps");
     const unchecked = renderToStaticMarkup(
       <BenchmarkNotice benchmark={{ state: "gap", state_today: "unchecked", comparisons: [cmp([g("2024-11-29", -0.0085)])] }} place="notices" date="2024-12-03" />,
     );
-    expect(unchecked).toContain("SPY was not checked against its index today; it parted on Nov 29.");
+    expect(unchecked).toContain("SPY was not checked against its index on Dec 3; it parted on Nov 29.");
   });
   it("counts a gap measured two ways (members and FRED) as one fund's one gap, and lists both", () => {
     const fred = (gaps: ReturnType<typeof g>[]) => ({ ...cmp(gaps), against: "SP500" });
     const today = renderToStaticMarkup(
       <BenchmarkNotice benchmark={{ state: "gap", state_today: "gap", comparisons: [cmp([g("2024-12-03", 0.0063)]), fred([g("2024-12-03", 0.0061)])] }} place="top" date="2024-12-03" />,
     );
-    expect(today).toContain("SPY parted from its index today");
+    expect(today).toContain("SPY parted from its index on Dec 3");
     expect(today).toContain("The checks use SPY as a stand-in for the S&amp;P 500, so figures that lean on it carry this gap.");
     expect(today).toContain("rebuilt from its members).");
     expect(today).toContain("as published by FRED (SP500)).");
@@ -99,7 +99,7 @@ describe("benchmark notice", () => {
     const earlier = renderToStaticMarkup(
       <BenchmarkNotice benchmark={{ state: "gap", state_today: "ok", comparisons: [cmp([g("2024-11-29", -0.0057)]), fred([g("2024-11-29", -0.0057)])] }} place="notices" date="2024-12-03" />,
     );
-    expect(earlier).toContain("SPY matched its index today; it parted on Nov 29.");
+    expect(earlier).toContain("SPY matched its index on Dec 3; it parted on Nov 29.");
     expect(earlier).toContain("<summary>Show the earlier gap</summary>");
     expect(earlier.match(/<li>/g)).toHaveLength(2);
   });
@@ -109,7 +109,7 @@ describe("benchmark notice", () => {
     const html = renderToStaticMarkup(
       <BenchmarkNotice benchmark={{ state: "unchecked", state_today: "unchecked", comparisons: [spy("members"), spy("SP500"), ok("QQQ"), ok("DIA")] }} place="notices" date="2024-05-07" />,
     );
-    expect(html).toContain("Benchmark not yet checked: it is not known yet whether SPY tracked its index today. QQQ and DIA matched theirs.");
+    expect(html).toContain("Benchmark not yet checked: when this day was saved, it was not known whether SPY tracked its index. QQQ and DIA matched theirs.");
     // SPY counts as checked when either of its comparisons ran.
     const half = renderToStaticMarkup(
       <BenchmarkNotice benchmark={{ state: "unchecked", state_today: "unchecked", comparisons: [spy("members"), { ...spy("SP500"), state: "ok", state_today: "ok" }, ok("QQQ")] }} place="notices" date="2024-05-07" />,
@@ -279,7 +279,7 @@ describe("context sections", () => {
     const bare = { date: base.date, chance: base.chance, glance: [], macro_glance: {}, cards: [], data_quality: [] } as DataPack;
     const html = renderToStaticMarkup(<Context pack={bare} date="2024-07-16" />);
     expect(html.match(/<section class="ctx-test"/g)).toHaveLength(10);
-    expect(html).toContain("No sector funds in the data today.");
+    expect(html).toContain("No sector funds in the data for this day.");
     expect(html).toContain("Not enough history to find similar days.");
     expect(html).toContain("Nothing scheduled in the data for the next trading day.");
   });
@@ -364,8 +364,8 @@ describe("evidence says whether it explains the flag", () => {
   };
   it("frames a 200-day card's split as context, naming what was flagged", () => {
     const html = renderToStaticMarkup(<CardView card={card("streak-jnj-200d")} rank={1} status="stats_only" date="2024-07-16" />);
-    expect(html).toContain("Today’s move, for context");
-    expect(html).toContain("What was flagged: distance from 200-day average. This splits today’s one-day move, which is not what was flagged.");
+    expect(html).toContain("This day’s move, for context");
+    expect(html).toContain("What was flagged: distance from 200-day average. This splits this day’s one-day move, which is not what was flagged.");
     expect(html).not.toContain("Where the move came from");
   });
   it("shows a size card's split and trigger as explaining the flag", () => {

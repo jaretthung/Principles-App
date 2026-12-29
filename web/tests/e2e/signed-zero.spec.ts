@@ -12,7 +12,7 @@ const features = fixtures.briefs.find((b) => b.date === "2024-12-03")!.data_pack
 /** The matched-conditions row for a measure, in the open panel, with its disclosure opened. */
 async function conditionCell(page: Page, key: string) {
   const panel = page.getByTestId("detail-panel");
-  await panel.getByText("Today’s conditions, as matched").click();
+  await panel.getByText("This day’s conditions, as matched").click();
   return panel.locator(`tr[data-feature="${key}"] td`);
 }
 

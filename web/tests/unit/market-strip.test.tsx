@@ -150,9 +150,9 @@ describe("Markets today rows", () => {
 });
 
 describe("MarketStrip", () => {
-  const html = renderToStaticMarkup(<MarketStrip rows={marketStrip(pack, DAY)!} />);
+  const html = renderToStaticMarkup(<MarketStrip title="Markets on Dec 3" rows={marketStrip(pack, DAY)!} />);
   it("has a visible heading, the legend that says what colour means, and a row per market with its sentence", () => {
-    expect(html).toContain(">Markets today</h2>");
+    expect(html).toContain(">Markets on Dec 3</h2>");
     expect(html).toContain("Blue dots rose, orange dots fell, by more than one usual swing.");
     expect(html.match(/data-testid="strip-row"/g)).toHaveLength(12);
     expect(html.match(/data-testid="strip-mark"/g)).toHaveLength(11);

@@ -116,7 +116,7 @@ describe("provisional news shares (news.provisional)", () => {
     expect(provisionalOf({ provisional: { files_read: 25, files_expected: 24 } })).toEqual({ read: null, expected: null });
     expect(provisionalOf({ provisional: { files_read: 2.5, files_expected: 24 } })).toEqual({ read: null, expected: null });
     expect(provisionalText(prov)).toBe(
-      "Today’s news shares are provisional: they come from 22 of 24 hourly GDELT files, read before the UTC day ended. They aren’t stored; the next run stores the whole day.",
+      "This day’s news shares are provisional: they come from 22 of 24 hourly GDELT files, read before the UTC day ended. They aren’t stored; the next run stores the whole day.",
     );
     expect(provisionalText({ provisional: {} })).toMatch(/come from some of the hourly GDELT files/);
     expect(renderToStaticMarkup(<ProvisionalMark news={{ check: "ran" }} />)).toBe("");

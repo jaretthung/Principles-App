@@ -60,7 +60,7 @@ test("each release: the consensus lead first, then its series against the proxy,
   await openReleases(page);
   const band = page.getByTestId("events-band");
   await expect(band.getByTestId("surprise-legend")).toHaveText(
-    "Surprise is measured against a simple stand-in, not a consensus forecast. Dot: today, in typical surprises (1 = one typical surprise); blue above the stand-in, orange below, at 1 or more. Ticks: earlier releases.", { useInnerText: true });
+    "Surprise is measured against a simple stand-in, not a consensus forecast. Dot: this release, in typical surprises (1 = one typical surprise); blue above the stand-in, orange below, at 1 or more. Ticks: earlier releases.", { useInnerText: true });
   const cpi = page.locator(row("cpi"));
   await expect(cpi.getByTestId("event-label")).toHaveText("Cooler than expected");
   await expect(cpi.getByTestId("event-consensus-lead")).toHaveText(" (consensus 0.6% for Core CPI, m/m)");
@@ -102,7 +102,7 @@ test("no size, no history, no number: each says why, and nothing is drawn that i
   const unrate = page.locator(`${row("jobs")} [data-series=UNRATE]`);
   await expect(unrate.getByTestId("surprise-dot")).toHaveCount(1);
   await expect(unrate.getByTestId("surprise-tick")).toHaveCount(0);
-  await expect(page.locator(row("ppi")).getByTestId("surprise-missing")).toHaveText("PPI final demand, m/m: not available tonight.");
+  await expect(page.locator(row("ppi")).getByTestId("surprise-missing")).toHaveText("PPI final demand, m/m: not available.");
   await expect(page.getByTestId("events-band")).not.toContainText("ConnectionError");
 });
 
@@ -234,7 +234,7 @@ test.describe("without JavaScript", () => {
 
 test("the board that could not look: one quiet line, never the error, and no release draws a gate", async ({ page }) => {
   await page.goto(`${ERROR}/days/${DAY}`);
-  await expect(page.getByTestId("links-error")).toHaveText("Principles tested: not available tonight.");
+  await expect(page.getByTestId("links-error")).toHaveText("Principles tested: not available.");
   await expect(page.getByTestId("links-error")).toHaveCount(1);
   await expect(page.getByTestId("tested-gate")).toHaveCount(0);
   await expect(page.getByTestId("events-band")).not.toContainText("KeyError");

@@ -68,7 +68,7 @@ function Sectors({ pack, date, funds }: { pack: DataPack; date: string; funds: R
     : "None in the data";
   return section("sectors", "Sectors", hint, (
     <>
-      {rows.length === 0 ? <Empty>No sector funds in the data today.</Empty> : (
+      {rows.length === 0 ? <Empty>No sector funds in the data for this day.</Empty> : (
         <>
           <Scroll label="Sectors">
             <table>
@@ -115,7 +115,7 @@ function Drivers({ pack }: { pack: DataPack }): Section {
   const top = rows[0];
   return section("drivers", "What moved the S&P 500", top ? `Largest: ${top.ticker}, ${bpOfFraction(top.contribution)}` : "None in the data", (
     <>
-      {rows.length === 0 ? <Empty>No index weights in the data today.</Empty> : (
+      {rows.length === 0 ? <Empty>No index weights in the data for this day.</Empty> : (
         <>
           <p>The stocks with the largest contributions to the index’s move, either way. A contribution is the stock’s weight in the index times its return.</p>
           <Scroll label="What moved the S&P 500">
@@ -158,7 +158,7 @@ function Movers({ pack }: { pack: DataPack }): Section {
   const h = commonHistory(rows);
   return section("movers", "Rarest moves in the S&P 500", top ? `Rarest: ${top.ticker}, ${pct(top.return)}` : "None in the data", (
     <>
-      {rows.length === 0 ? <Empty>No S&amp;P 500 members in the data today.</Empty> : (
+      {rows.length === 0 ? <Empty>No S&amp;P 500 members in the data for this day.</Empty> : (
         <>
           <p>Ranked by how rare the move was for that stock, not by its size, so a 3% day for a steady stock can outrank a 6% day for a jumpy one.</p>
           <Scroll label="Rarest moves in the S&P 500">
@@ -223,7 +223,7 @@ function MovedTogether({ pack }: { pack: DataPack }): Section {
         <ul className="plain-list">
           {changes.map((r) => (
             <li key={`${r.a}-${r.b}`}>
-              {r.a} and {r.b}: 60-day correlation {corr(r.corr_before)} a week ago, {corr(r.corr_now)} now.
+              {r.a} and {r.b}: 60-day correlation {corr(r.corr_before)} a week earlier, {corr(r.corr_now)} on this day.
             </li>
           ))}
         </ul>
@@ -235,7 +235,7 @@ function MovedTogether({ pack }: { pack: DataPack }): Section {
         <ul className="plain-list">
           {leads.map((r) => (
             <li key={`${r.leader}-${r.follower}`}>
-              {r.leader} yesterday and {r.follower} today: correlation {corr(r.corr)} over {num(r.n, 0)} days.
+              {r.leader} one day and {r.follower} the next: correlation {corr(r.corr)} over {num(r.n, 0)} days.
             </li>
           ))}
         </ul>
@@ -304,11 +304,11 @@ function Events({ pack }: { pack: DataPack }): Section {
   }
   const captions = reactionCaptions([...byEvent.keys()], today);
   const hint = today.length || rx.length
-    ? `${num(today.length, 0)} ${today.length === 1 ? "release" : "releases"} today`
+    ? `${num(today.length, 0)} ${today.length === 1 ? "release" : "releases"} on this day`
     : "None in the data";
   return section("events", "Events and reactions", hint, (
     <>
-      {today.length === 0 ? <Empty>No scheduled releases in the data today.</Empty> : (
+      {today.length === 0 ? <Empty>No scheduled releases in the data for this day.</Empty> : (
         <ul className="plain-list events">{today.map((e, i) => <EventItem key={i} e={e} />)}</ul>
       )}
       {[...byEvent].map(([key, rows], i) => (
@@ -375,7 +375,7 @@ function SimilarConditions({ pack }: { pack: DataPack }): Section {
       {k === 0 ? <Empty>Not enough history to find similar days.</Empty> : (
         <>
           <p>
-            The {num(k, 0)} past days whose market conditions were closest to today’s, at least 20 trading days
+            The {num(k, 0)} past days whose market conditions were closest to this day’s, at least 20 trading days
             apart{used ? <>, matched on {num(used, 0)} measures</> : null}. Closest first:
           </p>
           <ol className="date-list date-list--ordered">
@@ -390,12 +390,12 @@ function SimilarConditions({ pack }: { pack: DataPack }): Section {
           )}
           {matched.length > 0 && (
             <details className="more">
-              <summary>Today’s conditions, as matched</summary>
-              <Scroll label="Today’s conditions">
+              <summary>This day’s conditions, as matched</summary>
+              <Scroll label="This day’s conditions">
                 <table>
-                  <caption className="visually-hidden">The measures used to find similar days, with today’s values</caption>
+                  <caption className="visually-hidden">The measures used to find similar days, with this day’s values</caption>
                   <thead>
-                    <tr><th scope="col">Measure</th><th scope="col" className="n">Today</th></tr>
+                    <tr><th scope="col">Measure</th><th scope="col" className="n">This day</th></tr>
                   </thead>
                   <tbody>
                     {matched.map((f) => {
@@ -432,13 +432,13 @@ function Edges({ pack }: { pack: DataPack }): Section {
     highs.length ? `${num(highs.length, 0)} at the year’s highest close` : "",
     lows.length ? `${num(lows.length, 0)} at the year’s lowest close` : "",
   ].filter(Boolean);
-  return section("edges", "At the edges", bits.length ? bits.join(", ") : "None today", (
+  return section("edges", "At the edges", bits.length ? bits.join(", ") : "None on this day", (
     <>
       <p>Closes above every close of the past year, or below every one, with dividends counted. For information, not flags.</p>
       <h3 className="ctx__sub">Highest close of the past year</h3>
-      {highs.length ? <ul className="chips" aria-label="Highest close of the past year">{highs.map((t) => <li key={t}>{t}</li>)}</ul> : <Empty>None today.</Empty>}
+      {highs.length ? <ul className="chips" aria-label="Highest close of the past year">{highs.map((t) => <li key={t}>{t}</li>)}</ul> : <Empty>None on this day.</Empty>}
       <h3 className="ctx__sub">Lowest close of the past year</h3>
-      {lows.length ? <ul className="chips" aria-label="Lowest close of the past year">{lows.map((t) => <li key={t}>{t}</li>)}</ul> : <Empty>None today.</Empty>}
+      {lows.length ? <ul className="chips" aria-label="Lowest close of the past year">{lows.map((t) => <li key={t}>{t}</li>)}</ul> : <Empty>None on this day.</Empty>}
     </>
   ));
 }
@@ -466,14 +466,14 @@ function ChecksRun({ pack }: { pack: DataPack }): Section {
   // Provisional shares, said once: not again when the note printed below already says so.
   const provisional = news && /provisional/i.test(news) ? null : provisionalText(pack.news);
   const hasNewsCheck = "news_spike" in pack.chance.by_check;
-  return section("checks", "How the checks work", `${num(by.length, 0)} checks, ${num(pack.chance.tests, 0)} tests today`, (
+  return section("checks", "How the checks work", `${num(by.length, 0)} checks, ${num(pack.chance.tests, 0)} tests on this day`, (
     <>
       <p>
         A test <Term id="flag">flags</Term> only when two measures agree: the <Term id="robust-z">robust z</Term>,
         which compares the move with the past year, and its <Term id="percentile">percentile</Term> among the past ten
         years of days. Economic releases and news coverage have less history, so
         their windows are shorter. Each check is set to flag a known share of tests on an ordinary day, which is
-        where the <Term id="chance">chance</Term> baseline comes from. Today’s flags for each check are under “Tests and flags by check” at
+        where the <Term id="chance">chance</Term> baseline comes from. This day’s flags for each check are under “Tests and flags by check” at
         the top of the page.
       </p>
       <dl className="checks">
@@ -487,7 +487,7 @@ function ChecksRun({ pack }: { pack: DataPack }): Section {
                 {key === "news_spike" && citationOf(pack.news) && <><NewsCitation news={pack.news} />. </>}
                 {key === "news_spike" && provisional && <span data-testid="checks-news-provisional">{provisional} </span>}
                 <span className="checks__count">
-                  {num(c.tests, 0)} {c.tests === 1 ? "test" : "tests"} today{rate ? `; flags about ${rate} tests on an ordinary day` : ""}.
+                  {num(c.tests, 0)} {c.tests === 1 ? "test" : "tests"} on this day{rate ? `; flags about ${rate} tests on an ordinary day` : ""}.
                 </span>
               </dd>
             </div>

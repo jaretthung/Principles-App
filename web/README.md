@@ -56,10 +56,12 @@ Open http://localhost:3000. The front door (`/`) is the newest day itself.
   the written brief, at most 250 days (`LIST_LIMIT`); past that it is paged by
   month before the read is widened.
 - **A day** (`/days/YYYY-MM-DD`), read from "what happened" to "why", with
-  detail only on request:
+  detail only on request. A stored day is read long after it is over, so the page never calls it today: headings give its date, sentences say
+  "this day", and an open panel says its day beside its place (`tests/unit/wording.test.ts` keeps it so):
+
   1. **The day's head:** the date, the verdict, and the count against chance
      ("29 flags, about 5 expected by chance"), always in view. Under it a
-     sticky section nav (Story, Events today, Flags, Market, Sectors, Events)
+     sticky section nav (Story, Events on Dec 19, Flags, Market, Sectors, Events)
      links only the sections the day has.
   2. **The written brief,** when there is one: the headline, the summary,
      "What drove the day", and a link straight to the cards (moving keyboard
@@ -69,15 +71,15 @@ Open http://localhost:3000. The front door (`/`) is the newest day itself.
      they sit beside the brief; on a day with no brief (every live day until
      a written brief is stored) they are one strip, so the cards follow at
      once instead of below an empty column.
-  4. **A same-day index gap,** when SPY parted from its index today: one
+  4. **A same-day index gap,** when SPY parted from its index on the day: one
      compact notice above the cards, since it changes how to read them.
-  5. **Events today,** when the pack has `event_explainers`
+  5. **The day's events,** when the pack has `event_explainers`
      (`analyst/schema/event_explainers.md`): one row per scheduled release or
      tracked company result, with the pack's label and what came out, and the
      day's moves once, folded. A row opens the event in the panel at
      `?event=<id>`: what it is, how it came out against its basis, the usual
      chain in general (the size guard first when the pack gives one, and the
-     proxy note before today's verdicts), each step with today's move, and the
+     proxy note before the day's verdicts), each step with the day's move, and the
      caveat. A pending report shows no moves; a withheld event shows only why.
      On a day no event reacted, one quiet line stands in its place.
   6. **Cards as tiles,** rarest first: a grid two or three across on a wide
@@ -816,7 +818,7 @@ npm run e2e
     running record per horizon and moves in percentage points; recording one
     reveals that card's explanation and the day's; a refusal from row level
     security is shown plainly (`calls-live.spec.ts`)
-  - Events today: the band above the flags with its nav link, an event opened
+  - The day's events: the band above the flags with its nav link, an event opened
     by keyboard at its own URL with Escape returning focus, a pending and a
     withheld event, and a day with none (`events-live.spec.ts`, on the mock's
     2024-12-03, which serves the analyst's `fixtures/event-explainers.json`);

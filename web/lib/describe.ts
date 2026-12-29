@@ -53,7 +53,9 @@ export function describe(r: CheckResult, name: string = subjectName(r.subject)):
       return `${name} ${movedBy(v)}.`;
     }
     case "volume":
-      return `${name} traded ${ratio(n(d.ratio_to_20d))} its 20-day average volume.`;
+      return n(d.ratio_to_20d) === null
+        ? `How ${name}’s trading volume compared with its 20-day average is not in this day’s data.`
+        : `${name} traded ${ratio(n(d.ratio_to_20d))} its 20-day average volume.`;
     case "own_way":
       return `${name} ${movedBy(n(d.actual))} when its usual link to ${s(d.driver)} implied ${pct(n(d.expected))}, leaving ${pct(n(d.residual))} unexplained.`;
     case "broken_pair":

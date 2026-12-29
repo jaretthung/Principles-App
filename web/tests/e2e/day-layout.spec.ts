@@ -201,6 +201,7 @@ for (const cards of [1, 2]) {
     if (cards === 2) {
       await page.getByTestId("panel-next").click();
       await expect(page.locator(".detail__label")).toHaveText(/^Card 2 of /);
+      await expect(page.getByTestId("panel-day")).toHaveText("Dec 19, 2023");
       await expect(page.locator("#panel-title")).toBeFocused();
     }
     await page.getByTestId("detail-close").evaluate((a: HTMLElement) => { a.click(); a.click(); });

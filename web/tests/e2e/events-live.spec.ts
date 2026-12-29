@@ -10,6 +10,7 @@ import { practiceOff } from "./practice";
 
 const DAY = "/days/2024-12-03";
 const CPI = "cpi-2026-02-25";
+const EVENTS_ON = "Events on Dec 3";
 
 async function expectNoA11yViolations(page: Page) {
   await settled(page);
@@ -38,21 +39,21 @@ test("the band lists each event with what came out, above the flags, and the sec
   await expect(page.getByTestId("releases-summary")).toContainText(/^This day’s releases: .+/);
   const band = page.getByTestId("events-band");
   await expect(band).toBeHidden();
-  await page.getByTestId("section-nav").getByRole("link", { name: "Events today" }).click();
+  await page.getByTestId("section-nav").getByRole("link", { name: EVENTS_ON }).click();
   await expect(line).toHaveAttribute("open", "");
-  await expect(band.getByRole("heading", { name: "Events today" })).toBeVisible();
+  await expect(band.getByRole("heading", { name: EVENTS_ON })).toBeVisible();
   await expect(band.getByTestId("event-row")).toHaveCount(7);
   await expect(band.locator(`[data-event="${CPI}"]`)).toContainText("Above the stand-in: Core CPI, m/m: 0.39%");
   await expect(band.locator('[data-state="withheld"]')).toContainText("Not shown: no glossary entry for this event.");
   await expect(band.locator('[data-state="pending"]')).toContainText("reacts next trading day");
-  await expect(band.getByTestId("more-earnings")).toHaveText("1 more company result today, not listed.");
+  await expect(band.getByTestId("more-earnings")).toHaveText("1 more company result on this day, not listed.");
   // The band sits before the flags, and the nav links to it.
   const [bandTop, flagsTop] = await Promise.all([
     band.evaluate((el) => el.getBoundingClientRect().top),
     page.locator("#cards-title").evaluate((el) => el.getBoundingClientRect().top),
   ]);
   expect(bandTop).toBeLessThan(flagsTop);
-  await expect(page.getByTestId("section-nav").getByRole("link", { name: "Events today" })).toHaveAttribute("href", "#events");
+  await expect(page.getByTestId("section-nav").getByRole("link", { name: EVENTS_ON })).toHaveAttribute("href", "#events");
   // The day's moves are shown once, folded.
   await expect(band.getByTestId("day-moves")).toHaveCount(1);
   await expectNoA11yViolations(page);
@@ -72,7 +73,7 @@ test("an event opens in the panel by keyboard, with its own URL; Escape closes i
   // Practice mode is on: the chain waits with the day's story. The owner can record calls, so the bar says so.
   const bar = panel.getByTestId("why-bar");
   await expect(bar).toHaveAttribute("data-bar", "event");
-  await expect(bar).toContainText("Practice mode: how today’s moves fit its usual chain stays hidden with the day’s story until you have called or shown every card, or choose to show it.");
+  await expect(bar).toContainText("Practice mode: how this day’s moves fit its usual chain stays hidden with the day’s story until you have called or shown every card, or choose to show it.");
   await expect(bar.getByTestId("why-left")).toContainText("cards still to call or show.");
   await expect(panel.getByTestId("event-outcome-detail")).toBeVisible();
   await bar.getByTestId("why-show").click();
@@ -116,7 +117,7 @@ test("a day with no event that reacted has no releases line, and no nav link", a
   await expect(page.getByTestId("releases")).toHaveCount(0);
   await expect(page.getByTestId("events-none")).toHaveCount(0);
   await expect(page.getByTestId("events-band")).toHaveCount(0);
-  await expect(page.getByTestId("section-nav").getByRole("link", { name: "Events today" })).toHaveCount(0);
+  await expect(page.getByTestId("section-nav").getByRole("link", { name: /^Events on / })).toHaveCount(0);
   await expectNoSidewaysScroll(page);
 });
 

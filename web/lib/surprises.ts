@@ -113,7 +113,7 @@ const at = (v: number) => 50 + (Math.max(-SIZE_SCALE, Math.min(SIZE_SCALE, v)) /
 /** Why a series has no number tonight: keyed on `kind` (surprises/2), on the reason's prefix before it. */
 export function missingText(m: SurpriseMissing): string {
   const failed = m.kind ? m.kind === "fetch_failed" : /^fetch failed\b/i.test(m.reason);
-  return failed ? "not available tonight" : m.reason;
+  return failed ? "not available" : m.reason;
 }
 
 /** One series of a release, as a row of the band. */
@@ -183,7 +183,7 @@ export const STAND_IN_NOTE = "simple stand-in, not a consensus forecast";
 /** Follows the word "Surprise", which opens the glossary entry: "Surprise is measured against …". */
 export const SURPRISE_BASIS = `is measured against a ${STAND_IN_NOTE}.`;
 /** The basis, then how the dots read: only where a dot or tick is drawn. */
-export const SURPRISE_LEGEND = `${SURPRISE_BASIS} Dot: today, in typical surprises `
+export const SURPRISE_LEGEND = `${SURPRISE_BASIS} Dot: this release, in typical surprises `
   + "(1 = one typical surprise); blue above the stand-in, orange below, at 1 or more.";
 /** Whether any series row prints a figure against the stand-in, drawn or not. */
 export const anyItem = (rows: SurpriseRow[]) => rows.some((r) => r.kind === "item");

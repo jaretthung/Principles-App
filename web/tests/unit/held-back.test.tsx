@@ -69,7 +69,7 @@ describe("held back: a step whose price is held back", () => {
     held(step(cpi, "TLT"));
     const html = render(cpi);
     const tlt = steps(html).find((s) => s.startsWith("Long Treasury bond prices fall"))!;
-    expect(tlt).toBe("Long Treasury bond prices fall Today’s reading points down. The price of TLT is held back until confirmed, so this step is not judged .");
+    expect(tlt).toBe("Long Treasury bond prices fall This day’s reading points down. The price of TLT is held back until confirmed, so this step is not judged .");
     expect(tlt).not.toContain("No move");
     expect(tlt).not.toMatch(/:.*:/);
     expect(tlt).not.toContain("read against");
@@ -86,7 +86,7 @@ describe("held back: a step whose price is held back", () => {
     const plain = item("cpi");
     held(step(plain, "TLT"), { held_back: undefined });
     const tlt = steps(render(plain)).find((s) => s.startsWith("Long Treasury bond prices fall"))!;
-    expect(tlt).toBe("Long Treasury bond prices fall Today’s reading points down. No move for TLT: not judged: price held back until confirmed .");
+    expect(tlt).toBe("Long Treasury bond prices fall This day’s reading points down. No move for TLT: not judged: price held back until confirmed .");
   });
 
   it("names the instrument when the pack does, and wins over a move or a verdict the step still carries", () => {

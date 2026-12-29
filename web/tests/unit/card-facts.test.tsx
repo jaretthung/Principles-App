@@ -108,7 +108,7 @@ describe("what is missing is left out", () => {
   it("a stock whose own fund the pack holds no return for is set beside its sector's fund, never a blank", () => {
     const c = cardOf(REAL, "size-txn");
     const card = { ...c, split: { ...c.split!, sector_fund: "IGV" } } as unknown as Card;
-    expect(beside(card, packOf(REAL)).map((r) => [r.name, r.ticker])).toEqual([["Today", "TXN"], ["S&P 500", "SPY"], ["Information Technology", "XLK"]]);
+    expect(beside(card, packOf(REAL)).map((r) => [r.name, r.ticker])).toEqual([["This day", "TXN"], ["S&P 500", "SPY"], ["Information Technology", "XLK"]]);
     const unknown = { ...card, cause_candidates: undefined } as unknown as Card;
     expect(beside(unknown, { ...packOf(REAL), movers_by_rarity: [], index_drivers: [] }).map((r) => r.ticker)).toEqual(["TXN", "SPY"]);
   });

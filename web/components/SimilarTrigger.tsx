@@ -49,7 +49,7 @@ export function SimilarTrigger({
       <h3 id={headingId}>
         {check === "volume"
           ? `What usually followed days the price also moved sharply (all matching days)${context ? ", for context" : ""}`
-          : context ? "What usually followed days with a move like today’s (all matching days), for context" : "What usually followed days like this (all matching days)"}
+          : context ? "What usually followed days with a move like this day’s (all matching days), for context" : "What usually followed days like this (all matching days)"}
       </h3>
       {afterChart && (
         <p className="evidence__link" data-testid="trigger-link">
@@ -60,7 +60,7 @@ export function SimilarTrigger({
       )}
       {context && (
         <p className="evidence__context" data-testid="trigger-context">
-          {flagMeasures ? <>What was flagged: {flagMeasures}. </> : null}These past days match today’s one-day move,
+          {flagMeasures ? <>What was flagged: {flagMeasures}. </> : null}These past days match this day’s one-day move,
           which is not what was flagged.
         </p>
       )}

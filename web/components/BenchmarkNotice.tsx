@@ -21,10 +21,10 @@ function uncheckedText(comparisons: BenchmarkComparison[]): string {
   const funds = [...new Set(comparisons.map((c) => c.fund))];
   // A fund counts as checked if any of its comparisons ran (members or FRED).
   const unchecked = funds.filter((f) => comparisons.filter((c) => c.fund === f).every((c) => stateToday(c) === "unchecked"));
-  if (unchecked.length === 0) return "it is not known yet whether SPY and the other index funds tracked their indexes today.";
+  if (unchecked.length === 0) return "when this day was saved, it was not known whether SPY and the other index funds tracked their indexes.";
   const one = unchecked.length === 1;
   const checked = funds.filter((f) => !unchecked.includes(f));
-  return `it is not known yet whether ${andList(unchecked)} tracked ${one ? "its index" : "their indexes"} today.` +
+  return `when this day was saved, it was not known whether ${andList(unchecked)} tracked ${one ? "its index" : "their indexes"}.` +
     (checked.length > 0 ? ` ${andList(checked)} matched ${checked.length === 1 ? "its" : "theirs"}.` : "");
 }
 
@@ -100,8 +100,8 @@ export function BenchmarkNotice({ benchmark, date, place }: {
     const one = funds.length === 1 ? funds[0]! : null;
     const todayPart =
       todayState === "unchecked"
-        ? `${one ?? "The index funds"} ${one ? "was" : "were"} not checked against ${one ? "its index" : "their indexes"} today`
-        : `${one ?? "The index funds"} matched ${one ? "its index" : "their indexes"} today`;
+        ? `${one ?? "The index funds"} ${one ? "was" : "were"} not checked against ${one ? "its index" : "their indexes"} on ${monthDay(date)}`
+        : `${one ?? "The index funds"} matched ${one ? "its index" : "their indexes"} on ${monthDay(date)}`;
     const earlierPart = one
       ? `it parted on ${daysOf(one)}`
       : `earlier, ${funds.map((f) => `${f} parted on ${daysOf(f)}`).join("; ")}`;
@@ -121,7 +121,7 @@ export function BenchmarkNotice({ benchmark, date, place }: {
   const oneToday = todayFunds.length === 1 ? today[0]!.c : null;
   return (
     <section className="notice notice--compact" aria-labelledby="bm-title" data-testid="benchmark-gap">
-      <h2 id="bm-title">{oneToday ? `${oneToday.fund} parted from its index today` : "Index funds parted from their indexes today"}</h2>
+      <h2 id="bm-title">{oneToday ? `${oneToday.fund} parted from its index on ${monthDay(date)}` : `Index funds parted from their indexes on ${monthDay(date)}`}</h2>
       <ul>
         {today.map(({ c, g }) => <li key={`${c.fund}-${c.against}`}>{gapSentence(c, g)}.</li>)}
       </ul>

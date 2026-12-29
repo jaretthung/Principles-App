@@ -97,7 +97,7 @@ export function beside(card: Card, pack: FactsPack): Fact[] {
   if (card.ticker) {
     const v = card.ticker === "VIX" && overSessions(vixRow(pack)) ? null : todayOf(card);
     if (v === null) return [];
-    out.push({ key: "own", name: "Today", ticker: card.ticker, value: v });
+    out.push({ key: "own", name: "This day", ticker: card.ticker, value: v });
   } else if (card.check === "broken_pair") {
     const d = rec(card.lead.detail);
     for (const k of ["a", "b"] as const) {

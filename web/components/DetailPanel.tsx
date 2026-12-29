@@ -18,13 +18,16 @@ import { panelHistory } from "@/lib/panel-history";
 export interface PanelStep { href: string; name: string }
 
 export function DetailPanel({
-  closeHref, returnTo, label, prev, next, children,
-}: { closeHref: string; returnTo?: string; label: string; prev?: PanelStep | null; next?: PanelStep | null; children: ReactNode }) {
+  closeHref, returnTo, label, day, prev, next, children,
+}: { closeHref: string; returnTo?: string; label: string;
+  /** The day it belongs to, in words: on a phone the sheet covers the page's own heading. */
+  day?: string; prev?: PanelStep | null; next?: PanelStep | null; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
 
   // Before the panel is painted, not after: a dialog on screen that is not modal yet doesn't hear Escape, and one pressed
-  // in that moment was lost, with the panel left open.
+  // in that moment was lost, with the panel left open. A loading page or a Suspense boundary put above the panel would
+  // change when this runs: whoever adds one looks at this again.
   useLayoutEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -101,7 +104,10 @@ export function DetailPanel({
       onClick={(e) => { if (e.target === e.currentTarget) close(); }}
     >
       <div className="detail__bar">
-        <span className="detail__label">{label}</span>
+        <span className="detail__place">
+          <span className="detail__label">{label}</span>
+          {day && <span className="detail__day" data-testid="panel-day">{day}</span>}
+        </span>
         {(prev || next) && (
           // Each is a panel link of its own (a new entry, so Back steps through the cards), and opens at its top.
           <nav className="detail__steps" aria-label="Cards">

@@ -33,7 +33,7 @@ export function curveSourceText(macro: MacroGlance | null | undefined): string |
   const s = macro.curve_source;
   if (s === null) return "No source had a Treasury yield curve for this day.";
   const name = typeof s === "string" ? CURVE_SOURCES[s] : undefined;
-  return name ? `Today’s Treasury yields came from ${name}.` : null;
+  return name ? `This day’s Treasury yields came from ${name}.` : null;
 }
 
 const record = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -64,7 +64,7 @@ export function heldBackText(c: Completeness | null | undefined, names?: Record<
   const tickers = Array.isArray(hb?.names) ? hb.names.filter((t): t is string => !!str(t)) : [];
   if (tickers.length === 0) return null;
   const they = tickers.length === 1 ? "it is" : "they are";
-  let out = `No close from the provider for ${andList(tickers.map((t) => named(t, names)))}, so ${they} left out of today’s brief.`;
+  let out = `No close from the provider for ${andList(tickers.map((t) => named(t, names)))}, so ${they} left out of this day’s brief.`;
   const b = hb?.breadth;
   if (b && whole(b.stocks) && whole(b.members) && b.members > 0 && b.stocks < b.members) {
     out += ` Breadth counted on ${num(b.stocks, 0)} of ${num(b.members, 0)} stocks.`;

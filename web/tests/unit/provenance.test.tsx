@@ -30,15 +30,15 @@ describe("held-back stocks on a complete day", () => {
 
   it("names each stock, says the brief leaves it out, and what breadth was counted on", () => {
     expect(heldBackText({ complete: true, held_back: hb }, { HLT: "Hilton Worldwide" })).toBe(
-      "No close from the provider for Hilton Worldwide (HLT), so it is left out of today’s brief. Breadth counted on 499 of 500 stocks.",
+      "No close from the provider for Hilton Worldwide (HLT), so it is left out of this day’s brief. Breadth counted on 499 of 500 stocks.",
     );
     expect(heldBackText({ complete: true, held_back: { ...hb, names: ["HLT", "AES"], breadth: { stocks: 498, members: 500 } } }, { HLT: "Hilton" }))
-      .toBe("No close from the provider for Hilton (HLT) and AES, so they are left out of today’s brief. Breadth counted on 498 of 500 stocks.");
+      .toBe("No close from the provider for Hilton (HLT) and AES, so they are left out of this day’s brief. Breadth counted on 498 of 500 stocks.");
   });
 
   it("is null-safe: no breadth, a bad breadth, no names, or an older pack", () => {
     expect(heldBackText({ complete: true, held_back: { ...hb, breadth: null } })).toBe(
-      "No close from the provider for HLT, so it is left out of today’s brief.",
+      "No close from the provider for HLT, so it is left out of this day’s brief.",
     );
     for (const breadth of [{ stocks: 500, members: 500 }, { stocks: 501, members: 500 }, { stocks: 1.5, members: 500 }, { stocks: 499 }]) {
       expect(heldBackText({ complete: true, held_back: { ...hb, breadth } })).not.toContain("Breadth");
@@ -52,7 +52,7 @@ describe("held-back stocks on a complete day", () => {
   it("shows as one quiet line on a complete day, and inside the notice on an incomplete one", () => {
     const ok = renderToStaticMarkup(<Completeness value={{ complete: true, reasons: [], held_back: hb }} names={{ HLT: "Hilton Worldwide" }} />);
     expect(ok).toContain('data-testid="completeness-held-back"');
-    expect(text(ok)).toContain("No close from the provider for Hilton Worldwide (HLT), so it is left out of today’s brief.");
+    expect(text(ok)).toContain("No close from the provider for Hilton Worldwide (HLT), so it is left out of this day’s brief.");
     expect(ok).not.toContain("did not arrive");
     const bad = renderToStaticMarkup(<Completeness value={{ complete: false, reasons: ["FRED DGS10 failed"], held_back: hb }} />);
     expect(bad).toContain("did not arrive");
@@ -73,14 +73,14 @@ describe("the yield curve's provenance", () => {
   });
 
   it("where the curve came from, said once in how the checks work; nothing for an older pack or an unknown source", () => {
-    expect(curveSourceText({ curve_source: "treasury" })).toBe("Today’s Treasury yields came from the Treasury’s daily yield-curve file (CSV).");
+    expect(curveSourceText({ curve_source: "treasury" })).toBe("This day’s Treasury yields came from the Treasury’s daily yield-curve file (CSV).");
     expect(curveSourceText({ curve_source: "treasury_xml" })).toContain("XML feed");
     expect(curveSourceText({ curve_source: "treasury_daily_xml" })).toContain("yield.xml");
     expect(curveSourceText({ curve_source: "fred" })).toContain("FRED’s constant-maturity");
     expect(curveSourceText({ curve_source: null })).toBe("No source had a Treasury yield curve for this day.");
     expect(curveSourceText({ curve_source: "somewhere" })).toBeNull();
     expect(curveSourceText({})).toBeNull();
-    expect(text(body(packWith({ macro: { curve_source: "fred" } }), "checks"))).toContain("Today’s Treasury yields came from FRED’s");
+    expect(text(body(packWith({ macro: { curve_source: "fred" } }), "checks"))).toContain("This day’s Treasury yields came from FRED’s");
     expect(body(packWith({}), "checks")).not.toContain("checks-curve-source");
   });
 

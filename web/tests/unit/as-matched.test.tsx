@@ -85,7 +85,7 @@ describe("the list of conditions on the day page", () => {
 
   it("a day with an earlier day's 10-year yield: words where the 0 stood, and the day beside the gap", async () => {
     const row = await rows();
-    expect(row("y10_chg_1d_bp")).toContain(`change today | ${NONE}`);
+    expect(row("y10_chg_1d_bp")).toContain(`change on this day | ${NONE}`);
     expect(row("curve_2s10s")).toBe("10-year minus 2-year yield / 10-year yield carried from Dec 2, 2024 | 0.50%");
     expect(row("vix_level")).toBe("VIX level | 40.1");
     expect(row("vix_chg_1d")).not.toContain(NONE);
@@ -93,7 +93,7 @@ describe("the list of conditions on the day page", () => {
 
   it("a day with no VIX close: the same for the VIX", async () => {
     const row = await rows((p) => { delete p.macro_glance.vix; p.features!.vix_chg_1d = 0; });
-    expect(row("vix_chg_1d")).toBe(`VIX change today (log change) | ${NONE}`);
+    expect(row("vix_chg_1d")).toBe(`VIX change on this day (log change) | ${NONE}`);
     expect(row("vix_level")).toBe("VIX level / carried from an earlier day | 40.1");
   });
 
