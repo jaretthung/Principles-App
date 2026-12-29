@@ -25,6 +25,7 @@ import { WhyLink } from "@/components/WhyLink";
 import { caveatOf } from "@/lib/glossary";
 import { Beside, LatelyFacts, OtherMarkets } from "@/components/CardFacts";
 import { beside, cardSpans, type FactsPack } from "@/lib/card-facts";
+import { spyGapText } from "@/lib/benchmark";
 import { cardIs } from "@/lib/names";
 
 const SHOWN_MEMBERS = 8;
@@ -204,6 +205,8 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   // Under the sentence for the move; what its size was measured against goes under how rare it was.
   const spansChange = spans?.change ? <p className="card__spans" data-testid="card-spans">{spans.change}</p> : null;
   const rows = pack ? beside(card, pack) : [];
+  // The row gives the fund's return, tagged SPY; where the index itself did something else, it says so.
+  const spyGap = pack && rows.some((r) => r.ticker === "SPY") ? spyGapText(pack.benchmark, pack.date) : null;
   // The row of moves already prints these checks' own figure; a volume or streak card's figure is another number.
   const inRow = rows.length > 0 && ["size", "own_way", "broken_pair"].includes(card.check);
   const said = figureSaysIt(card);
@@ -228,6 +231,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
       <section className="card__numbers" aria-labelledby={`${id}-move`} data-testid="card-numbers">
         <h3 id={`${id}-move`}>The move</h3>
         {rows.length > 0 && <Beside rows={rows} />}
+        {spyGap && <p className="card__is" data-testid="spy-gap">{spyGap}</p>}
         <Figures card={card} r={r} rarityOnly={inRow} />
         {written ? (
           <>

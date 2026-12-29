@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import fixtures from "@/fixtures/briefs.json";
 import real from "@/fixtures/pack-2026-11-24.real.json";
 import vixSpans from "@/fixtures/briefs-vix-spans-synthetic.json";
-import type { Card, DataPack } from "@/lib/types";
+import type { BenchmarkComparison, Card, DataPack } from "@/lib/types";
 import { beside, lately, otherMarkets, todayOf, whatItIs, type FactsPack } from "@/lib/card-facts";
 import { CardDetail, CardTile } from "@/components/CardView";
 import { DayView } from "@/components/DayView";
@@ -232,6 +232,56 @@ describe("the day page hands the card what it needs", () => {
     expect(html).not.toContain('data-testid="what-happened-pack"');
     // Another kind keeps it, for practice mode: it says more than the figure.
     expect(await day("own-way-avgo")).toContain('data-testid="what-happened-pack"');
+  });
+});
+
+describe("a card that shows SPY on a day it parted from its index", () => {
+  const DAY = "2024-10-11", pack = packOf(DAY), bm = pack.benchmark!;
+  const spy = (against: string) => bm.comparisons!.find((c) => c.fund === "SPY" && c.against === against)!;
+  const others = bm.comparisons!.filter((c) => c.fund !== "SPY");
+  const lineOf = (html: string) => text(html.match(/data-testid="spy-gap"[^>]*>(.*?)<\/p>/)?.[1] ?? "") || null;
+  const line = (p: FactsPack, id = "size-acn", date = DAY) => lineOf(detail(date, id, cardOf(date, id), p));
+  const withSpy = (...cs: BenchmarkComparison[]) => ({ ...pack, benchmark: { ...bm, comparisons: [...cs, ...others] } });
+  const none = (against: string, state: "ok" | "unchecked") => ({ ...spy(against), state, state_today: state, gaps: [] });
+  const SAID = "SPY parted from its index this day: the S&P 500 itself rose 3.19%";
+
+  it("every open card says what the index did, under its row, and the row stays SPY's own return", () => {
+    for (const c of pack.cards as Card[]) {
+      const html = detail(DAY, c.id!);
+      expect(part(html, "facts-beside"), c.id).toContain("SPY +2.58%");
+      expect(lineOf(html), c.id).toBe(`${SAID}.`);
+      expect(html.indexOf('data-testid="spy-gap"')).toBeGreaterThan(html.indexOf('data-testid="facts-beside"'));
+    }
+  });
+
+  it("gives no figure when the two checks print different ones", () => {
+    const fred = spy("SP500");
+    expect(line(withSpy(spy("members"), { ...fred, gaps: [{ ...fred.gaps[0]!, index_return: 0.0325, gap: 0.0258 - 0.0325 }] }))).toBe("SPY parted from its index this day.");
+  });
+
+  it("says nothing when the other check matched, and names its source when the other did not run", () => {
+    expect(line(withSpy(spy("members"), none("SP500", "ok")))).toBeNull();
+    expect(line(withSpy(none("members", "ok"), spy("SP500")))).toBeNull();
+    // Its gap is on another day of the window, so on this one it matched.
+    expect(line(withSpy(spy("members"), { ...spy("SP500"), state_today: undefined, gaps: [{ ...spy("SP500").gaps[0]!, date: "2024-10-09" }] }))).toBeNull();
+    expect(line(withSpy(spy("members"), none("SP500", "unchecked")))).toBe(`${SAID} (rebuilt from its members).`);
+    expect(line(withSpy(none("members", "unchecked"), spy("SP500")))).toBe(`${SAID} (as published by FRED).`);
+    expect(line(withSpy({ ...spy("members"), weight_covered: { [DAY]: 0.93 } }, none("SP500", "unchecked")))).toBe(`${SAID} (rebuilt from its members, 93% of the index weight).`);
+  });
+
+  it("says nothing of an older gap, of another fund's, without the check, or where SPY has no row", () => {
+    // 2024-12-03's window holds a gap on 11-29 alone.
+    expect(packOf("2024-12-03").benchmark!.comparisons!.some((c) => c.gaps.length > 0)).toBe(true);
+    expect(line(packOf("2024-12-03"), "volume-ktos", "2024-12-03")).toBeNull();
+    expect(line({ ...pack, benchmark: { ...bm, comparisons: [{ ...spy("members"), fund: "QQQ", index: "Nasdaq-100" }] } })).toBeNull();
+    expect(line({ ...pack, benchmark: undefined })).toBeNull();
+    expect(line({ ...pack, benchmark: null })).toBeNull();
+    expect(line({ ...pack, held: new Set(["SPY"]) })).toBeNull();
+  });
+
+  it("is on the open card alone, never on a tile", () => {
+    const c = cardOf(DAY, "size-acn");
+    expect(renderToStaticMarkup(<CardTile card={c} rank={1} status="stats_only" date={DAY} pack={pack} />)).not.toContain("parted");
   });
 });
 

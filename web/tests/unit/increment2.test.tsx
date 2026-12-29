@@ -86,7 +86,7 @@ describe("benchmark notice", () => {
     );
     expect(unchecked).toContain("SPY was not checked against its index on Dec 3; it parted on Nov 29.");
   });
-  it("counts a gap measured two ways (members and FRED) as one fund's one gap, and lists both", () => {
+  it("counts a gap measured two ways (members and FRED) as one fund's one gap, and lists both only where their figures differ", () => {
     const fred = (gaps: ReturnType<typeof g>[]) => ({ ...cmp(gaps), against: "SP500" });
     const today = renderToStaticMarkup(
       <BenchmarkNotice benchmark={{ state: "gap", state_today: "gap", comparisons: [cmp([g("2024-12-03", 0.0063)]), fred([g("2024-12-03", 0.0061)])] }} place="top" date="2024-12-03" />,
@@ -101,7 +101,20 @@ describe("benchmark notice", () => {
     );
     expect(earlier).toContain("SPY matched its index on Dec 3; it parted on Nov 29.");
     expect(earlier).toContain("<summary>Show the earlier gap</summary>");
-    expect(earlier.match(/<li>/g)).toHaveLength(2);
+    expect(earlier.match(/<li>/g)).toHaveLength(1);
+    expect(earlier).toContain("rebuilt from its members and as published by FRED (SP500)).");
+  });
+  it("says once what both checks print alike, and how much of the index was rebuilt when it was not all of it", () => {
+    const fred = (gap: number) => ({ ...cmp([g("2024-12-03", gap)]), against: "SP500" });
+    const shown = (weight: number, other: number) => textOf(renderToStaticMarkup(
+      <BenchmarkNotice benchmark={{ state: "gap", state_today: "gap", comparisons: [{ ...cmp([g("2024-12-03", 0.0063)]), weight_covered: { "2024-12-03": weight } }, fred(other)] }} place="top" date="2024-12-03" />,
+    ));
+    const figures = `SPY closed 0.63% above the S&P 500 (SPY ${MINUS}0.31%, S&P 500 ${MINUS}0.94%, `;
+    expect(shown(1, 0.00630001)).toContain(`${figures}rebuilt from its members and as published by FRED (SP500)).`);
+    expect(shown(1, 0.00630001).match(/SPY closed/g)).toHaveLength(1);
+    expect(shown(0.934, 0.0063)).toContain(`${figures}rebuilt from its members, 93% of the index weight, and as published by FRED (SP500)).`);
+    expect(shown(0.934, 0.0061)).toContain(`${figures}rebuilt from its members, 93% of the index weight).`);
+    expect(shown(0.9996, 0.0063)).not.toContain("weight");
   });
   it("names the funds that could not be checked, and those that were", () => {
     const spy = (against: string) => ({ ...cmp([], "unchecked"), against, state_today: "unchecked" as const });

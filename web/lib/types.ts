@@ -417,6 +417,8 @@ export interface BenchmarkComparison {
   days_compared: number;
   last_compared: string | null;
   gaps: BenchmarkGap[];
+  /** Against "members": the share of the index's weight that was rebuilt, per day. */
+  weight_covered?: Record<string, number> | null;
 }
 
 /** Does SPY (and QQQ, DIA) track its index? analyst stats/benchmark.py. */
