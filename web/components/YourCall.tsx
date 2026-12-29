@@ -87,6 +87,8 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
 
   const errors = state.status === "invalid" ? state.errors : {};
   // After a refusal the form is redrawn with what was chosen and typed (React resets a form after its action).
+  // An answer that is not one of the form's comes back with nothing chosen: a call can't be undone, so the form never
+  // picks for a reader who has already answered.
   const typed = state.status === "invalid" || state.status === "refused" ? state.values ?? {} : {};
   const first = instruments[0]!;
   const defaultBench = target.benchmark ?? (first === "SPY" ? "" : "SPY");
