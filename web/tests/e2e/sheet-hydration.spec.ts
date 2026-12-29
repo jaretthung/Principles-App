@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { framesSoFar, recordFrames } from "./frame-record";
+import { recordFrames } from "./frame-record";
 import { holdScripts } from "./hold-scripts";
 
 // A card's sheet drawn by the server is open before the page's code runs; once it runs, the sheet becomes a modal
@@ -219,15 +219,15 @@ test("the same after a reload, and after going away and coming back: still one B
 });
 
 test("Next card tapped before the page's code runs, too: Close shows the day, and one Back leaves it", async ({ page }) => {
-  await recordFrames(page);
+  const framesSoFar = await recordFrames(page);
   await page.goto("/days");
   const release = await holdScripts(page);
   await page.goto("/days/2023-12-19", { waitUntil: "commit" });
   await page.locator("#card-own-way-xlv a.tile__link").click();
   await expect(page).toHaveURL(/\?card=own-way-xlv$/);
   // In WebKit this tap has hung, now and then, on a page that gave it no animation frame. The record of the page's
-  // frames goes to the run's log, whether the tap lands or not; a tap that hangs still fails the test.
-  const log = async (when: string) => console.log(`FRAMES ${test.info().project.name} ${when}: ${await framesSoFar(page)}`);
+  // frames and fonts goes to the run's log, whether the tap lands or not; a tap that hangs still fails the test.
+  const log = async (when: string) => console.log(`FRAMES ${test.info().project.name} ${when}: ${await framesSoFar()}`);
   try {
     await page.getByTestId("panel-next").click({ timeout: 10_000 });
   } catch (e) {
