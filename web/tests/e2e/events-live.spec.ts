@@ -124,7 +124,7 @@ test("at the front door, sign-in comes back to /, and an event opens and closes 
   // The newest day is 2024-12-03, shown at / itself.
   await signIn(page, `/?event=${CPI}`);
   await expect(page).toHaveURL(new RegExp(`/\\?event=${CPI}$`));
-  await expect(page.getByTestId("detail-panel")).toBeVisible();
+  await expect(page.locator("dialog.detail:modal")).toHaveCount(1); // drawn by the server: it hears Escape once the code runs
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tuesday, December 3, 2024");
