@@ -1,7 +1,7 @@
 import type { CaseWindow, PastCase, PastCases as Cases, PriceHistory as History } from "@/lib/types";
 import { delta, mediumDate } from "@/lib/format";
 import {
-  PLOT, caseKey, caseTitle, causeState, endOf, eventLine, moveLine, outcomeLines,
+  PLOT, caseKey, caseTitle, causeState, endOf, eventLine, fundLine, moveLine, outcomeLines,
   outcomeWords, pathOf, relationText, scaleFor, selectedIndex, sessionText, tickText, valueText,
   type CaseStudy, type Scale, type Unit,
 } from "@/lib/past-cases";
@@ -201,12 +201,14 @@ function CaseDetail({ c, i, date, label, headingId, study }: {
 }) {
   const ev = eventLine(c.event, c.date, date);
   const cause = causeState(study);
+  const fund = fundLine(c);
   const w = c.window;
   return (
     <section className="pc-detail" data-i={i} aria-labelledby={headingId} data-testid="case-detail" data-case={caseKey(c)}>
       <h4 id={headingId}>{caseTitle(c)}</h4>
       <p className="pc-detail__label">{label}. {capitalise(relationText(c))}.</p>
       <p>{capitalise(moveLine(c))}.</p>
+      {fund && <p data-testid="case-fund">{fund}</p>}
       {c.benchmark_gap && c.benchmark_check?.lines && c.benchmark_check.lines.length > 0 && (
         <div className="pc-gap" data-testid="case-benchmark-gap">
           {c.benchmark_check.lines.map((l, k) => <p key={k}>{l}</p>)}

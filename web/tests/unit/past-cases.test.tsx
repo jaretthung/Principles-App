@@ -7,7 +7,7 @@ import earningsFixture from "@/fixtures/past-case-earnings.json";
 import caseStudiesFixture from "@/fixtures/case-studies.json";
 import type { Card, PastCase, PastCases as Cases, PriceHistory } from "@/lib/types";
 import {
-  CAUSE_STATE_TEXT, PLOT, caseKey, causeState, endOf, eventLine, moveLine, outcomeLines, outcomeWords, pathOf,
+  CAUSE_STATE_TEXT, PLOT, caseKey, causeState, endOf, eventLine, fundLine, moveLine, outcomeLines, outcomeWords, pathOf,
   relationText, scaleFor, selectedIndex, sessionText, tickText, valueText, whenText, historyScale, logTicks, historyPath,
   markerCaseKey, ofLatest, shareText, citedText, researchedCause, researchedLine, type CaseStudy,
 } from "@/lib/past-cases";
@@ -101,6 +101,19 @@ describe("past cases: words", () => {
       .toBe("fell 8.50% (10.9 usual daily swings)");
     expect(moveLine(withCase({ move: { return: -0.085, z: -10.9, benchmark: "SPY", benchmark_return: -0.03, net_return: -0.055 }, market_day: true })))
       .toBe(`fell 8.50% (10.9 usual daily swings); the whole market moved hard that day, so net of SPY it was ${MINUS}5.50%`);
+  });
+
+  it("the fund the move is measured against, and what it did that day", () => {
+    const fund = (move: Partial<PastCase["move"]>, over: Partial<PastCase> = {}) => fundLine(withCase({ ...over, move: { ...base.move, ...move } }));
+    expect(fund({ benchmark: "XLK", benchmark_return: 0.0091 })).toBe("That day XLK rose 0.91%.");
+    expect(fund({ benchmark: "SPY", benchmark_return: -0.03 }, { market_day: true })).toBe("That day SPY fell 3.00%.");
+    expect(fund({ benchmark: "SPY", benchmark_return: 0.00004 })).toBe("That day SPY was unchanged.");
+    // A missing figure is left out, never a zero; and a fund is not set beside itself.
+    for (const none of [null, undefined, Number.NaN]) expect(fund({ benchmark_return: none as null })).toBeNull();
+    expect(fund({ benchmark: null })).toBeNull();
+    expect(fund({ benchmark: base.ticker })).toBeNull();
+    // The fund parted from its index that day: the move is net of the index, and the notice gives both returns.
+    expect(fund({ benchmark: "SPY", benchmark_return: -0.0072, index_return: -0.0005, net_of_index: -0.0295 }, { market_day: true })).toBeNull();
   });
 
   it("what came next, in swings and in words, and not yet when pending", () => {
@@ -239,6 +252,21 @@ describe("past cases: the section", () => {
     expect(t).toContain("Past case, researched later with hindsight");
     expect(t).toContain("Not known: the event data does not reach back that far.");
     expect(t).toContain(CAUSE_STATE_TEXT.none);
+  });
+
+  it("every case names its fund's move that day, right under its own", () => {
+    const line = (html: string, key: string) =>
+      new RegExp(`data-case="${key}".*?swings[^<]*\\.</p><p data-testid="case-fund">([^<]*)</p>`).exec(html)?.[1];
+    // The stored figures: SOXX -0.02289 and -0.06892, XLK +0.00226; SPY +0.09060.
+    const chips = render(txn);
+    expect(line(chips, "TXN-2018-01-24")).toBe("That day SOXX fell 2.29%.");
+    expect(line(chips, "TXN-2014-10-10")).toBe("That day SOXX fell 6.89%.");
+    expect(line(chips, "NXPI-2018-05-03")).toBe("That day XLK rose 0.23%.");
+    // Parted from its index three days before, not on the case's own day: the line stays.
+    expect(line(render(xlv), "XLV-2020-03-24")).toBe("That day SPY rose 9.06%.");
+    for (const cases of [...realCards, ...days.flatMap((d) => d.data_pack.cards)].flatMap((c) => c.past_cases ?? [])) {
+      expect(render(cases).match(/data-testid="case-fund"/g)?.length ?? 0).toBe(cases.items.length);
+    }
   });
 
   it("a market day draws its benchmark under the case and says so in the list", () => {
