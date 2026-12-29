@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { barOf, focusClearOfBar, largeText } from "./card-bar";
+import { barOf, closeFree, focusClearOfBar, largeText } from "./card-bar";
 import { practiceOff } from "./practice";
 import { settled } from "./settled";
 
@@ -46,14 +46,7 @@ test("in large text the bar never covers Close, at the card's top, middle or foo
     await open(page, phone);
     await largeText(page);
     const close = sheet(page).getByTestId("detail-close");
-    for (const [where, share] of [["top", 0], ["middle", 0.5], ["foot", 1]] as const) {
-      await sheet(page).evaluate((d, part) => { d.scrollTop = (d.scrollHeight - d.clientHeight) * part; }, share);
-      const free = () => close.evaluate((c) => {
-        const r = c.getBoundingClientRect();
-        return [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]].every(([x, y]) => c.contains(document.elementFromPoint(r.left + r.width * x!, r.top + r.height * y!)));
-      });
-      expect(await free(), `${phone}, ${where}`).toBe(true);
-    }
+    expect(await closeFree(page), `${phone}`).toEqual([true, true, true]);
     const at = (await close.boundingBox())!;
     await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
     await expect(sheet(page), `${phone}`).toBeHidden();

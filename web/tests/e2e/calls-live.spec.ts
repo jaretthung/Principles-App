@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
-import { barOf, focusClearOfBar, largeText } from "./card-bar";
+import { barOf, closeFree, focusClearOfBar, largeText } from "./card-bar";
 import { settled } from "./settled";
 import { holdScripts } from "./hold-scripts";
 import { accessToken, auth } from "./live-reads";
@@ -196,6 +196,14 @@ test("on a phone the pinned bar holds both ways forward, whole, in one row, and 
     await largeText(page);
     expect(await barOf(page), `${width}px, large text`).toEqual({ height: expect.any(Number), rows: expect.any(Number), buttons: buttons.map((b) => ({ ...b, px: 28 })), sideways: 0 });
     if (width === 320) await focusClearOfBar(page, "320, large text");
+  }
+  // Held sideways the screen is short: two buttons one under the other reached Close at the head of the sheet.
+  for (const [width, height] of [[844, 390], [667, 375], [568, 320]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(card);
+    await settled(page);
+    await largeText(page);
+    expect(await closeFree(page), `${width}px, sideways, large text`).toEqual([true, true, true]);
   }
 });
 
