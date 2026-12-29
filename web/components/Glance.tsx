@@ -1,13 +1,14 @@
 import { SwingWords } from "./SwingNote";
 import type { GlanceRow, MacroGlance } from "@/lib/types";
 import { asExtremeCell, asExtremeNote, bp, commonHistory, delta, level, num, pct, z } from "@/lib/format";
-import { ScrollBox } from "@/components/ScrollBox";
+import { RowsTable } from "@/components/RowsTable";
 import { FundLink } from "@/components/FundLink";
 import { curveNoteText } from "@/lib/provenance";
 import { section, type Section } from "./Ctx";
 import { Term } from "@/components/Term";
 import { countedSpans, spansOf } from "@/lib/spans";
 
+const EXTREME = "Days as extreme"; // how asExtremeNote begins
 const YIELDS = [["y2", "2-year", "DGS2"], ["y10", "10-year", "DGS10"], ["y30", "30-year", null]] as const;
 
 /** The day at a glance: every fund's move, the VIX and yields, and how robust z is counted. */
@@ -32,29 +33,17 @@ export function Glance({ rows, macro, date, funds = new Set(), rowOf = () => und
   // and the table are labelled by it, not named again.
   return section("glance", "The day at a glance", hint, (
     <>
-      <ScrollBox labelledBy="glance-title" fit>
-        <table aria-labelledby="glance-title">
-          <thead>
-            <tr>
-              <th scope="col">Ticker</th>
-              <th scope="col" className="n">Return</th>
-              <th scope="col" className="n">Robust z</th>
-              <th scope="col" className="n"><Term id="days-as-extreme">Days as extreme</Term></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((g) => (
-              <tr key={g.ticker}>
-                <th scope="row"><FundLink ticker={g.ticker} funds={funds} from={date}>{g.ticker}</FundLink></th>
-                <td className="n">{pct(g.return)}</td>
-                <td className="n">{z(g.z)}</td>
-                <td className="n">{asExtremeCell(g, h.n)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </ScrollBox>
-      <p className="footnote">{asExtremeNote(h.n, h.since)} The sign shows the direction.</p>
+      <RowsTable
+        labelledBy="glance-title" room="15.6rem"
+        heads={["Ticker", "Return", "Robust z", "Days as extreme"]}
+        rows={rows.map((g) => ({
+          key: g.ticker,
+          name: <FundLink ticker={g.ticker} funds={funds} from={date}>{g.ticker}</FundLink>,
+          cells: [pct(g.return), z(g.z), asExtremeCell(g, h.n)],
+        }))}
+      />
+      {/* The terms open from the notes, not the table's head, which larger text hides on a phone. */}
+      <p className="footnote">{h.n ? <><Term id="days-as-extreme">{EXTREME}</Term>{asExtremeNote(h.n, h.since).slice(EXTREME.length)}</> : asExtremeNote()} The sign shows the direction.</p>
       {/* Its meaning is the glossary's; here, only what a usual daily swing is. */}
       <p className="footnote" data-testid="robust-z-note">
         <Term id="robust-z">Robust z</Term> counts a market’s move from its median day, in usual daily swings. <SwingWords />

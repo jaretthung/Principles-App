@@ -79,7 +79,7 @@ describe("the list of conditions on the day page", () => {
     brief.data_pack = structuredClone(staleDay.briefs[0]!.data_pack) as unknown as DataPack;
     change(brief.data_pack);
     const html = renderToStaticMarkup(await DayView({ brief, sp: { ref: "analogs" }, at: `/days/${DAY}` }));
-    return (key: string) => html.match(new RegExp(`<tr data-feature="${key}">([\\s\\S]*?)</tr>`))![1]!
+    return (key: string) => html.match(new RegExp(`<tr [^>]*data-feature="${key}">([\\s\\S]*?)</tr>`))![1]!
       .replace(/<\/th>/g, " | ").replace(/<span class="cell-spans"[^>]*>/g, " / ").replace(/<[^>]+>/g, "").trim();
   };
 

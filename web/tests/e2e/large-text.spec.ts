@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import { largeText } from "./card-bar";
@@ -225,6 +225,77 @@ for (const size of [40, 48]) {
     await page.keyboard.press("Tab");
     await expect(skip).toBeFocused();
     await expect(skip).toBeInViewport({ ratio: 1 });
+  });
+}
+
+// The panels under "More about the day" and the count by check, on the one served day that has price reactions (3122).
+const PANEL_TABLES = [
+  ["glance", "The day at a glance"], ["sectors", "Sectors"], ["drivers", "What moved the S&P 500"], ["movers", "Rarest moves in the S&P 500"],
+  ["events", /^Prices after /], ["analogs", "This day’s conditions"],
+] as const;
+/** How a table stands in its box, and its figures that no place it can be scrolled to shows whole, or that some place cuts at an edge. */
+const standing = (box: Locator) => box.evaluate((b) => {
+  const cells = [...b.querySelectorAll("tbody td")].filter((c) => c.checkVisibility()), words = document.createRange();
+  const cut = new Set<string>(), first = b.querySelector("tbody tr")!, most = b.scrollWidth - b.clientWidth;
+  for (let x = 0; x <= Math.max(0, most) + 1; x += 2) {
+    b.scrollLeft = x;
+    const edge = b.getBoundingClientRect();
+    for (const c of cells) {
+      words.selectNodeContents(c);
+      const w = words.getBoundingClientRect();
+      if ((w.left < edge.left - 1 && w.right > edge.left + 1) || (w.right > edge.right + 1 && w.left < edge.right - 1)) cut.add(c.textContent!);
+    }
+  }
+  b.scrollLeft = 0;
+  return {
+    blocks: getComputedStyle(first).display === "block", scrolls: most > 1, figures: cells.length > 3, cut: [...cut],
+    // The head is out of sight in a block: nothing in it may still take the focus.
+    hidden: getComputedStyle(first).display === "block" ? [...b.querySelectorAll("thead :is(a, button)")].filter((e) => e.checkVisibility()).map((e) => e.textContent) : [],
+  };
+});
+for (const own of [true, false]) {
+  test(`no panel's table can cut a figure at ${own ? "the browser's own text size of 32px" : "200%"}, and at the usual size each keeps its columns`, own ? { tag: "@cdp" } : {}, async ({ page }) => {
+    const cdp = own ? await page.context().newCDPSession(page) : null;
+    const size = (px: number) => cdp ? cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } }) : px === 32 ? largeText(page) : null;
+    for (const [ref, name] of PANEL_TABLES) {
+      await size(16);
+      await page.setViewportSize({ width: 320, height: 700 });
+      await page.goto(`http://localhost:3122/days/2026-11-24?ref=${ref}`);
+      await settled(page);
+      const panel = page.getByTestId("detail-panel");
+      if (ref === "analogs") await panel.locator("details.more summary").click();
+      const boxes = panel.getByRole("region", { name });
+      await expect(boxes).toHaveCount(ref === "events" ? 2 : 1);
+      for (const box of await boxes.all()) expect.soft(await standing(box), `${ref} at the usual size, 320px`).toEqual({ blocks: false, scrolls: false, figures: true, cut: [], hidden: [] });
+      await size(32);
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 700 });
+        expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), "the text size").toBe("32px");
+        for (const box of await boxes.all()) expect.soft(await standing(box), `${ref} at ${width}px`).toEqual({ blocks: true, scrolls: false, figures: true, cut: [], hidden: [] });
+        expect.soft(await panelOver(page), `the panel of ${ref} at ${width}px`).toBe(0);
+      }
+      if (ref === "glance") {
+        // What was explained from the head opens from the note under the table, by keyboard too.
+        const term = panel.getByRole("button", { name: "Days as extreme" });
+        await term.focus();
+        await page.keyboard.press("Enter");
+        await expect(panel.getByTestId("gloss-days-as-extreme")).toBeVisible();
+        await page.keyboard.press("Escape");
+        expect((await new AxeBuilder({ page }).include("dialog .rows").withTags(A11Y_TAGS).analyze()).violations).toEqual([]);
+      }
+    }
+    await size(16);
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto("http://localhost:3122/days/2026-11-24");
+    await settled(page);
+    await page.getByTestId("chance-detail").locator("summary").click();
+    const count = page.getByRole("region", { name: "Tests and flags by check" });
+    expect.soft(await standing(count), "the count by check at the usual size, 320px").toEqual({ blocks: false, scrolls: false, figures: true, cut: [], hidden: [] });
+    await size(32);
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 700 });
+      expect.soft(await standing(count), `the count by check at ${width}px`).toEqual({ blocks: true, scrolls: false, figures: true, cut: [], hidden: [] });
+    }
   });
 }
 

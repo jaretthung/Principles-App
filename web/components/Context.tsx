@@ -8,7 +8,7 @@ import { asMatched, CHECK_HELP, FEATURES, falseAlarmRate, labelParts } from "@/l
 import { CHECK_LABELS } from "@/lib/describe";
 import { FundLink } from "@/components/FundLink";
 import { RangeRows } from "./RangeRows";
-import { ScrollBox } from "@/components/ScrollBox";
+import { RowsTable } from "@/components/RowsTable";
 import { section, type Section } from "./Ctx";
 import { instrumentInfo } from "@/lib/names";
 import { curveSourceText, heldBackNameMap, lateClosesText, recoveredText, substitutedText } from "@/lib/provenance";
@@ -49,14 +49,6 @@ function Empty({ children }: { children: ReactNode }) {
   return <p className="ctx__empty">{children}</p>;
 }
 
-function Scroll({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <ScrollBox label={label} fit>
-      {children}
-    </ScrollBox>
-  );
-}
-
 /* ---------- 1. Sectors ---------- */
 
 function Sectors({ pack, date, funds }: { pack: DataPack; date: string; funds: ReadonlySet<string> }): Section {
@@ -72,31 +64,15 @@ function Sectors({ pack, date, funds }: { pack: DataPack; date: string; funds: R
     <>
       {rows.length === 0 ? <Empty>No sector funds in the data for this day.</Empty> : (
         <>
-          <Scroll label="Sectors">
-            <table>
-              <caption className="visually-hidden">Sector funds, best to worst</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Sector</th>
-                  <th scope="col" className="n">Return</th>
-                  <th scope="col" className="n wide-only"><Term id="vs-spx">vs S&amp;P 500</Term></th>
-                  <th scope="col" className="n wide-only">Robust z</th>
-                  <th scope="col" className="n">Days as extreme</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sorted.map((r) => (
-                  <tr key={r.ticker}>
-                    <th scope="row"><FundLink ticker={r.ticker} funds={funds} from={date}>{r.sector} <span className="ticker">{r.ticker}</span></FundLink></th>
-                    <td className="n">{pct(r.return)}</td>
-                    <td className="n wide-only">{pct(r.vs_spy)}</td>
-                    <td className="n wide-only">{z(r.z)}</td>
-                    <td className="n">{asExtremeCell(r, h.n)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Scroll>
+          <RowsTable
+            region="Sectors" room="18.4rem" caption="Sector funds, best to worst"
+            heads={["Sector", "Return", { label: "vs S&P 500", shown: <Term id="vs-spx">vs S&amp;P 500</Term>, className: "n wide-only" }, { label: "Robust z", className: "n wide-only" }, "Days as extreme"]}
+            rows={sorted.map((r) => ({
+              key: r.ticker,
+              name: <FundLink ticker={r.ticker} funds={funds} from={date}>{r.sector} <span className="ticker">{r.ticker}</span></FundLink>,
+              cells: [pct(r.return), pct(r.vs_spy), z(r.z), asExtremeCell(r, h.n)],
+            }))}
+          />
           <p className="footnote">{asExtremeNote(h.n, h.since)}</p>
         </>
       )}
@@ -120,31 +96,14 @@ function Drivers({ pack }: { pack: DataPack }): Section {
       {rows.length === 0 ? <Empty>No index weights in the data for this day.</Empty> : (
         <>
           <p>The stocks with the largest contributions to the index’s move, either way. A contribution is the stock’s weight in the index times its return.</p>
-          <Scroll label="What moved the S&P 500">
-            <table className="drivers">
-              <caption className="visually-hidden">Largest contributions to the S&amp;P 500’s move</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Stock</th>
-                  <th scope="col" className="wide-only">Sector</th>
-                  <th scope="col" className="n">Weight</th>
-                  <th scope="col" className="n">Return</th>
-                  <th scope="col" className="n">Contribution</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.ticker}>
-                    <th scope="row"><Named ticker={r.ticker} pack={pack} /></th>
-                    <td className="wide-only">{r.sector ?? ""}</td>
-                    <td className="n">{pct(r.weight, { sign: false })}</td>
-                    <td className="n">{pct(r.return)}</td>
-                    <td className="n">{bpOfFraction(r.contribution)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Scroll>
+          <RowsTable
+            region="What moved the S&P 500" room="18.4rem" caption="Largest contributions to the S&P 500’s move" className="drivers"
+            heads={["Stock", { label: "Sector", className: "wide-only" }, "Weight", "Return", "Contribution"]}
+            rows={rows.map((r) => ({
+              key: r.ticker, name: <Named ticker={r.ticker} pack={pack} />,
+              cells: [r.sector ?? "", pct(r.weight, { sign: false }), pct(r.return), bpOfFraction(r.contribution)],
+            }))}
+          />
           <p className="footnote">Contributions are in <Term id="basis-point">basis points</Term> of the index.</p>
         </>
       )}
@@ -163,31 +122,14 @@ function Movers({ pack }: { pack: DataPack }): Section {
       {rows.length === 0 ? <Empty>No S&amp;P 500 members in the data for this day.</Empty> : (
         <>
           <p>Ranked by how rare the move was for that stock, not by its size, so a 3% day for a steady stock can outrank a 6% day for a jumpy one.</p>
-          <Scroll label="Rarest moves in the S&P 500">
-            <table>
-              <caption className="visually-hidden">S&amp;P 500 members ranked by how rare their move was</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Stock</th>
-                  <th scope="col" className="wide-only">Sector</th>
-                  <th scope="col" className="n">Return</th>
-                  <th scope="col" className="n wide-only">Robust z</th>
-                  <th scope="col" className="n">Days as extreme</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.ticker}>
-                    <th scope="row"><Named ticker={r.ticker} pack={pack} /></th>
-                    <td className="wide-only">{r.sector ?? ""}</td>
-                    <td className="n">{pct(r.return)}</td>
-                    <td className="n wide-only">{z(r.z)}</td>
-                    <td className="n">{asExtremeCell(r, h.n)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Scroll>
+          <RowsTable
+            region="Rarest moves in the S&P 500" room="15.6rem" caption="S&P 500 members ranked by how rare their move was"
+            heads={["Stock", { label: "Sector", className: "wide-only" }, "Return", { label: "Robust z", className: "n wide-only" }, "Days as extreme"]}
+            rows={rows.map((r) => ({
+              key: r.ticker, name: <Named ticker={r.ticker} pack={pack} />,
+              cells: [r.sector ?? "", pct(r.return), z(r.z), asExtremeCell(r, h.n)],
+            }))}
+          />
           <p className="footnote">{asExtremeNote(h.n, h.since)}</p>
         </>
       )}
@@ -342,36 +284,17 @@ function Events({ pack }: { pack: DataPack }): Section {
               <ul className="plain-list" data-testid="reaction-events">{t.events.map((e, k) => <li key={k}>{reactedText(e)}</li>)}</ul>
             </>
           )}
-          <Scroll label={captions[i]!}>
-            <table>
-              {/* Where events share the table its caption stands above their names, as a heading. */}
-              <caption className={t.events.length > 1 ? "visually-hidden" : undefined}>{captions[i]}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Ticker</th>
-                  <th scope="col" className="n">After 30 min</th>
-                  <th scope="col" className="n">At the close</th>
-                  <th scope="col" className="n">Next day</th>
-                </tr>
-              </thead>
-              <tbody>
-                {t.rows.map((r) => (
-                  <tr key={`${r.ticker}-${r.date ?? ""}`}>
-                    <th scope="row"><Named ticker={r.ticker} pack={pack} /></th>
-                    {held.has(r.ticker) ? (
-                      <td colSpan={3} data-testid="reaction-held">Price held back until confirmed</td>
-                    ) : (
-                      <>
-                        <td className="n">{pct(r.r_30m)}</td>
-                        <td className="n">{pct(r.r_close)}</td>
-                        <td className="n">{pct(r.r_next_day)}</td>
-                      </>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Scroll>
+          {/* Where events share the table its caption stands above their names, as a heading. */}
+          <RowsTable
+            region={captions[i]} room="15.6rem" caption={captions[i]!} captionShown={t.events.length === 1}
+            heads={["Ticker", "After 30 min", "At the close", "Next day"]}
+            rows={t.rows.map((r) => ({
+              key: `${r.ticker}-${r.date ?? ""}`, name: <Named ticker={r.ticker} pack={pack} />,
+              cells: held.has(r.ticker)
+                ? [{ words: "Price held back until confirmed", all: true, testId: "reaction-held" }]
+                : [pct(r.r_30m), pct(r.r_close), pct(r.r_next_day)],
+            }))}
+          />
         </Fragment>
       ))}
     </>
@@ -423,29 +346,22 @@ function SimilarConditions({ pack }: { pack: DataPack }): Section {
           {matched.length > 0 && (
             <details className="more">
               <summary>This day’s conditions, as matched</summary>
-              <Scroll label="This day’s conditions">
-                <table>
-                  <caption className="visually-hidden">The measures used to find similar days, with this day’s values</caption>
-                  <thead>
-                    <tr><th scope="col">Measure</th><th scope="col" className="n">This day</th></tr>
-                  </thead>
-                  <tbody>
-                    {matched.map((f) => {
-                      const [before, term, after] = labelParts(f);
-                      const { instead, carried } = asMatched(f.key, pack);
-                      const spans = instead ? null : featureSpans(pack, f.key);
-                      return (
-                      <tr key={f.key} data-feature={f.key}>
-                        <th scope="row">{before}{term && FEATURE_TERM[term.id]?.(term.words)}{after}
-                          {spans && <span className="cell-spans" data-testid="feature-spans">{spans}</span>}
-                          {carried && <span className="cell-spans" data-testid="feature-carried">{carried}</span>}</th>
-                        {instead ? <td className="cell-words" data-testid="feature-none">{instead}</td> : <td className="n">{f.fmt(features[f.key] ?? null)}</td>}
-                      </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </Scroll>
+              <RowsTable
+                region="This day’s conditions" room="15.6rem" caption="The measures used to find similar days, with this day’s values"
+                heads={["Measure", "This day"]}
+                rows={matched.map((f) => {
+                  const [before, term, after] = labelParts(f);
+                  const { instead, carried } = asMatched(f.key, pack);
+                  const spans = instead ? null : featureSpans(pack, f.key);
+                  return {
+                    key: f.key, feature: f.key,
+                    name: <>{before}{term && FEATURE_TERM[term.id]?.(term.words)}{after}
+                      {spans && <span className="cell-spans" data-testid="feature-spans">{spans}</span>}
+                      {carried && <span className="cell-spans" data-testid="feature-carried">{carried}</span>}</>,
+                    cells: [instead ? { words: instead, className: "cell-words", testId: "feature-none" } : f.fmt(features[f.key] ?? null)],
+                  };
+                })}
+              />
             </details>
           )}
         </>
