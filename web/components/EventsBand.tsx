@@ -15,6 +15,7 @@ import { LINKS_ERROR_TEXT, LINKS_OLDER_TEXT, SIDES_RELEASE, testedCount, type Pr
 import { SwingNote } from "./SwingNote";
 import { PrinciplesGate } from "./WhyGate";
 import { Term } from "@/components/Term";
+import { RowsTable } from "./RowsTable";
 
 /**
  * Events today: each event that moved prices today, what came out and how it
@@ -113,27 +114,15 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
         <details className="events-moves" data-testid="day-moves">
           <summary>{capFirst(moves.label)}</summary>
           {rows.length > 0 && (
-            <table>
-              <caption className="visually-hidden">
-                {capFirst(moves.label)}{moves.window ? `, ${moves.window}` : ""}
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Instrument</th>
-                  <th scope="col" className="n">Move</th>
-                  <th scope="col" className="n">Times its usual daily swing</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.instrument}>
-                    <th scope="row">{called(r.instrument, r.instrument_name) ? `${called(r.instrument, r.instrument_name)} (${r.instrument})` : r.instrument}</th>
-                    <td className="n num">{moveText(r)}</td>
-                    <td className="n num">{typeof r.swings === "number" ? delta(r.swings, 1) : "n/a"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <RowsTable
+              caption={`${capFirst(moves.label)}${moves.window ? `, ${moves.window}` : ""}`}
+              heads={["Instrument", "Move", "Times its usual daily swing"]}
+              rows={rows.map((r) => ({
+                key: r.instrument,
+                name: called(r.instrument, r.instrument_name) ? `${called(r.instrument, r.instrument_name)} (${r.instrument})` : r.instrument,
+                cells: [moveText(r), typeof r.swings === "number" ? delta(r.swings, 1) : "n/a"],
+              }))}
+            />
           )}
           {/* Under the table: what it leaves out, and why, so a missing row is never read as no move. */}
           {heldMoves && <p className="quiet-line" data-testid="day-moves-held">{heldMoves}</p>}

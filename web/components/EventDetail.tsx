@@ -17,6 +17,7 @@ import { Segments } from "./Segments";
 import { CitedSources } from "./WrittenBrief";
 import { WhyGate } from "./WhyGate";
 import { DAY_KEY } from "@/lib/hide-why";
+import { RowsTable } from "./RowsTable";
 
 /** A citation to source `n`, as the renderer writes one, so Segments links it the same way. */
 const cite = (n: number): Segment => ({ text: `[${n}]`, format: "source", value: n, path: "source" });
@@ -252,25 +253,15 @@ export function Outcome({ e, r, sources, quotes = true }: {
           )}
         </dl>
       ) : o?.rows && o.rows.length > 0 ? (
-        <table className="event-table" data-testid="event-rows">
-          <caption className="visually-hidden">{e.name}: the numbers as first printed</caption>
-          <thead>
-            <tr>
-              <th scope="col">Series</th>
-              <th scope="col" className="n">First print</th>
-              <th scope="col" className="n">Previous</th>
-            </tr>
-          </thead>
-          <tbody>
-            {o.rows.map((r) => (
-              <tr key={r.series} data-headline={r.series === o.headline ? "" : undefined}>
-                <th scope="row">{r.name}{r.series === o.headline && <span className="visually-hidden"> (the headline)</span>}</th>
-                <td className="n num">{withUnits(r.first_print, r.units)}</td>
-                <td className="n num">{previousText(r)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <RowsTable
+          className="event-table" testId="event-rows" caption={`${e.name}: the numbers as first printed`}
+          heads={["Series", "First print", "Previous"]}
+          rows={o.rows.map((r) => ({
+            key: r.series,
+            name: <>{r.name}{r.series === o.headline && <span className="visually-hidden"> (the headline)</span>}</>,
+            cells: [withUnits(r.first_print, r.units), previousText(r)],
+          }))}
+        />
       ) : (
         <p>{capFirst(o?.note ?? "No number is read by code for this event")}.</p>
       )}
