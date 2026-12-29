@@ -62,7 +62,7 @@ const MOCK_TUTOR = 54402;
 
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } };
 const narrow = { ...devices["Desktop Chrome"], viewport: { width: 320, height: 720 } };
-const LIVE_SPEC = /(sign-in|calls-live|case-studies-live|events-live|google-live|boards-live|guest-live)\.spec\.ts/;
+const LIVE_SPEC = /(sign-in|account-header|calls-live|case-studies-live|events-live|google-live|boards-live|guest-live)\.spec\.ts/;
 const WITHHELD_SPEC = /withheld\.spec\.ts/;
 const V5_SPEC = /brief-v5\.spec\.ts/;
 const SAMPLES_SPEC = /strip-samples\.spec\.ts/;
@@ -74,13 +74,14 @@ const BOARD_READS_SPEC = /board-reads-live\.spec\.ts/;
 const LINK_PENDING_SPEC = /link-pending-live\.spec\.ts/;
 const READ_ORDER_SPEC = /read-order-live\.spec\.ts/;
 const NOTES_SPEC = /library-notes\.spec\.ts/;
-// Safari's engine (WebKit), on a smoke set only: the day page's layout, the detail sheet across hydration, the
-// links between a card and an event, the industries tables' columns (each engine sizes a table its own way), and a
-// page's first drawing while its font is late, at 1280 and 320. Only where WebKit is installed, which is build's
-// e2e-webkit job (it sets PLAYWRIGHT_WEBKIT=1); everywhere else, the nightly run and a local full run included, these
-// projects don't exist. Not named *-desktop: the e2e job selects --project '*-desktop' and installs Chromium only.
+// Safari's engine (WebKit), on a smoke set only: the day page's layout, the detail sheet across hydration, the links
+// between a card and an event, the industries tables' columns (each engine sizes a table its own way), a page's first
+// drawing while its font is late, and the signed-in header (on the live server), at 1280 and 320. Only where WebKit
+// is installed, which is build's e2e-webkit job (it sets PLAYWRIGHT_WEBKIT=1); everywhere else, the nightly run and a
+// local full run included, these projects don't exist. Not named *-desktop: the e2e job selects --project '*-desktop'
+// and installs Chromium only.
 // Tests that drive Chromium's DevTools protocol carry the tag @cdp and are left out here (grepInvert), not skipped.
-const WEBKIT_SPEC = /(day-layout|sheet-hydration|day-links|industries-columns|practice-answer|first-drawing)\.spec\.ts/;
+const WEBKIT_SPEC = /(day-layout|sheet-hydration|day-links|industries-columns|practice-answer|first-drawing|account-header)\.spec\.ts/;
 const webkit = process.env.PLAYWRIGHT_WEBKIT === "1"
   ? [
       { name: "webkit", testMatch: WEBKIT_SPEC, grepInvert: /@cdp/, use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 900 } } },
