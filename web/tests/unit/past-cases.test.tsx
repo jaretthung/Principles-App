@@ -285,9 +285,20 @@ describe("past cases: the section", () => {
       + `so net of the index it was ${MINUS}2.95%. `
       + "SPY closed 0.67% below the S&P 500 on 2018-01-24 (SPY -0.72%, index -0.05%) "
       + "Event that day Not known: the event data does not reach back that far. "
-      + "What came next 1 trading day on: +0.5 usual daily swings 5 trading days on: +0.7 usual daily swings "
+      + "What came next From that day’s close: 1 trading day on: +0.5 usual daily swings 5 trading days on: +0.7 usual daily swings "
       + `20 trading days on: ${MINUS}5.9 usual daily swings Over the next 5 trading days it neither kept going nor gave the move back. `
       + "Why it moved Not researched yet.",
+    );
+  });
+
+  it("what came next says where its swings start, also on a case too recent for all three", () => {
+    const next = (c: PastCase) => text(/data-testid="case-next">.*?<\/dd>/.exec(render({ ...txn, items: [c] }))![0].replace(/^[^>]*>/, "")).trim();
+    const c = withCase({});
+    const outcome = { pending: false, swings_1: -3.77, swings_5: -4.87, swings_20: null, follow: false, give_back: true };
+    expect(next({ ...c, outcome, window: { ...c.window, complete: false, sessions_after: 9 } })).toBe(
+      `From that day’s close: 1 trading day on: ${MINUS}3.8 usual daily swings 5 trading days on: ${MINUS}4.9 usual daily swings `
+      + "20 trading days on: not known yet Over the next 5 trading days it gave the move back. "
+      + "Only 9 trading days so far, so the line stops there.",
     );
   });
 

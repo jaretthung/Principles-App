@@ -240,6 +240,8 @@ function CaseDetail({ c, i, date, label, headingId, study }: {
         <div>
           <dt>What came next</dt>
           <dd data-testid="case-next">
+            {/* The chart and its numbers start a day earlier, at the close before the case's day. */}
+            <p className="pc-next__from">From that day’s close:</p>
             <ul className="pc-next">
               {outcomeLines(c).map(({ h, text }) => (
                 <li key={h}><span className="pc-next__h">{h} trading {h === 1 ? "day" : "days"} on:</span> <span className="num">{text}</span></li>
