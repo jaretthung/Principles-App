@@ -65,6 +65,16 @@ describe("rarity", () => {
     expect(r.text).toBe("As extreme on 3 of the past 2,520 days (about 1 in 840, since 2014)");
   });
 
+  it("under a badge that gives the ratio, the sentence keeps its count and its year and leaves the ratio out", () => {
+    const under = (k: number, extra = {}) => rarity({ ...base, percentile: 0.99, n_as_extreme: k, badged: true, ...extra });
+    expect(under(3)).toMatchObject({ kind: "count", oneIn: 840, text: "As extreme on 3 of the past 2,520 days (since 2014)" });
+    expect(under(3, { history_since: null }).text).toBe("As extreme on 3 of the past 2,520 days");
+    expect(under(3, { daysNoun: "days on which the pair had a clear relationship" }).text)
+      .toBe("As extreme on 3 of the past 2,520 days on which the pair had a clear relationship (since 2014)");
+    // Nothing else about it changes.
+    for (const k of [0, 1, 1260]) expect(under(k)).toEqual(rarity({ ...base, percentile: 0.99, n_as_extreme: k }));
+  });
+
   it("n_as_extreme of 0 is the record even when ties pull the percentile below 1", () => {
     expect(rarity({ ...base, percentile: 0.9998, n_as_extreme: 0 }).kind).toBe("record");
   });

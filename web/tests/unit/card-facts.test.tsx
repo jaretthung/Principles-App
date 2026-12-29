@@ -296,6 +296,26 @@ describe("no figure said twice, and no price nobody paid", () => {
     expect(tile(REAL, "own-way-xlv")).toContain('data-testid="card-takeaway"');
   });
 
+  it("an open card says how rare the move was once: the badge gives the ratio, the sentence under it the count", () => {
+    const rare = (html: string) => /class="card__rarity">(.*?)<span class="card__z">/.exec(html)?.[1];
+    const said: Record<string, string> = {};
+    for (const date of [REAL, ...fixtures.briefs.map((b) => b.date)]) {
+      for (const c of packOf(date).cards) {
+        const html = detail(date, c.id!);
+        const badge = /data-testid="rarity-badge">([^<]*)</.exec(html)![1]!;
+        const line = text(rare(html)!);
+        expect(line, `${date} ${c.id}`).not.toMatch(/about 1 in/);
+        said[badge.replace(/[\d,.]+/g, "n")] = `${badge} | ${line}`;
+      }
+    }
+    // Every kind of badge the fixtures hold, each with the last such card's sentence whole.
+    expect(said).toEqual({
+      "Rarest on record": "Rarest on record | The most extreme of the 2,520 days on record (since 2014).",
+      "About n in n days": "About 1 in 100 days | As extreme on 25 of the past 2,520 days (since 2014).",
+      "n of n days": "1 of 2,520 days | As extreme on 1 of the past 2,520 days (since 2014).",
+    });
+  });
+
   it("no dollar sign and no broken value in any card's facts", () => {
     for (const date of [REAL, ...fixtures.briefs.map((b) => b.date)]) {
       for (const c of packOf(date).cards) {

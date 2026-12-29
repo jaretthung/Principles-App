@@ -43,6 +43,7 @@ export interface CardProps {
 /** A news-spike card's figures are GDELT's; its terms ask for a citation wherever they are shown. */
 const citesNews = (card: Card, news: NewsCoverage | null | undefined) => card.check === "news_spike" && citationOf(news) !== null;
 
+/** How rare the card's move was: its badge, and the sentence that stands under that badge on the open card. */
 function rarityOf(card: Card): Rarity {
   const lead = card.lead;
   const detail = lead.detail ?? {};
@@ -52,6 +53,7 @@ function rarityOf(card: Card): Rarity {
     n_as_extreme: lead.n_as_extreme,
     history_since: typeof detail.history_since === "string" ? detail.history_since : null,
     daysNoun: COUNTED_DAYS[lead.check],
+    badged: true,
   });
 }
 
