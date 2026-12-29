@@ -78,6 +78,29 @@ for (const word of ["Today", "Latest day"]) {
   });
 }
 
+/** How far an open card or release holds more than it shows: it scrolls down, so the page behind never grows with it. */
+const panelOver = (page: Page) => page.getByTestId("detail-panel").evaluate((d) => d.scrollWidth - d.clientWidth);
+
+test("an open card in large text: the split's bars go under their names, and no figure runs past the edge", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/days/2024-10-11?card=size-acn");
+  await settled(page);
+  const row = page.getByTestId("split-bar").locator(".split__row").first();
+  const under = () => row.evaluate((r) => r.querySelector(".track")!.getBoundingClientRect().top >= r.querySelector(".split__value")!.getBoundingClientRect().bottom - 1);
+  expect(await under(), "at the usual size the bar stands between the name and the figure").toBe(false);
+  for (const percent of [150, 200]) {
+    await largeText(page, percent);
+    expect(await panelOver(page), `${percent}%`).toBe(0);
+    expect(await under(), `${percent}%`).toBe(true);
+  }
+  await page.goto("/days/2024-12-03?card=volume-xlre");
+  await settled(page);
+  for (const percent of [150, 200]) {
+    await largeText(page, percent);
+    expect(await panelOver(page), `"3.2× usual volume" at ${percent}%`).toBe(0);
+  }
+});
+
 /** The industries page at 200% from its first drawing on, as a reader's own setting is. */
 async function openIndustriesAt200(page: Page) {
   await page.route("**/industries", async (route) => {

@@ -882,6 +882,8 @@ td.n { text-align: right; white-space: nowrap; }
   font-weight: 650;
   white-space: nowrap;
 }
+/* In doubled text "3.2× usual volume" is longer than a phone's line. */
+.detail .card__move { white-space: normal; }
 .badge {
   display: inline-block;
   font-size: var(--step--1);
@@ -1055,7 +1057,7 @@ thead th.n { white-space: normal; }
   border-left: 1px solid var(--rule-strong);
 }
 
-.split { display: grid; gap: var(--space-1); }
+.split { display: grid; gap: var(--space-1); container-type: inline-size; }
 .split__row {
   display: grid;
   grid-template-columns: minmax(5.5rem, max-content) 1fr 4.25rem;
@@ -1078,6 +1080,11 @@ thead th.n { white-space: normal; }
 .split__bar--up { background: var(--up); }
 .split__bar--down { background: var(--down); }
 .split__bar--total { background: var(--ink); }
+/* Large text on a phone: a name and its figure share a line, and the bar has the full width under them. */
+@container (max-width: 15rem) {
+  .split__row { grid-template-columns: 1fr auto; row-gap: 0; }
+  .split__row > .track { grid-column: 1 / -1; grid-row: 2; }
+}
 
 .small-n {
   font-weight: 600;
