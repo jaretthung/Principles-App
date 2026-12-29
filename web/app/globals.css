@@ -748,6 +748,7 @@ td.n { text-align: right; white-space: nowrap; }
   /* A screen reader has the column's name from the head. A browser that does not know the empty alternative after the
      slash drops that whole line, so the plain one stands before it: the name is then read twice, never missing. */
   .rows td::before { content: attr(data-label); content: attr(data-label) / ""; flex: 1 1 4rem; color: var(--ink-2); font-size: var(--step--1); }
+  .rows th[data-label]::before { content: attr(data-label) ": "; content: attr(data-label) ": " / ""; }
 }
 
 .macro {
