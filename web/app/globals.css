@@ -332,6 +332,7 @@ a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 12
   .site-nav__link[aria-current="page"] { box-shadow: inset 0 3px 0 var(--accent); border-radius: 0; background: var(--cell); }
   /* Room at the foot of every page for the bar: 52px links and its 1px rule. */
   body.has-nav { padding-bottom: calc(53px + env(safe-area-inset-bottom)); }
+  .site-nav { container-type: inline-size; }
   /* A card open over the page covers the screen; the bar steps aside. */
   html:has(dialog.detail[open]) .site-nav { display: none; }
   /* So does a term's sheet: it covers the bar, so the bar's links would sit under it, reachable by Tab but unseen. */
@@ -357,6 +358,17 @@ a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 12
   /* The header row never runs past the screen: what doesn't fit beside the name and the magnifier (Your calls, the
      account line) takes the next row. */
   .site-header__inner { column-gap: var(--space-3); }
+}
+/* Large text on a phone: a fifth of the bar no longer holds the longest word (4rem with its side room), so each word
+   takes the room it needs, on one line, and the bar scrolls sideways when they don't all fit, starting at the page on
+   screen where the browser can. */
+@container (max-width: 19.99rem) {
+  .site-nav__list { overflow-x: auto; scrollbar-width: none; }
+  .site-nav__list > li { flex: 1 0 auto; }
+  .site-nav__list > li:has([aria-current="page"]) { scroll-initial-target: nearest; }
+  /* The words stand further apart as they grow; up to 125% they stay close, and all five still fit. */
+  .site-nav__link { display: flex; padding-inline: max(4px, 1rem - 16px); white-space: nowrap; }
+  .site-nav__link:focus-visible { outline-offset: -3px; }
 }
 /* A tablet the pages' row nearly fills: tighter links, so the name, the pages and the magnifier stay one row at 768px. */
 @media (min-width: 40.0625rem) and (max-width: 52rem) {
