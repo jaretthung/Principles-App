@@ -38,7 +38,9 @@
   --prose: 65ch;
 
   /* Type roles: each screen has one display line, then titles, body, labels and captions. */
-  --text-display: var(--step-3);
+  /* On a phone in large text the display line stops growing where its longest word ("commodities", "Wednesday,") fills the
+     screen; at the usual size, and on any wider screen, it is --step-3. */
+  --text-display: min(var(--step-3), 15vw);
   --text-title: var(--step-1);
   --text-body: var(--step-0);
   --text-label: var(--step--1);
@@ -47,6 +49,9 @@
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
+  /* Side room for the page and its cards: --space-4, but in proportion to a phone's screen, not to its text: in large
+     text the words need the room more. */
+  --gutter: min(var(--space-4), 5vw);
   --space-5: 1.5rem;
   --space-6: 2.25rem;
   --space-7: 3.5rem;
@@ -199,7 +204,7 @@ a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 12
 .page {
   max-width: var(--measure);
   margin: 0 auto;
-  padding-inline: var(--space-4);
+  padding-inline: var(--gutter);
 }
 /* One row on a wide screen: the name, the pages, search, the account. Where they don't fit on one row (a narrow
    tablet), the next of them starts a row of its own: never squeezed, never past the screen. */
@@ -267,7 +272,7 @@ a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 12
     gap: var(--space-2) var(--space-4);
     max-width: var(--frame);
     margin: var(--space-6) auto 0;
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-3) var(--gutter);
     border-top: 1px solid var(--rule);
   }
   .terms-link {
@@ -284,7 +289,7 @@ a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 12
 .synthetic-note {
   max-width: var(--frame);
   margin: 0 auto;
-  padding: 0 var(--space-4) var(--space-2);
+  padding: 0 var(--gutter) var(--space-2);
   font-size: var(--text-caption);
   color: var(--ink-2);
 }
@@ -441,7 +446,7 @@ a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 12
 }
 /* On a phone the bar runs to the screen's edges; on a wider screen its rule ends with the content. */
 @media (max-width: 40rem) {
-  .section-nav { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
+  .section-nav { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); }
 }
 .section-nav ul {
   display: flex;
@@ -2007,7 +2012,7 @@ html[data-hide-why] .why-gate:not([data-open]):not([data-shown]) > .why-gate__ba
 }
 .why-gate__bar p { margin: 0; flex: 1 1 100%; color: var(--ink-2); }
 /* Side room in proportion to the screen, not to the text: in large text the button's longest word needs it. */
-.why-gate__bar .button { padding-inline: min(var(--space-4), 5vw); }
+.why-gate__bar .button { padding-inline: var(--gutter); }
 .why-gate__body > * + * { margin-top: var(--space-2); }
 /* The day's story (components/WrittenBrief.tsx): the gate takes no box, so its parts stay items of the brief's grid
    and, with practice mode off, lay out exactly as without a gate. :where keeps the rule above at its own weight. */
@@ -2362,12 +2367,12 @@ html[data-hide-why] .why-gate--inline:not([data-open]):not([data-shown]) > .why-
 .library__theme { margin-top: var(--space-6); }
 .library__theme > h2 { font-size: var(--step-1); }
 .library__theme > * + * { margin-top: var(--space-3); }
-.claims { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.claims { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 .claim {
   background: var(--surface);
   border: 1px solid var(--rule);
   border-radius: 6px;
-  padding: var(--space-4);
+  padding: var(--space-4) var(--gutter);
 }
 .claim > * + * { margin-top: var(--space-3); }
 .claim__title { font-size: var(--step-1); font-weight: 650; line-height: 1.3; max-width: 60ch; margin-bottom: var(--space-3); }
@@ -2571,8 +2576,8 @@ html[data-hide-why] .claim-detail:not(:has(> section > .why-gate--once[data-why-
 .industries section + section { margin-top: var(--space-6); }
 .industries h2 { font-size: var(--step-2); }
 
-.ratios { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
-.ratio { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: var(--space-3) var(--space-4); }
+.ratios { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); }
+.ratio { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: var(--space-3) var(--gutter); }
 .ratio > * + * { margin-top: var(--space-2); }
 .ratio__label { font-weight: 650; }
 .ratio__chg { font-size: var(--step-1); font-weight: 650; font-variant-numeric: tabular-nums; }
