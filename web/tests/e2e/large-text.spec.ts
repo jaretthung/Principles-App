@@ -82,11 +82,13 @@ for (const percent of [150, 200]) {
     const nav = page.getByTestId("site-nav"), links = nav.getByRole("link"), here = nav.locator('[aria-current="page"]');
     const row = () => links.evaluateAll((ls) => {
       const at = (l: Element) => { const r = l.getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5; };
-      return { here: ls.filter((l) => l.ariaCurrent === "page" && at(l)).map((l) => l.textContent), focus: ls.filter((l) => l === document.activeElement && at(l)).map((l) => l.textContent), down: scrollY };
+      return { here: ls.filter((l) => l.ariaCurrent === "page" && at(l)).map((l) => l.textContent), focus: ls.filter((l) => l === document.activeElement && at(l)).map((l) => l.textContent), whole: ls.filter(at).map((l) => l.textContent), down: scrollY };
     });
-    // A tap on the 12px that show of the last word, as a finger does it.
-    await page.evaluate(() => { const ul = document.querySelector(".site-nav__list")!; ul.scrollLeft = 0; const l = [...ul.querySelectorAll("a")].find((a) => a.textContent === "Industries")!; ul.scrollLeft = l.getBoundingClientRect().left - innerWidth + 12; });
-    await page.mouse.click(314, 540);
+    // A tap on the last word where 60px of it show, 40px in: nearer the edge a mouse takes hold of the page's own
+    // scrollbar in WebKit on Linux, which a finger on a phone does not.
+    await page.evaluate(() => { const ul = document.querySelector(".site-nav__list")!; ul.scrollLeft = 0; const l = [...ul.querySelectorAll("a")].find((a) => a.textContent === "Industries")!; ul.scrollLeft = l.getBoundingClientRect().left - innerWidth + 60; });
+    expect((await row()).whole, "the last word is cut before the tap").not.toContain("Industries");
+    await page.mouse.click(280, 540);
     await expect(here).toHaveText("Industries");
     await expect.poll(async () => (await row()).here).toEqual(["Industries"]);
     await page.goBack();

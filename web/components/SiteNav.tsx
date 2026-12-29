@@ -6,11 +6,14 @@ import { LinkPending } from "./LinkPending";
 
 const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
 
-/** Scrolls the row, never the page, just as far as shows the whole word; a row that has nothing to scroll stays put. */
+/**
+ * Scrolls the row, never the page, just as far as shows the whole word; a row that has nothing to scroll stays put.
+ * To the next whole pixel outwards: Safari's engine drops the fraction, which left the word cut by part of a pixel.
+ */
 function bringIntoRow(link: Element) {
   const row = link.closest("ul")!, word = link.getBoundingClientRect(), seen = row.getBoundingClientRect();
-  if (word.left < seen.left) row.scrollLeft -= seen.left - word.left;
-  else if (word.right > seen.right) row.scrollLeft += word.right - seen.right;
+  if (word.left < seen.left) row.scrollLeft = Math.floor(row.scrollLeft - (seen.left - word.left));
+  else if (word.right > seen.right) row.scrollLeft = Math.ceil(row.scrollLeft + word.right - seen.right);
 }
 
 /**
