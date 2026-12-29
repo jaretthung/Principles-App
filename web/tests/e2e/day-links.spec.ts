@@ -27,6 +27,19 @@ async function onDay(page: Page) {
   await at(page, PATH);
   await expect(panel(page)).toHaveCount(0);
 }
+/**
+ * Escape, once the panel is modal: it is on screen a moment before that, address and heading too, and doesn't hear a key
+ * pressed then. If the address stays, the error says whether the panel heard the key (its cancel event) or not.
+ */
+async function escape(page: Page) {
+  await expect(page.locator("dialog.detail:modal")).toHaveCount(1);
+  await page.evaluate(() => document.addEventListener("cancel", () => { document.documentElement.dataset.heard = ""; }, true));
+  await page.keyboard.press("Escape");
+  await at(page, PATH).catch(async (e: Error) => {
+    const heard = await page.evaluate(() => "heard" in document.documentElement.dataset);
+    throw new Error(`${heard ? "The panel heard Escape, and the step back was not taken" : "The panel did not hear Escape"}\n${e.message}`);
+  });
+}
 /** From the day's TXN tile to ADI's event. */
 async function toAdi(page: Page) {
   await open(page, PATH);
@@ -158,11 +171,11 @@ test("an event's own address, then a card: the day's line of releases, closed be
 
 test("Escape does as Close does, from either end", async ({ page }) => {
   await toAdi(page);
-  await page.keyboard.press("Escape");
+  await escape(page);
   await onDay(page);
   await expect(page.locator("#event-earnings-adi-2026-11-24")).toBeFocused();
   await toXlv(page);
-  await page.keyboard.press("Escape");
+  await escape(page);
   await onDay(page);
   await expect(tile(page, "XLV")).toBeFocused();
 });

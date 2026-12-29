@@ -8,7 +8,8 @@ import { currentReader, isInvitedReader } from "@/lib/auth";
 import { cardAnchor, cardId, cardName, relationOf } from "@/lib/describe";
 import { baseRateOf } from "@/lib/base-rate";
 import { callTargetOf } from "@/lib/calls";
-import { checkWritten } from "@/lib/written";
+import { readingsOf, writtenOf } from "@/lib/day-events";
+import { notOffered } from "@/lib/step-practice";
 import { BriefEnd, BriefTop, BriefWithheld } from "@/components/WrittenBrief";
 import { longDate, num } from "@/lib/format";
 import { STATUS_TEXT, VERDICT, aboutExpected } from "@/lib/verdict";
@@ -31,7 +32,7 @@ import { VerdictMark } from "@/components/VerdictMark";
 import { ReleasesLine } from "@/components/ReleasesLine";
 import { DayNotices } from "@/components/DayNotices";
 import { EventDetail } from "@/components/EventDetail";
-import { explainersOf, heldToday, isEventId, readEvent } from "@/lib/events";
+import { explainersOf, heldToday, isEventId, practiseHref } from "@/lib/events";
 import { surprisesOf } from "@/lib/surprises";
 import { industryDrivers, industryTickers, readLibrary, releaseLinksFrom } from "@/lib/boards-read";
 import { neighbours } from "@/lib/briefs";
@@ -62,9 +63,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const { chance } = pack;
   // The written brief, if any, joined to the pack's cards by id. Fails closed: see lib/written.ts.
   const explainers = explainersOf(pack);
-  // brief-draft/5 writes only about the events code built (status pass); see lib/written.ts.
-  const eventIds = (explainers?.items ?? []).filter((e) => e.status === "pass").map((e) => e.id);
-  const written = checkWritten(brief.written, date, pack.cards.map(cardId), brief.pack_hash, eventIds);
+  const written = writtenOf(brief, explainers);
   if (written.state === "withheld") {
     // For the owner, in the server log. The reader sees only that it was withheld.
     console.warn(`[brief] ${date}: written brief withheld: ${written.reasons.join("; ")}`);
@@ -137,9 +136,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   // At most one panel, from the URL. An unknown id opens nothing.
   const cardParam = one(sp.card);
   // Each event as the page reads it: with the writer's words and what code accepted when the brief passed.
-  const readings = new Map((explainers?.items ?? []).map((e) => [e.id, readEvent(e, explainers!, shown ? {
-    explainer: written.byEvent.get(e.id), refused: written.refused.get(e.id),
-  } : undefined, held)]));
+  const readings = readingsOf(explainers, written, held);
   // Each release against its naive proxy, and the principles it tested (read only on a day with a release).
   const surprises = surprisesOf(pack);
   const links = libraryRead ? releaseLinksFrom(date, await libraryRead, nav_.newer === null) : ({ state: "none" } as const);
@@ -309,7 +306,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
         <DetailPanel key={`event-${openEvent.id}`} closeHref={dayHref} returnTo={`event-${openEvent.id}`}
           label={`Event ${explainers.items.indexOf(openEvent) + 1} of ${explainers.items.length}`}>
           <EventDetail e={openEvent} section={explainers} reading={readings.get(openEvent.id)}
-            sources={shown ? written.brief.sources : []} date={date} dayCards={ids} canCall={canCall} cards={pack.cards} at={at} called={called} />
+            sources={shown ? written.brief.sources : []} date={date} dayCards={ids} canCall={canCall} cards={pack.cards} at={at} called={called}
+            practise={notOffered(openEvent, readings.get(openEvent.id)!, pack) ? undefined : practiseHref(date, openEvent)} />
         </DetailPanel>
       )}
       {openRef && (

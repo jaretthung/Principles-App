@@ -1297,7 +1297,7 @@ details.ctx > summary::marker { color: var(--accent); }
   justify-self: stretch;
 }
 .field label { font-weight: 600; }
-.field input {
+.field :is(input, textarea) {
   font: inherit;
   color: var(--ink);
   background: var(--surface);
@@ -2294,6 +2294,9 @@ html[data-hide-why] .why-gate--inline:not([data-open]):not([data-shown]) > .why-
   font-size: var(--step--1);
 }
 .event-table { width: 100%; }
+/* "7,457 thousand, revised to 7,462 thousand" breaks between words: on one line it ran past a phone's edge. */
+.event-table :is(th, td):last-child { width: 50%; }
+.event-table td.n:last-child { white-space: normal; text-wrap: balance; }
 
 
 /* ---------- Principles library ---------- */
@@ -3132,3 +3135,29 @@ p.day-quiz { font-size: var(--step--1); color: var(--ink-2); max-width: var(--pr
 .facts-line figcaption { font-size: var(--step--1); color: var(--ink-2); margin-bottom: var(--space-3); }
 .facts-line__plot { height: 8.5rem; }
 .facts-line__path { stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+
+/* "Name the usual moves" (components/StepPractice.tsx): an event asked before it is answered. The answer sets three facts
+   side by side per market, in one row at every width, so the gaps between them are read across. */
+.practise-page { max-width: 44rem; }
+.practise-page > * + * { margin-top: var(--space-4); }
+.practise-page section > * + * { margin-top: var(--space-2); }
+.practise { display: grid; gap: var(--space-5); }
+.practise h3 { font-size: var(--step-0); }
+.practise h2:focus, .practise [role="alert"]:focus { outline: none; }
+.practise textarea { resize: vertical; line-height: 1.5; }
+.practise__picks { display: grid; gap: var(--space-4); }
+/* Two by two, or four across where they fit: the same place for the same pick on every market. */
+.practise .choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.practise .choice__item { padding-block: var(--space-1); line-height: 1.25; }
+.practise .choice__item > span { text-wrap: balance; }
+@media (min-width: 44rem) { .practise .choice { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.practise > .button { justify-self: start; }
+.practise__reason { margin-block: var(--space-2); white-space: pre-line; overflow-wrap: anywhere; border-left: 2px solid var(--rule-strong); padding-left: var(--space-3); }
+.practise__markets { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-5); }
+.practise__markets > li { border-top: 1px solid var(--rule); padding-top: var(--space-3); }
+.practise__markets > li > * + * { margin-top: var(--space-2); }
+.practise__facts { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.practise__facts dt { font-size: var(--step--1); color: var(--ink-2); }
+.practise__facts dd { margin: 0; font-weight: 650; }
+.practise__kind { font-weight: 400; color: var(--ink-2); }
+.practise__swings { display: block; font-weight: 400; font-size: var(--step--1); color: var(--ink-2); }
