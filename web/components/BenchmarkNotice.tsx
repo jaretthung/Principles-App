@@ -1,17 +1,6 @@
-import type { Benchmark, BenchmarkComparison, BenchmarkGap } from "@/lib/types";
-import { andList, mediumDate, monthDay, pct, pctSign, shortDate } from "@/lib/format";
-
-/**
- * "SPY closed 0.63% above the S&P 500 (SPY −0.31%, S&P 500 −0.94%, rebuilt from its members)". Above or below as the
- * gap prints: one that prints as 0.00% closed "level with" the index, with no figure.
- */
-function gapSentence(c: BenchmarkComparison, g: BenchmarkGap): string {
-  const dir = pctSign(g.gap);
-  const side = g.gap === null ? "apart from" : dir > 0 ? "above" : dir < 0 ? "below" : "level with";
-  const size = g.gap === null || dir === 0 ? "" : `${pct(Math.abs(g.gap), { sign: false })} `;
-  const how = c.against === "members" ? "rebuilt from its members" : `as published by FRED (${c.against})`;
-  return `${c.fund} closed ${size}${side} the ${c.index} (${c.fund} ${pct(g.fund_return)}, ${c.index} ${pct(g.index_return)}, ${how})`;
-}
+import type { Benchmark, BenchmarkComparison } from "@/lib/types";
+import { gapSentence, sameFigures } from "@/lib/benchmark";
+import { andList, mediumDate, monthDay, shortDate } from "@/lib/format";
 
 const fundsOf = (rows: { c: BenchmarkComparison }[]) => [...new Set(rows.map((r) => r.c.fund))];
 const stateToday = (c: BenchmarkComparison) => c.state_today ?? c.state;
@@ -36,8 +25,9 @@ function uncheckedText(comparisons: BenchmarkComparison[]): string {
  * disclosure; an unchecked day says so quietly.
  *
  * A fund can be compared two ways (against its index rebuilt from members, and
- * against the level FRED publishes), so one gap can be measured twice: every
- * measurement is listed, but headings and counts are of funds and fund-days.
+ * against the level FRED publishes), so one gap can be measured twice: it is one
+ * line when both print the same figures, two when they differ. Headings and
+ * counts are of funds and fund-days.
  */
 /** What BenchmarkNotice shows at a place, or null when it shows nothing there: the day's notices line names it. */
 export function benchmarkNoticeKind(benchmark: Benchmark | null | undefined, date: string, place: "top" | "notices"):
@@ -82,11 +72,14 @@ export function BenchmarkNotice({ benchmark, date, place }: {
 
   const earlierList = earlier.length > 0 && (
     <ul>
-      {earlier.map(({ c, g }) => (
-        <li key={`${c.fund}-${c.against}-${g.date}`}>
-          <time dateTime={g.date.slice(0, 10)}>{mediumDate(g.date)}</time>: {gapSentence(c, g)}.
-        </li>
-      ))}
+      {sameFigures(earlier).map((same) => {
+        const { c, g } = same[0]!;
+        return (
+          <li key={`${c.fund}-${c.against}-${g.date}`}>
+            <time dateTime={g.date.slice(0, 10)}>{mediumDate(g.date)}</time>: {gapSentence(same)}.
+          </li>
+        );
+      })}
     </ul>
   );
 
@@ -123,7 +116,7 @@ export function BenchmarkNotice({ benchmark, date, place }: {
     <section className="notice notice--compact" aria-labelledby="bm-title" data-testid="benchmark-gap">
       <h2 id="bm-title">{oneToday ? `${oneToday.fund} parted from its index on ${monthDay(date)}` : `Index funds parted from their indexes on ${monthDay(date)}`}</h2>
       <ul>
-        {today.map(({ c, g }) => <li key={`${c.fund}-${c.against}`}>{gapSentence(c, g)}.</li>)}
+        {sameFigures(today).map((same) => <li key={`${same[0]!.c.fund}-${same[0]!.c.against}`}>{gapSentence(same)}.</li>)}
       </ul>
       <p>
         {oneToday

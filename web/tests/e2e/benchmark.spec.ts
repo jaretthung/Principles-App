@@ -31,10 +31,9 @@ test("a gap today is a compact notice above the cards, with today's sentence", a
   await expectOnly(page, "benchmark-gap");
   const notice = page.getByTestId("benchmark-gap");
   await expect(notice.getByRole("heading", { level: 2 })).toHaveText("SPY parted from its index on Oct 11");
-  // One gap, measured two ways: against the index rebuilt from its members, and as FRED publishes it.
-  await expect(notice.locator("li")).toHaveCount(2);
-  await expect(notice.locator("li").nth(0)).toHaveText("SPY closed 0.61% below the S&P 500 (SPY +2.58%, S&P 500 +3.19%, rebuilt from its members).");
-  await expect(notice.locator("li").nth(1)).toContainText("as published by FRED (SP500))");
+  // One gap, measured two ways with the same figures: against the index rebuilt from its members, and as FRED publishes it.
+  await expect(notice.locator("li")).toHaveCount(1);
+  await expect(notice.locator("li")).toHaveText("SPY closed 0.61% below the S&P 500 (SPY +2.58%, S&P 500 +3.19%, rebuilt from its members and as published by FRED (SP500)).");
   await expect(notice).toContainText("The checks use SPY as a stand-in for the S&P 500");
   // A gap today changes how to read the cards, so it comes before them.
   const before = await page.evaluate(() => {
@@ -70,11 +69,10 @@ test("a gap on an earlier day only is one dated line, with the detail behind a d
   await page.keyboard.press("Enter");
   await expect(details).toHaveAttribute("open", "");
   await expect(line).toContainText(/Earlier, between \w+, Nov 27 and \w+, Dec 3:/);
-  // The one earlier gap, measured two ways, each dated.
-  await expect(line.locator("li")).toHaveCount(2);
-  for (const t of await line.locator("li time").all()) await expect(t).toHaveAttribute("datetime", "2024-11-29");
-  await expect(line.locator("li").nth(0)).toHaveText("Nov 29, 2024: SPY closed 0.57% below the S&P 500 (SPY −1.12%, S&P 500 −0.56%, rebuilt from its members).");
-  await expect(line.locator("li").nth(1)).toContainText("as published by FRED (SP500))");
+  // The one earlier gap, measured two ways with the same figures, dated.
+  await expect(line.locator("li")).toHaveCount(1);
+  await expect(line.locator("li time")).toHaveAttribute("datetime", "2024-11-29");
+  await expect(line.locator("li")).toHaveText("Nov 29, 2024: SPY closed 0.57% below the S&P 500 (SPY −1.12%, S&P 500 −0.56%, rebuilt from its members and as published by FRED (SP500)).");
   // Opening it scrolled the page; where the scroll stopped, a tile's name can sit under the sticky section links,
   // which axe's target-size rule counts as obscured. Check the page as it loads, with the disclosure still open.
   await page.evaluate(() => window.scrollTo(0, 0));
