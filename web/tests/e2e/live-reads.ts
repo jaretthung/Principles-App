@@ -1,10 +1,10 @@
 import { expect, type Page, type Request, type Route } from "@playwright/test";
 import { STEP_MS, within } from "./steps";
 
-// For the live specs on 3117 (MOCK_BOARDS=1 on 54400): sign in as the owner, then read this sign-in's /rest/v1 log
+// For the live specs on 3117 (MOCK_BOARDS=1 on 3132): sign in as the owner, then read this sign-in's /rest/v1 log
 // (GET /mock/reads) and slow its reads (POST /mock/read-delay). Used by link-pending-live and read-order-live.
 
-export const MOCK = "http://127.0.0.1:54400";
+export const MOCK = "http://127.0.0.1:3132";
 export type Read = { at: number; method: string; path: string; query: string };
 
 export async function signIn(page: Page, from: string) {

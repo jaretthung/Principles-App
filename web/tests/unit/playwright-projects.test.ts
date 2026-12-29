@@ -89,6 +89,18 @@ function runs(p: Project, file: string): boolean {
   return (match.length === 0 || match.some((r) => r.test(file))) && !asList(p.testIgnore).some((r) => r.test(file));
 }
 
+describe("the servers the tests start", () => {
+  // Linux takes an outgoing connection's port from 32768 to 60999: one of ours up there can be taken at the start.
+  it("each has a port of its own, below that range", async () => {
+    vi.resetModules();
+    const servers = [(await import("@/playwright.config")).default.webServer ?? []].flat();
+    const ports = servers.map((s) => Number(new URL(s.url!).port));
+    expect(ports.length).toBeGreaterThan(20);
+    expect(ports.filter((p) => !(p >= 1024 && p < 32768))).toEqual([]);
+    expect(new Set(ports).size).toBe(ports.length);
+  });
+});
+
 describe("the pull request's e2e selection", () => {
   afterEach(() => vi.unstubAllEnvs());
 

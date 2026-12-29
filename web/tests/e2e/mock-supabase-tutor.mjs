@@ -1,5 +1,5 @@
 // The tutor's tables and functions for tests/e2e/mock-supabase.mjs, loaded only with MOCK_TUTOR=1 (the stand-in on
-// 54402, for the live tutor server on 3120). Shapes are build's 1700 replies, as the unit tests' fake has them:
+// 3134, for the live tutor server on 3120). Shapes are build's 1700 replies, as the unit tests' fake has them:
 //
 //   GET  /rest/v1/chat_threads    the caller's threads, THREAD_COLUMNS only; ?id=eq.X for one, else newest first
 //   POST /rest/v1/chat_threads    a new thread {title}

@@ -219,7 +219,7 @@ for (const [who, account] of [["the owner", "owner@example.com"], ["an invited r
 // d2 (reviewer 12-09): this server has a site address but no model key, so the tutor is "off". The owner's day pages
 // must make no request at all for a tutor table or function: counted at the stand-in, not read from the code.
 test("with the tutor off, the owner's front door and day pages make no tutor request and offer nothing from it", async ({ page }) => {
-  const MOCK = "http://127.0.0.1:54399";
+  const MOCK = "http://127.0.0.1:3131";
   await page.request.post(`${MOCK}/mock/tutor-reset`);
   await page.goto("/days/2024-12-03");
   await google(page, "owner@example.com");
@@ -238,7 +238,7 @@ test("with the tutor off, the owner's front door and day pages make no tutor req
 const NO_KEY_LINE = "The tutor isn’t set up yet. This site has no API key for it. Add ANTHROPIC_API_KEY in the hosting settings (Production only), then redeploy.";
 const SWITCHED_OFF_LINE = "The tutor is switched off on this site.";
 test("with no model key, the owner's tutor page says how to set it up and offers nothing; no one else sees that line", async ({ page, browser }) => {
-  const MOCK = "http://127.0.0.1:54399";
+  const MOCK = "http://127.0.0.1:3131";
   await page.request.post(`${MOCK}/mock/tutor-reset`);
   await page.goto("/tutor");
   await google(page, "owner@example.com");

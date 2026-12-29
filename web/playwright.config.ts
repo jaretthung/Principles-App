@@ -21,14 +21,14 @@ import { defineConfig, devices } from "@playwright/test";
 //   3115  fixtures, the industries page on the build session's industries/4 board (industries-v4.json)
 //   3116  fixtures, the day of releases with its board's "links_sides" row: CPI's and the jobs report's fired lines
 //         each fall on the other side of the threshold from the stored history
-//   3117  live mode against a second stand-in (54400) that has the boards of migration 1400 and counts each sign-in's
+//   3117  live mode against a second stand-in (3132) that has the boards of migration 1400 and counts each sign-in's
 //         board reads (board-reads-live.spec.ts); it also logs and can slow each sign-in's reads (link-pending-live.spec.ts,
 //         read-order-live.spec.ts)
 //   3118  live mode against the same stand-in, with a guest account (GUEST_EMAIL): guest sign-in (guest-live.spec.ts
 //         names it, in the live projects)
 //   3119  fixtures, the principles page with the build session's notes case (library-notes-synthetic.json): a board
 //         note beside a stored note frozen before its reword, and a board entry with no note
-//   3120  live mode for the tutor, against a stand-in with the chat tables (54402) and the fake Anthropic API (54401)
+//   3120  live mode for the tutor, against a stand-in with the chat tables (3134) and the fake Anthropic API (3133)
 //   3121  fixtures, the latest day's pack with a VIX change over two sessions (briefs-vix-spans-synthetic.json)
 //   3122  fixtures, with the real day whose cards and events link to each other (pack-2026-11-24.real.json), as a
 //         stats-only day: day-links.spec.ts names it, in the default projects, so both widths run on a pull request
@@ -55,10 +55,12 @@ const LIBRARY_NOTES = 3119;
 const LIVE_TUTOR = 3120;
 const VIX_SPANS = 3121;
 const LINKED_DAY = 3122;
-const MOCK = 54399;
-const MOCK_BOARDS = 54400;
-const FAKE_ANTHROPIC = 54401;
-const MOCK_TUTOR = 54402;
+// The stand-ins. Like every port here, below 32768: Linux takes the port of an outgoing connection from 32768 to
+// 60999, so a port up there can already be in use when the tests start (EADDRINUSE).
+const MOCK = 3131;
+const MOCK_BOARDS = 3132;
+const FAKE_ANTHROPIC = 3133;
+const MOCK_TUTOR = 3134;
 
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 } };
 const narrow = { ...devices["Desktop Chrome"], viewport: { width: 320, height: 720 } };
