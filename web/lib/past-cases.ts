@@ -134,6 +134,17 @@ export function moveLine(c: PastCase): string {
   return base;
 }
 
+/**
+ * "That day XLK rose 0.91%.": the fund the case's move is measured against, from the stored return. Null without
+ * one, and on a day that fund parted from its index: the move is then net of the index, and the case's own notice
+ * gives both returns.
+ */
+export function fundLine(c: PastCase): string | null {
+  const { benchmark, benchmark_return: ret, net_of_index: netOfIndex } = c.move;
+  if (!benchmark || benchmark === c.ticker || typeof ret !== "number" || !Number.isFinite(ret)) return null;
+  return typeof netOfIndex === "number" ? null : `That day ${benchmark} ${movedBy(ret)}.`;
+}
+
 export const caseTitle = (c: PastCase) => `${c.ticker}, ${longDate(c.date)}`;
 export const caseShort = (c: PastCase) => `${c.ticker} ${mediumDate(c.date)}`;
 

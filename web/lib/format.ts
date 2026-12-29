@@ -183,6 +183,8 @@ export interface RarityInput {
    * pair had a clear relationship". Defaults to "days".
    */
   daysNoun?: string;
+  /** The sentence stands under a badge that gives the ratio already ("About 1 in 840 days"), so it leaves it out. */
+  badged?: boolean;
 }
 
 export interface Rarity {
@@ -218,7 +220,8 @@ export function rarity(r: RarityInput): Rarity {
     if (k === 1 || k / n > 0.1) return { kind: "count", atLeast: k, text: `${base}${since}` };
     const oneIn = Math.min(n, twoSig(n / k));
     const sinceYear = r.history_since ? `, since ${r.history_since.slice(0, 4)}` : "";
-    return { kind: "count", atLeast: k, oneIn, text: `${base} (about 1 in ${num(oneIn, 0)}${sinceYear})` };
+    const span = r.badged ? since : ` (about 1 in ${num(oneIn, 0)}${sinceYear})`;
+    return { kind: "count", atLeast: k, oneIn, text: `${base}${span}` };
   }
   if (n && finite(r.percentile)) {
     if (r.percentile >= 1) {
