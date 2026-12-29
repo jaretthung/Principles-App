@@ -8,7 +8,7 @@ import { mediumDate } from "@/lib/format";
 import { nameWithTicker, type Called } from "@/lib/names";
 import {
   CONSENSUS_TODAY_TEXT, DIRECTION_WORDS, GUIDANCE_NOTE, PENDING_TEXT, PROXY_TODAY_TEXT, REFUSED_TEXT, TONE_TODAY_TEXT, USUALLY_SMALL_TEXT, basisTag, capFirst, dollars,
-  moveText, previousText, readEvent, rowState, sharedText, stepVerdictText, storedName, WORDS_HELD_TEXT, swingsText, usuallyText, withUnits,
+  moveText, previousText, readEvent, readingAfter, rowState, sharedText, stepVerdictText, storedName, WORDS_HELD_TEXT, swingsText, usuallyText, withUnits,
   type EventReading,
 } from "@/lib/events";
 import { STAND_IN_NOTE } from "@/lib/surprises";
@@ -236,7 +236,7 @@ export function Outcome({ e, r, sources, quotes = true }: {
 }) {
   const o = e.outcome;
   const ex = e.expectations;
-  const d = r.direction;
+  const d = r.direction, after = d?.label ? readingAfter(d.label, d.reading) : null;
   return (
     <>
       {e.kind === "earnings" && o ? (
@@ -292,7 +292,7 @@ export function Outcome({ e, r, sources, quotes = true }: {
       )}
       {d?.label && (
         <p data-testid="event-direction">
-          <strong>{capFirst(d.label)}</strong>{d.reading && d.reading !== d.label ? <>: {d.reading}</> : null}
+          <strong>{capFirst(d.label)}</strong>{after && <>: {after}</>}
           {d.threshold && <span className="quiet-line"> ({d.threshold})</span>}.
         </p>
       )}

@@ -345,6 +345,18 @@ export function heldToday(pack: Pick<DataPack, "data_quality" | "completeness" |
 
 const str = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
 
+/**
+ * The stored sentence that follows a verdict's label on the page, without that label where the sentence opens with it:
+ * "mixed: payrolls and the unemployment rate point different ways" stands after "Mixed" as "payrolls and ...". It looks
+ * only for the label as printed and a colon, whatever the case; any other sentence stands whole. Null where nothing
+ * is left to say.
+ */
+export function readingAfter(label: string, reading: string | null | undefined): string | null {
+  if (!reading || reading === label) return null;
+  const lead = `${label}:`;
+  return reading.slice(0, lead.length).toLowerCase() === lead.toLowerCase() ? reading.slice(lead.length).trim() || null : reading;
+}
+
 export function readEvent(
   e: EventExplainer, section: Pick<EventExplainers, "flat_swings" | "guard">,
   written?: { explainer?: WrittenExplainer; refused?: string[] },
