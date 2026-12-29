@@ -27,6 +27,13 @@ export const barOf = (page: Page) => page.locator(PANEL).evaluate((d) => {
 /** Larger text, as a reader's browser setting makes it: every rem grows. */
 export const largeText = (page: Page, percent = 200) => page.addStyleTag({ content: `html { font-size: ${percent}%; }` });
 
+/** Close stays at the head of the sheet while the card scrolls. At the card's top, middle and foot: is its centre, and a point near each corner, free of the bar? */
+export const closeFree = (page: Page) => page.locator(PANEL).evaluate((d) => [0, 0.5, 1].map((part) => {
+  d.scrollTop = (d.scrollHeight - d.clientHeight) * part;
+  const close = d.querySelector('[data-testid="detail-close"]')!, r = close.getBoundingClientRect();
+  return [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]].every(([x, y]) => close.contains(document.elementFromPoint(r.left + r.width * x!, r.top + r.height * y!)));
+}));
+
 /** Tab through the whole panel and back: whatever takes the focus is never under the bar. */
 export async function focusClearOfBar(page: Page, label: string) {
   for (const key of ["Tab", "Shift+Tab"]) {

@@ -1906,7 +1906,7 @@ html[data-hide-why] .detail-card > .why-gate:not([data-open]):not([data-shown]) 
 html[data-hide-why] dialog.detail:has(.detail-card > .why-gate:not([data-open]):not([data-shown])) { scroll-padding-bottom: var(--gate-bar-room); }
 dialog.detail { --gate-bar-room: 6rem; }
 /* Two buttons, one under the other, in text at twice the size. */
-@media (max-width: 40rem) { dialog.detail { --gate-bar-room: 7rem; } }
+@media (max-width: 40rem), (max-height: 30rem) { dialog.detail { --gate-bar-room: 7rem; } }
 /* While the reader types the call, the bar is not pinned: on a phone it would sit on the keyboard. */
 html[data-hide-why] dialog.detail:has(.call__form :is(input, select, textarea):focus) .detail-card > .why-gate > .why-gate__bar {
   position: static;
@@ -2015,9 +2015,10 @@ html[data-hide-why] .why-gate:not([data-open]):not([data-shown]) > .why-gate__le
 .why-gate__bar p { margin: 0; flex: 1 1 100%; color: var(--ink-2); }
 /* Side room in proportion to the screen, not to the text: in large text the button's longest word needs it. */
 .why-gate__bar .button { padding-inline: var(--gutter); }
-/* On a phone a card's pinned bar is one row, a thumb high: what it covers is the card's own facts. Two buttons share the
-   row, their words on two lines where they need them, and stand one under the other only when a word would not fit. */
-@media (max-width: 40rem) {
+/* On a phone, upright or held sideways, a card's pinned bar is one row, a thumb high: what it covers is the card's own
+   facts. Two buttons share the row, their words on two lines where they need them, and stand one under the other only
+   when a word would not fit. */
+@media (max-width: 40rem), (max-height: 30rem) {
   html[data-hide-why] .detail-card > .why-gate:not([data-open]):not([data-shown]) > .why-gate__bar { gap: var(--space-2); padding: var(--space-2); }
   .detail-card > .why-gate > .why-gate__bar > .button { flex: 1 1 0; padding: var(--space-1) var(--space-2); font-size: var(--step--1); line-height: 1.2; text-wrap: balance; }
 }
