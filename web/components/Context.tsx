@@ -250,7 +250,7 @@ function MovedTogether({ pack }: { pack: DataPack }): Section {
 const safeUrl = (u?: string | null) => (u && /^https:\/\//.test(u) ? u : null);
 const eventName = (e: CalendarEvent) => e.name || e.event_key || "Scheduled event";
 /** "08:30 ET", or for a company's results "before the open" / "after the close": the pack's bmo and amc are codes. */
-const when = (e: CalendarEvent) => (whenText(e.time_et) ?? "time not given").replace(/^at /, "");
+const when = (e: CalendarEvent) => (whenText(e.time_et, e.unit === "EPS") ?? "time not given").replace(/^at /, "");
 
 export function EventItem({ e, withDate }: { e: CalendarEvent; withDate?: boolean }) {
   const url = safeUrl(e.source_url);

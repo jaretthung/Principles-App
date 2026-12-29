@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe as sentenceOf } from "@/lib/describe";
 import { moveLine } from "@/lib/past-cases";
 import { MINUS } from "@/lib/format";
-import type { CalendarEvent, CheckResult, PastCase, Split } from "@/lib/types";
+import type { CalendarEvent, CheckResult, PastCase, SimilarTrigger as Trigger, Split } from "@/lib/types";
+import { SimilarTrigger } from "@/components/SimilarTrigger";
 import { SplitBar } from "@/components/SplitBar";
 import { EventItem } from "@/components/Context";
 import { textOf } from "./text";
@@ -186,6 +187,26 @@ describe("a past case without its move", () => {
   });
 });
 
+describe("what usually followed, too few cases: the line on all days", () => {
+  const out = (up: Record<string, number | null>) => {
+    const o = (share_up: number | null) => ({ n: 3, median: 0.01, p10: -0.02, p90: 0.03, share_up });
+    const trigger = {
+      rule: "a move like this", dates: ["2020-01-02", "2021-01-04", "2022-01-03"], n_matches: 3, cases: [{ date: "2020-01-02", returns: { 1: 0.01, 5: 0.02, 20: 0.03 } }],
+      outcomes: Object.fromEntries(Object.entries(up).map(([h, v]) => [h, { analogs: o(0.5), ordinary: { ...o(v), n: 3000 } }])),
+    } as unknown as Trigger;
+    return textOf(renderToStaticMarkup(<SimilarTrigger trigger={trigger} subject="HD" check="size" headingId="h" />));
+  };
+  it("leaves out a horizon without its figure, and the whole line without any", () => {
+    expect(out({ 1: 0.52, 5: 0.54, 20: 0.58 })).toContain("For comparison, all days rose 52% of the time after 1 day, 54% of the time after 5 days and 58% of the time after 20 days.");
+    expect(out({ 1: null, 5: 0.54, 20: 0.58 })).toContain("For comparison, all days rose 54% of the time after 5 days and 58% of the time after 20 days.");
+    expect(out({ 1: 0.52, 5: 0.54, 20: null })).toContain("For comparison, all days rose 52% of the time after 1 day and 54% of the time after 5 days.");
+    expect(out({ 1: null, 5: 0.54, 20: null })).toContain("For comparison, all days rose 54% of the time after 5 days.");
+    const none = out({ 1: null, 5: null, 20: null });
+    expect(none).toContain("What HD did next, case by case:");
+    expect(none).not.toMatch(/For comparison|n\/a/);
+  });
+});
+
 describe("a day's event", () => {
   const item = (e: Partial<CalendarEvent>, withDate = false) =>
     renderToStaticMarkup(<EventItem e={{ name: "CPI", time_et: "08:30", ...e } as CalendarEvent} withDate={withDate} />).replace(/<[^>]+>/g, "");
@@ -204,6 +225,9 @@ describe("a day's event", () => {
   it("the time is in words: never the pack's code", () => {
     expect(item({ time_et: "amc" })).toBe("After the close CPI");
     expect(item({ time_et: "amc", date: "2026-11-25" }, true)).toBe("Nov 25, 2026, after the close CPI");
+    // The feed's "during market hours" is stored as 12:00: a time nobody gave. Only for a company's results.
+    expect(item({ name: "ACME earnings", time_et: "12:00", unit: "EPS" })).toBe("During market hours ACME earnings");
+    expect(item({ time_et: "12:00", unit: "%" })).toBe("12:00 ET CPI");
     for (const time_et of [null, undefined, "tbd"]) expect(item({ time_et })).toBe("Time not given CPI");
   });
 });

@@ -53,12 +53,16 @@ const money = (x: number) => dollars(x);
 const capitalise = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const stop = (t: string) => (/[.!?]$/.test(t) ? t : `${t}.`);
 
-/** "before the open", "after the close", "at 10:00 ET". */
-export function whenText(time: string | null | undefined): string | null {
+/**
+ * "before the open", "after the close", "at 10:00 ET". `results`: the event is a company's results, whose feed's
+ * "during market hours" is stored as 12:00: said in those words, as the events band says it, not as a clock time.
+ */
+export function whenText(time: string | null | undefined, results = false): string | null {
   if (!time) return null;
   const t = time.trim().toLowerCase();
   if (t === "bmo") return "before the open";
   if (t === "amc") return "after the close";
+  if (results && t === "12:00") return "during market hours";
   return /^\d{1,2}:\d{2}$/.test(t) ? `at ${t} ET` : null;
 }
 
@@ -87,7 +91,7 @@ export function eventLine(event: CaseEvent | null, caseDate: string, asOf: strin
       ? { kind: "unknown", text: "Not known: the event data does not reach back that far." }
       : { kind: "none", text: "No scheduled event or company result stored for that day." };
   }
-  const when = [event.date && event.date !== caseDate ? mediumDate(event.date) : null, whenText(event.time_et)].filter(Boolean).join(", ");
+  const when = [event.date && event.date !== caseDate ? mediumDate(event.date) : null, whenText(event.time_et, Boolean(event.earnings))].filter(Boolean).join(", ");
   const line: EventLine = { kind: "event", text: stop(when ? `${event.name}, ${when}` : event.name) };
   if (event.earnings) line.earnings = earningsLines(event.earnings);
   return line;

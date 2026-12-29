@@ -60,6 +60,9 @@ describe("a quiz's facts come only from the allowlist", () => {
     const events_today = [{ name: "MSFT earnings (Q4 2026)", time_et: "amc", actual: 2.1, expected: 1.95, unit: "EPS" }];
     const q = quizQuestion(quizFacts({ ...packs[0]!, events_today } as unknown as DataPack));
     expect(q).toContain("Data out that day: MSFT earnings (Q4 2026) after the close: EPS $2.10, the provider’s estimate was $1.95.");
+    const noon = [{ ...events_today[0]!, time_et: "12:00" }, { name: "CPI", time_et: "12:00", unit: "%" }];
+    expect(quizQuestion(quizFacts({ ...packs[0]!, events_today: noon } as unknown as DataPack)))
+      .toContain("MSFT earnings (Q4 2026) during market hours: EPS $2.10, the provider’s estimate was $1.95; CPI at 12:00 ET.");
   });
 });
 

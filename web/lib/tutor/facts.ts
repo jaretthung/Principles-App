@@ -76,7 +76,7 @@ const moveText = (m: FactMove) => `${m.ticker} ${pct(m.return)}${m.z === null ? 
 
 function eventText(e: FactEvent): string {
   const released = releasedText(e);
-  const at = whenText(e.time_et);
+  const at = whenText(e.time_et, e.unit === "EPS");
   const head = at ? `${e.name} ${at}` : e.name;
   return released ? `${head}: ${released}` : head;
 }
