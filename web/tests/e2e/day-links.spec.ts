@@ -258,17 +258,13 @@ test("each link says where it goes, takes a finger, and leaves its panel sound",
 
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
-  // With JavaScript off Playwright's own click waits for a stillness it cannot see, so the pointer does it.
+  // With JavaScript off Playwright's own click waits for a stillness it cannot see, so the pointer does it, and the link
+  // has to stand still between being measured and being tapped. So: not before the panel has stopped sliding in (asked
+  // again and again, as a promise in the page may never settle here), and not by the wheel, whose scrolling WebKit shows
+  // late: it once moved the link by 20 px, most of its height, after it was measured.
   async function tap(page: Page, link: Locator) {
-    const { width, height } = page.viewportSize()!;
-    await page.mouse.move(width / 2, height / 2);
-    for (let i = 0; i < 60; i++) {
-      const b = (await link.boundingBox())!;
-      const y = b.y + b.height / 2;
-      if (y > 120 && y < height - 120) break;
-      await page.mouse.wheel(0, y - height / 2);
-      await page.waitForTimeout(50);
-    }
+    await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
+    await link.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
     const b = (await link.boundingBox())!;
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
   }
