@@ -2161,6 +2161,7 @@ html[data-hide-why] .practice-switch__knob { transform: translateX(1rem); }
 .pc-facts dt { font-weight: 600; }
 .pc-facts dd { margin: 0; }
 .pc-next { list-style: none; margin: 0 0 var(--space-1); padding: 0; }
+.pc-next__from { margin: 0; }
 .pc-next__h { color: var(--ink-2); }
 .pc-numbers table { margin-top: var(--space-2); }
 .pc-numbers th[scope="row"] { font-weight: 400; color: var(--ink-2); }
