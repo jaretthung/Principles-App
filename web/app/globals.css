@@ -186,13 +186,15 @@ a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 12
 .skip-link {
   position: absolute;
   left: var(--space-4);
-  top: -3rem;
+  top: 0;
+  /* Out of the window by its own height: in very large text on a phone its words take more than one line. */
+  transform: translateY(calc(-100% - var(--space-1)));
   padding: var(--space-2) var(--space-3);
   background: var(--surface);
   border: 1px solid var(--rule-strong);
   z-index: 10;
 }
-.skip-link:focus { top: var(--space-2); }
+.skip-link:focus { top: var(--space-2); transform: none; }
 
 /* ---------- Page frame ---------- */
 

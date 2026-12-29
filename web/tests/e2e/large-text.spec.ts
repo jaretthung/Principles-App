@@ -211,6 +211,23 @@ test("with the browser's own text size at 200%, no page or open panel scrolls si
   }
 });
 
+// 250% and 300% of the usual 16px, where the link's words wrap on a phone.
+for (const size of [40, 48]) {
+  test(`with the browser's own text size at ${size}px, "Skip to content" is out of view until the keyboard reaches it, then whole`, { tag: "@cdp" }, async ({ page }) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Page.setFontSizes", { fontSizes: { standard: size, fixed: size } });
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto("/days");
+    await settled(page);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), "the setting").toBe(`${size}px`);
+    const skip = page.getByRole("link", { name: "Skip to content" });
+    await expect(skip).not.toBeInViewport();
+    await page.keyboard.press("Tab");
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeInViewport({ ratio: 1 });
+  });
+}
+
 /** The industries page at 200% from its first drawing on, as a reader's own setting is. */
 async function openIndustriesAt200(page: Page) {
   await page.route("**/industries", async (route) => {
