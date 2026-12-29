@@ -370,6 +370,7 @@ export interface CalendarEvent {
   time_et?: string | null;
   actual?: number | string | null;
   expected?: number | string | null;
+  unit?: string | null;
   source?: string | null;
   source_url?: string | null;
 }

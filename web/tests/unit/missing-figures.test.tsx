@@ -187,11 +187,23 @@ describe("a past case without its move", () => {
 });
 
 describe("a day's event", () => {
-  const item = (e: Partial<CalendarEvent>) => renderToStaticMarkup(<EventItem e={{ name: "CPI", time_et: "08:30", ...e } as CalendarEvent} />).replace(/<[^>]+>/g, "");
+  const item = (e: Partial<CalendarEvent>, withDate = false) =>
+    renderToStaticMarkup(<EventItem e={{ name: "CPI", time_et: "08:30", ...e } as CalendarEvent} withDate={withDate} />).replace(/<[^>]+>/g, "");
   it("a release carries no estimate: its figure stands alone", () => {
     for (const expected of [null, undefined]) expect(item({ actual: 3.1, expected })).toBe("08:30 ET CPI: actual 3.1");
   });
-  it("with an estimate, says it as before", () => {
-    expect(item({ actual: 3.4, expected: 3.3 })).toBe("08:30 ET CPI: actual 3.4 against 3.3 expected");
+  it("an estimate is said to be one, made before the release, and never this site's own view", () => {
+    expect(item({ actual: 3.4, expected: 3.3, unit: "%" })).toBe("08:30 ET CPI: actual 3.4%, the estimate before the release was 3.3%");
+  });
+  it("a company's results: earnings per share in dollars, and the provider's estimate", () => {
+    const eps = { name: "ACME earnings", time_et: "bmo", unit: "EPS" };
+    expect(item({ ...eps, actual: -0.2, expected: 1.9504 })).toBe(`Before the open ACME earnings: EPS ${MINUS}$0.20, the provider’s estimate was $1.95`);
+    expect(item({ ...eps, actual: 2.1, expected: null })).toBe("Before the open ACME earnings: EPS $2.10");
+    expect(item({ ...eps, actual: null, expected: 1.95 })).toBe("Before the open ACME earnings");
+  });
+  it("the time is in words: never the pack's code", () => {
+    expect(item({ time_et: "amc" })).toBe("After the close CPI");
+    expect(item({ time_et: "amc", date: "2026-11-25" }, true)).toBe("Nov 25, 2026, after the close CPI");
+    for (const time_et of [null, undefined, "tbd"]) expect(item({ time_et })).toBe("Time not given CPI");
   });
 });

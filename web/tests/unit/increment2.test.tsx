@@ -295,7 +295,7 @@ describe("context sections", () => {
     } as DataPack;
     const html = renderToStaticMarkup(<Context pack={pack} date="2024-07-16" />);
     expect(html).toContain("Consumer prices");
-    expect(html).toContain("actual 3.4 against 3.3 expected");
+    expect(html).toContain("actual 3.4, the estimate before the release was 3.3");
     expect(html).toContain('href="https://fred.stlouisfed.org/x"');
     expect(html).not.toContain("javascript:");
     expect(html).toContain("Time not given");

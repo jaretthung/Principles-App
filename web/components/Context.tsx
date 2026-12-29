@@ -15,7 +15,8 @@ import { curveSourceText, heldBackNameMap, lateClosesText, recoveredText, substi
 import { Glance } from "./Glance";
 import { RELEASE_NAMES } from "@/lib/principles";
 import { Term } from "@/components/Term";
-import { heldToday } from "@/lib/events";
+import { capFirst, heldToday, releasedText } from "@/lib/events";
+import { whenText } from "@/lib/past-cases";
 import { glanceRow, spansOf } from "@/lib/spans";
 
 /**
@@ -248,20 +249,19 @@ function MovedTogether({ pack }: { pack: DataPack }): Section {
 
 const safeUrl = (u?: string | null) => (u && /^https:\/\//.test(u) ? u : null);
 const eventName = (e: CalendarEvent) => e.name || e.event_key || "Scheduled event";
-const when = (e: CalendarEvent) => (e.time_et ? `${e.time_et} ET` : "Time not given");
+/** "08:30 ET", or for a company's results "before the open" / "after the close": the pack's bmo and amc are codes. */
+const when = (e: CalendarEvent) => (whenText(e.time_et) ?? "time not given").replace(/^at /, "");
 
 export function EventItem({ e, withDate }: { e: CalendarEvent; withDate?: boolean }) {
   const url = safeUrl(e.source_url);
-  const hasActual = e.actual !== null && e.actual !== undefined;
-  // A release carries no estimate: its figure stands alone.
-  const hasEstimate = e.expected !== null && e.expected !== undefined;
+  const released = releasedText(e);
   return (
     <li>
       <span className="event__when">
-        {withDate && e.date ? <>{mediumDate(e.date)}, </> : null}{when(e)}
+        {withDate && e.date ? <>{mediumDate(e.date)}, {when(e)}</> : capFirst(when(e))}
       </span>{" "}
       <span className="event__name">{eventName(e)}</span>
-      {hasActual && <>: actual {String(e.actual)}{hasEstimate && <> against {String(e.expected)} expected</>}</>}
+      {released && <>: {e.unit === "EPS" ? null : "actual "}{released}</>}
       {url && <> (<a href={url} rel="noopener noreferrer">{e.source || "source"}</a>)</>}
     </li>
   );

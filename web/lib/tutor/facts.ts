@@ -8,7 +8,8 @@
 import { isTicker } from "../entities";
 import { longDate, pct, z } from "../format";
 import type { DataPack, Verdict } from "../types";
-import { withUnits } from "../events";
+import { releasedText } from "../events";
+import { whenText } from "../past-cases";
 
 export interface FactMove {
   ticker: string;
@@ -73,18 +74,11 @@ export function quizFacts(pack: DataPack): QuizFacts {
 
 const moveText = (m: FactMove) => `${m.ticker} ${pct(m.return)}${m.z === null ? "" : ` (z ${z(m.z)})`}`;
 
-function figure(v: number | string | null, unit: string | null): string | null {
-  if (v === null) return null;
-  return typeof v === "number" ? withUnits(v, unit) : v;
-}
-
 function eventText(e: FactEvent): string {
-  const actual = figure(e.actual, e.unit);
-  const expected = figure(e.expected, e.unit);
-  const head = e.time_et ? `${e.name} at ${e.time_et} ET` : e.name;
-  if (actual && expected) return `${head}: ${actual} against ${expected} expected`;
-  if (actual) return `${head}: ${actual}`;
-  return head;
+  const released = releasedText(e);
+  const at = whenText(e.time_et);
+  const head = at ? `${e.name} ${at}` : e.name;
+  return released ? `${head}: ${released}` : head;
 }
 
 export const QUIZ_PROMPTS = [

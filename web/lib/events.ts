@@ -46,6 +46,21 @@ export function withUnits(v: number | null | undefined, units: string | null | u
 /** EPS in dollars: "$1.10", "−$0.20" (the shared formatter, so a figure that prints as zero is "$0.00"). */
 export const dollars = (v: number | null | undefined): string => money(v);
 
+/**
+ * What came out for an event of the calendar, and the figure forecast before it: "EPS $2.10, the provider’s estimate
+ * was $1.95". It says whose number the estimate is, so it cannot be read as this site's own view. A company's results
+ * carry the data provider's estimate; for anything else the calendar does not say whose it is. Null before it is out.
+ */
+export function releasedText(e: { actual?: number | string | null; expected?: number | string | null; unit?: string | null }): string | null {
+  const eps = e.unit === "EPS";
+  const fig = (v: number | string | null | undefined): string | null =>
+    typeof v === "number" && Number.isFinite(v) ? (eps ? dollars(v) : withUnits(v, e.unit)) : typeof v === "string" && v.trim() ? v.trim() : null;
+  const actual = fig(e.actual), estimate = fig(e.expected);
+  if (actual === null) return null;
+  const head = eps ? `EPS ${actual}` : actual;
+  return estimate === null ? head : `${head}, the ${eps ? "provider’s estimate" : "estimate before the release"} was ${estimate}`;
+}
+
 /** The release's headline series, the one its direction comes from. */
 export function headlineRow(e: EventExplainer): OutcomeRow | null {
   const rows = e.outcome?.rows ?? [];
