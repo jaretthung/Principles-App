@@ -1,9 +1,20 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { LinkPending } from "./LinkPending";
 
 const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
+
+/**
+ * Scrolls the row, never the page, just as far as shows the whole word; a row that has nothing to scroll stays put.
+ * To the next whole pixel outwards: Safari's engine drops the fraction, which left the word cut by part of a pixel.
+ */
+function bringIntoRow(link: Element) {
+  const row = link.closest("ul")!, word = link.getBoundingClientRect(), seen = row.getBoundingClientRect();
+  if (word.left < seen.left) row.scrollLeft = Math.floor(row.scrollLeft - (seen.left - word.left));
+  else if (word.right > seen.right) row.scrollLeft = Math.ceil(row.scrollLeft + word.right - seen.right);
+}
 
 /**
  * The site's pages, the one on screen marked for sight and for a screen
@@ -18,6 +29,13 @@ const under = (path: string, base: string) => path === base || path.startsWith(`
  */
 export function SiteNav({ showCalls, showTutor = false }: { showCalls: boolean; showTutor?: boolean }) {
   const path = usePathname();
+  // In large text on a phone the bar scrolls sideways (globals.css). The page's own word is in view on every page, Back
+  // included, and so is the word with the focus: the browser scrolls to that one only when none of it shows.
+  const row = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const here = row.current?.querySelector('[aria-current="page"]');
+    if (here) bringIntoRow(here);
+  }, [path]);
   const links = [
     { href: "/morning", text: "Morning", current: under(path, "/morning"), wide: false },
     { href: "/", text: "Today", current: path === "/", wide: false },
@@ -31,7 +49,7 @@ export function SiteNav({ showCalls, showTutor = false }: { showCalls: boolean; 
   ];
   return (
     <nav className="site-nav" aria-label="Pages" data-testid="site-nav">
-      <ul className="site-nav__list">
+      <ul className="site-nav__list" ref={row} onFocus={(e) => bringIntoRow(e.target)}>
         {links.map((l) => (
           <li key={l.text} className={l.wide ? "site-nav__wide" : undefined}>
             <Link className="site-nav__link" href={l.href} prefetch={"prefetch" in l ? l.prefetch : undefined} aria-current={l.current ? "page" : undefined}>{l.text}<LinkPending /></Link>

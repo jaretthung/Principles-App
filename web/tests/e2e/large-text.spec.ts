@@ -51,15 +51,15 @@ for (const word of ["Today", "Latest day"]) {
           overlapping: ls.filter((_, i) => i > 0 && words[i]!.left < words[i - 1]!.right).map((l) => l.textContent),
           roomAtTheFoot: parseFloat(getComputedStyle(document.body).paddingBottom) - list.closest("nav")!.getBoundingClientRect().height,
           lastWhole: word(ls.at(-1)!).left >= 0 && word(ls.at(-1)!).right <= innerWidth,
+          thumb: ls.every((l) => l.getBoundingClientRect().width >= 44),
         };
       });
-      expect(bar, `${percent}%`).toEqual({ words: 5, overlapping: [], roomAtTheFoot: 0, lastWhole: true });
+      expect(bar, `${percent}%`).toEqual({ words: 5, overlapping: [], roomAtTheFoot: 0, lastWhole: true, thumb: true });
     }
   });
 }
 
-test("in large text the bottom menu starts at the page on screen", async ({ page, browserName }) => {
-  test.skip(browserName !== "chromium", "only Chromium is held to it: elsewhere the bar may start at its first word");
+test("in large text the bottom menu starts at the page on screen", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   // From the first drawing on, as a reader's own setting is.
   await page.route("**/industries", async (route) => {
@@ -72,3 +72,36 @@ test("in large text the bottom menu starts at the page on screen", async ({ page
   await expect(here).toHaveText("Industries");
   await expect(here).toBeInViewport({ ratio: 0.99 });
 });
+
+for (const percent of [150, 200]) {
+  test(`at ${percent}% the bottom menu keeps the page's word in view through a tap and Back, and the keyboard's word whole`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto("/morning");
+    await settled(page);
+    await largeText(page, percent);
+    const nav = page.getByTestId("site-nav"), links = nav.getByRole("link"), here = nav.locator('[aria-current="page"]');
+    const row = () => links.evaluateAll((ls) => {
+      const at = (l: Element) => { const r = l.getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5; };
+      return { here: ls.filter((l) => l.ariaCurrent === "page" && at(l)).map((l) => l.textContent), focus: ls.filter((l) => l === document.activeElement && at(l)).map((l) => l.textContent), whole: ls.filter(at).map((l) => l.textContent), down: scrollY };
+    });
+    // A tap on the last word where 60px of it show, 40px in: nearer the edge a mouse takes hold of the page's own
+    // scrollbar in WebKit on Linux, which a finger on a phone does not.
+    await page.evaluate(() => { const ul = document.querySelector(".site-nav__list")!; ul.scrollLeft = 0; const l = [...ul.querySelectorAll("a")].find((a) => a.textContent === "Industries")!; ul.scrollLeft = l.getBoundingClientRect().left - innerWidth + 60; });
+    expect((await row()).whole, "the last word is cut before the tap").not.toContain("Industries");
+    await page.mouse.click(280, 540);
+    await expect(here).toHaveText("Industries");
+    await expect.poll(async () => (await row()).here).toEqual(["Industries"]);
+    await page.goBack();
+    await expect(here).toHaveText("Morning");
+    await expect.poll(async () => (await row()).here).toEqual(["Morning"]);
+    // The keyboard, there and back; the page itself stays where it is.
+    const down = (await row()).down;
+    await links.first().focus();
+    for (const key of ["Tab", "Shift+Tab"]) {
+      for (const word of key === "Tab" ? ["Today", "Days", "Principles", "Industries"] : ["Principles", "Days", "Today", "Morning"]) {
+        await page.keyboard.press(key);
+        expect(await row(), `${key} to ${word}`).toMatchObject({ focus: [word], down });
+      }
+    }
+  });
+}
