@@ -735,6 +735,21 @@ thead th {
 th.n,
 td.n { text-align: right; white-space: nowrap; }
 
+/* A few named rows (components/RowsTable.tsx) with no room for their columns side by side, which is large text on a
+   phone (a plain 320px phone has 17.7rem): each row is a block, a line per figure under the row's name. */
+.rows { position: relative; container-type: inline-size; }
+@container (max-width: 17rem) {
+  .rows :is(table, tbody, tr, th) { display: block; }
+  .rows thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .rows tbody tr { padding-block: var(--space-2); border-bottom: 1px solid var(--rule); }
+  .rows tbody :is(th, td):nth-child(n) { width: auto; padding: 0; border-bottom: 0; } /* over .event-table's half-wide last column */
+  /* A figure with no room beside its label goes whole to the line under it. */
+  .rows td.n { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: var(--space-3); white-space: normal; text-align: left; }
+  /* A screen reader has the column's name from the head. A browser that does not know the empty alternative after the
+     slash drops that whole line, so the plain one stands before it: the name is then read twice, never missing. */
+  .rows td::before { content: attr(data-label); content: attr(data-label) / ""; flex: 1 1 4rem; color: var(--ink-2); font-size: var(--step--1); }
+}
+
 .macro {
   display: flex;
   flex-wrap: wrap;
@@ -882,6 +897,8 @@ td.n { text-align: right; white-space: nowrap; }
   font-weight: 650;
   white-space: nowrap;
 }
+/* In doubled text "3.2× usual volume" is longer than a phone's line. */
+.detail .card__move { white-space: normal; }
 .badge {
   display: inline-block;
   font-size: var(--step--1);
@@ -1055,7 +1072,7 @@ thead th.n { white-space: normal; }
   border-left: 1px solid var(--rule-strong);
 }
 
-.split { display: grid; gap: var(--space-1); }
+.split { display: grid; gap: var(--space-1); container-type: inline-size; }
 .split__row {
   display: grid;
   grid-template-columns: minmax(5.5rem, max-content) 1fr 4.25rem;
@@ -1078,6 +1095,11 @@ thead th.n { white-space: normal; }
 .split__bar--up { background: var(--up); }
 .split__bar--down { background: var(--down); }
 .split__bar--total { background: var(--ink); }
+/* Large text on a phone: a name and its figure share a line, and the bar has the full width under them. */
+@container (max-width: 15rem) {
+  .split__row { grid-template-columns: 1fr auto; row-gap: 0; }
+  .split__row > .track { grid-column: 1 / -1; grid-row: 2; }
+}
 
 .small-n {
   font-weight: 600;
@@ -1886,7 +1908,9 @@ html:has(dialog.detail[open]) { overflow: hidden; }
   text-decoration: none;
 }
 .detail__body { padding: var(--space-5) var(--space-4) var(--space-7); }
-.detail__body h2 { font-size: var(--step-2); }
+/* In doubled text a long word of a title, "(Employment", is wider than a 320px phone at the full size. Never under the
+   size of the text beneath it, however large that is set. */
+.detail__body h2 { font-size: max(1.25rem, min(var(--step-2), 14vw)); }
 .detail-card { border-top-width: 3px; }
 /* The card's gate, pinned at the sheet's foot while the explanation waits (practice mode): one bar, the same one, so
    "Record your call to see why" and "Show the explanation" stay in reach anywhere in the card. The gate takes no box
@@ -2364,9 +2388,9 @@ html[data-hide-why] .why-gate--inline:not([data-open]):not([data-shown]) > .why-
   font-size: var(--step--1);
 }
 .event-table { width: 100%; }
-/* "7,457 thousand, revised to 7,462 thousand" breaks between words: on one line it ran past a phone's edge. */
+/* "7,457 thousand, revised to 7,462 thousand" and "260 thousand" break between words: whole, they ran past a phone's edge. */
 .event-table :is(th, td):last-child { width: 50%; }
-.event-table td.n:last-child { white-space: normal; text-wrap: balance; }
+.event-table td.n { white-space: normal; text-wrap: balance; }
 
 
 /* ---------- Principles library ---------- */

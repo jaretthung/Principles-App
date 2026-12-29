@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { A11Y_TAGS } from "./a11y";
 import { largeText } from "./card-bar";
 import { settled } from "./settled";
 
@@ -77,6 +79,73 @@ for (const word of ["Today", "Latest day"]) {
     }
   });
 }
+
+/** How far an open card or release holds more than it shows: it scrolls down, so the page behind never grows with it. */
+const panelOver = (page: Page) => page.getByTestId("detail-panel").evaluate((d) => d.scrollWidth - d.clientWidth);
+
+test("an open card in large text: the split's bars go under their names, and no figure runs past the edge", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.addInitScript(() => localStorage.setItem("mca.hideWhy", "0")); // practice mode keeps the split shut
+  await page.goto("/days/2024-10-11?card=size-acn");
+  await settled(page);
+  const row = page.getByTestId("split-bar").locator(".split__row").first();
+  const under = () => row.evaluate((r) => r.querySelector(".track")!.getBoundingClientRect().top >= r.querySelector(".split__value")!.getBoundingClientRect().bottom - 1);
+  await expect(row).toBeVisible();
+  expect(await under(), "at the usual size the bar stands between the name and the figure").toBe(false);
+  for (const percent of [150, 200]) {
+    await largeText(page, percent);
+    expect.soft(await panelOver(page), `${percent}%`).toBe(0);
+    expect.soft(await under(), `${percent}%`).toBe(true);
+  }
+  await page.goto("/days/2024-12-03?card=volume-xlre");
+  await settled(page);
+  for (const percent of [150, 200]) {
+    await largeText(page, percent);
+    expect.soft(await panelOver(page), `"3.2× usual volume" at ${percent}%`).toBe(0);
+  }
+});
+
+// The build session's day of releases, on its own server (as in practice-answer.spec.ts). The jobs report has the longest
+// words in its cells, "178.3 thousand, revised to 180.5 thousand".
+const RELEASES = "http://localhost:3109/days/2023-12-19";
+/** How a table of named rows stands: as columns or as blocks, how far it runs past its own box, and what names its figures. */
+const rowsTable = (page: Page, table: string) => page.locator(table).evaluate((t) => {
+  const box = t.parentElement!.getBoundingClientRect(), words = document.createRange();
+  // The words on screen: a cell's first text, not the note for a screen reader after it.
+  const right = [...t.querySelectorAll("tbody :is(th, td)")].map((c) => { words.selectNodeContents(c.firstChild!); return words.getBoundingClientRect().right; });
+  const heads = [...t.querySelectorAll("thead th")].map((h) => h.textContent), row = t.querySelector("tbody tr")!, [name, first] = row.children;
+  return {
+    blocks: first!.getBoundingClientRect().top >= name!.getBoundingClientRect().bottom - 1,
+    over: Math.max(0, Math.round(Math.max(...right) - box.right)),
+    // What is printed before each figure: its column's head, word for word.
+    named: [...row.querySelectorAll("td")].every((d, i) => getComputedStyle(d, "::before").content.startsWith(JSON.stringify(heads[i + 1]))),
+  };
+});
+const COLUMNS = { blocks: false, over: 0, named: false };
+const BLOCKS = { blocks: true, over: 0, named: true };
+
+test("a release's numbers and the day's moves: columns while they fit, a block a row in large text, never past the edge", async ({ page }) => {
+  const jobs = '[data-testid="event-rows"]', moves = '[data-testid="day-moves"] table';
+  for (const [width, percent, as] of [[320, 100, COLUMNS], [390, 125, COLUMNS], [360, 125, BLOCKS], [320, 150, BLOCKS], [390, 200, BLOCKS], [320, 200, BLOCKS]] as const) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto(`${RELEASES}?event=jobs-2026-02-25`);
+    await settled(page);
+    await largeText(page, percent);
+    expect.soft(await rowsTable(page, jobs), `the jobs report at ${width}px, ${percent}%`).toEqual(as);
+    expect.soft(await panelOver(page), `its panel at ${width}px, ${percent}%`).toBe(0);
+    await page.goto(RELEASES);
+    await page.getByTestId("releases-summary").click();
+    await page.getByTestId("day-moves").locator("summary").click();
+    await largeText(page, percent);
+    expect.soft(await rowsTable(page, moves), `the day's moves at ${width}px, ${percent}%`).toEqual(as);
+    expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `the day page at ${width}px, ${percent}%`).toBeLessThanOrEqual(0);
+  }
+  // At 200%, still a table to a screen reader, its columns named once.
+  const table = page.locator(moves);
+  await expect(table.getByRole("columnheader")).toHaveText(["Instrument", "Move", "Times its usual daily swing"]);
+  await expect(table.getByRole("rowheader").first()).toHaveText("S&P 500 (SPY)");
+  expect((await new AxeBuilder({ page }).include(moves).withTags(A11Y_TAGS).analyze()).violations).toEqual([]);
+});
 
 /** The industries page at 200% from its first drawing on, as a reader's own setting is. */
 async function openIndustriesAt200(page: Page) {

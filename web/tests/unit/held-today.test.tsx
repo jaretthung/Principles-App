@@ -415,7 +415,7 @@ describe("held today: one day, three ways", () => {
 describe("held today: the day's moves", () => {
   const band = (sec: EventExplainers, tickers: string[]) =>
     renderToStaticMarkup(<EventsBand section={sec} date={devDate} held={new Set(tickers)} />);
-  const rowsIn = (html: string) => [...html.matchAll(/<tr[^>]*>\s*<th scope="row">([\s\S]*?)<\/th>/g)].map((m) => text(m[1]!));
+  const rowsIn = (html: string) => [...html.matchAll(/<tr[^>]*>\s*<th scope="row"[^>]*>([\s\S]*?)<\/th>/g)].map((m) => text(m[1]!));
 
   it("a held row is left out and named under the table", () => {
     const sec = devSection();
