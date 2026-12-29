@@ -447,8 +447,8 @@ describe("held today: events and reactions", () => {
     const before = events(b.data_pack);
     expect(before).not.toContain("reaction-held");
     const html = events({ ...b.data_pack, data_quality: [{ ticker, return: null, reason: "no close today" }] });
-    const row = html.match(new RegExp(`<tr[^>]*><th scope="row">${ticker}(?:<span[^>]*>[^<]*</span>)?</th>[\\s\\S]*?</tr>`))![0];
-    expect(row).toContain('<td colSpan="3" data-testid="reaction-held">Price held back until confirmed</td>');
+    const row = html.match(new RegExp(`<tr[^>]*><th scope="row"[^>]*>${ticker}(?:<span[^>]*>[^<]*</span>)?</th>[\\s\\S]*?</tr>`))![0];
+    expect(row).toContain('<td role="cell" colSpan="3" data-testid="reaction-held">Price held back until confirmed</td>');
     expect(row).not.toMatch(/%/);
   });
 });

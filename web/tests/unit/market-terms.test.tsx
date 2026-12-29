@@ -109,7 +109,7 @@ describe("the analogs table opens the same entries, by feature key", () => {
   it("the 1-day 10-year yield, the high-yield spread and the dollar rows, each once", () => {
     const s = referenceSections(pack, DAY).find((x) => x.id === "analogs")!;
     const html = renderToStaticMarkup(<>{s.body}</>);
-    const rowHtml = (key: string) => html.match(new RegExp(`<tr data-feature="${key}">([\\s\\S]*?)</tr>`))![1]!;
+    const rowHtml = (key: string) => html.match(new RegExp(`<tr [^>]*data-feature="${key}">([\\s\\S]*?)</tr>`))![1]!;
     expect(terms(rowHtml("y10_chg_1d_bp"))).toEqual(["treasury-yield"]);
     expect(terms(rowHtml("y10_chg_20d_bp"))).toEqual([]); // first use in the section only
     expect(terms(rowHtml("hy_oas"))).toEqual(["credit-spread"]);

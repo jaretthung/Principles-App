@@ -125,7 +125,7 @@ describe("provisional news shares (news.provisional)", () => {
   it("marks the news check in “Tests and flags by check”, and nothing else there", () => {
     const html = renderToStaticMarkup(<ChancePanel chance={withNews(prov).chance} news={prov} />);
     expect(html.match(/data-testid="news-provisional"/g)).toHaveLength(1);
-    expect(html).toContain('<th scope="row">News spike <span class="chip chip--provisional" data-testid="news-provisional">Provisional</span></th>');
+    expect(html).toContain('<th scope="row" role="rowheader">News spike <span class="chip chip--provisional" data-testid="news-provisional">Provisional</span></th>');
     expect(renderToStaticMarkup(<ChancePanel chance={withNews(prov).chance} news={{ check: "ran" }} />)).not.toContain("news-provisional");
   });
 

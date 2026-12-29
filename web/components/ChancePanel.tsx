@@ -3,7 +3,7 @@ import { ProvisionalMark } from "@/components/NewsCoverage";
 import { flagsVsChance, num } from "@/lib/format";
 import { CHECK_LABELS } from "@/lib/describe";
 import { VERDICT, aboutExpected } from "@/lib/verdict";
-import { ScrollBox } from "@/components/ScrollBox";
+import { RowsTable } from "@/components/RowsTable";
 import { capFirst } from "@/lib/events";
 
 /**
@@ -53,32 +53,15 @@ export function ChancePanel({ chance, hasCards = false, news }: { chance: Chance
           <li><span className="swatch" /> Not flagged ({num(tests - flags, 0)})</li>
         </ul>
 
-        <ScrollBox label="Tests and flags by check">
-          <table>
-            <caption className="visually-hidden">Tests, flags and flags expected by chance, for each check</caption>
-            <thead>
-              <tr>
-                <th scope="col">Check</th>
-                <th scope="col" className="n">Tests</th>
-                <th scope="col" className="n">Flags</th>
-                <th scope="col" className="n">Expected by chance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(chance.by_check).map(([key, c]) => (
-                <tr key={key}>
-                  <th scope="row">
-                    {CHECK_LABELS[key] ?? key}
-                    {key === "news_spike" && <> <ProvisionalMark news={news} /></>}
-                  </th>
-                  <td className="n">{num(c.tests, 0)}</td>
-                  <td className="n">{num(c.flags, 0)}</td>
-                  <td className="n">{num(c.expected, 1)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollBox>
+        <RowsTable
+          region="Tests and flags by check" room="15.6rem" caption="Tests, flags and flags expected by chance, for each check"
+          heads={["Check", "Tests", "Flags", "Expected by chance"]}
+          rows={Object.entries(chance.by_check).map(([key, c]) => ({
+            key,
+            name: <>{CHECK_LABELS[key] ?? key}{key === "news_spike" && <> <ProvisionalMark news={news} /></>}</>,
+            cells: [num(c.tests, 0), num(c.flags, 0), num(c.expected, 1)],
+          }))}
+        />
       </details>
     </section>
   );

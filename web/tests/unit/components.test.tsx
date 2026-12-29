@@ -291,18 +291,18 @@ describe("the day at a glance", () => {
     expect([s.id, s.title]).toEqual(["glance", "The day at a glance"]);
     expect(s.hint).toMatch(/^SPY [+−]/);
     const html = renderToStaticMarkup(<>{s.body}</>);
-    expect(html).toMatch(/<table aria-labelledby="glance-title">/);
+    expect(html).toMatch(/<table role="table" aria-labelledby="glance-title">/);
     expect(html.match(/aria-labelledby="glance-title"/g)).toHaveLength(2); // the scroll region and the table
     expect(html.match(/role="region"/g)).toHaveLength(1);
-    expect(html).toContain('<th scope="col">Ticker</th>');
-    expect(html).toContain('<th scope="row">SPY</th>');
+    expect(html).toContain('<th scope="col" role="columnheader">Ticker</th>');
+    expect(html).toContain('<th scope="row" role="rowheader">SPY</th>');
   });
   it("a fund on the industries board links to its row there, saying which day the link sat on (lib/entities.ts); any other ticker stays plain", () => {
     const pack = fixtures.briefs[0]!.data_pack as unknown as DataPack;
     const [on, off] = [pack.glance[1]!.ticker, pack.glance[0]!.ticker];
     const html = renderToStaticMarkup(<>{Glance({ rows: pack.glance, macro: pack.macro_glance, date: pack.date, funds: new Set([on]) }).body}</>);
-    expect(html).toContain(`<th scope="row"><a data-testid="fund-link" data-ticker="${on}" href="${hrefFor({ kind: "fund", ticker: on, from: pack.date }).replaceAll("&", "&amp;")}">${on}</a></th>`);
-    expect(html).toContain(`<th scope="row">${off}</th>`);
+    expect(html).toContain(`<th scope="row" role="rowheader"><a data-testid="fund-link" data-ticker="${on}" href="${hrefFor({ kind: "fund", ticker: on, from: pack.date }).replaceAll("&", "&amp;")}">${on}</a></th>`);
+    expect(html).toContain(`<th scope="row" role="rowheader">${off}</th>`);
     expect(html.match(/data-testid="fund-link"/g)).toHaveLength(1);
   });
 });
