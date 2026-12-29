@@ -360,14 +360,14 @@ a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 12
   .site-header__inner { column-gap: var(--space-3); }
 }
 /* Large text on a phone: a fifth of the bar no longer holds the longest word (4rem with its side room), so each word
-   takes the room it needs, on one line, and the bar scrolls sideways when they don't all fit, starting at the page on
-   screen where the browser can. */
+   takes the room it needs, on one line, and the bar scrolls sideways when they don't all fit. The page on screen is in
+   view from the first drawing where the browser can do that, and from the page's script everywhere (SiteNav.tsx). */
 @container (max-width: 19.99rem) {
   .site-nav__list { overflow-x: auto; scrollbar-width: none; }
   .site-nav__list > li { flex: 1 0 auto; }
   .site-nav__list > li:has([aria-current="page"]) { scroll-initial-target: nearest; }
   /* The words stand further apart as they grow; up to 125% they stay close, and all five still fit. */
-  .site-nav__link { display: flex; padding-inline: max(4px, 1rem - 16px); white-space: nowrap; }
+  .site-nav__link { display: flex; min-width: 44px; padding-inline: max(4px, 1rem - 16px); white-space: nowrap; }
   .site-nav__link:focus-visible { outline-offset: -3px; }
 }
 /* A tablet the pages' row nearly fills: tighter links, so the name, the pages and the magnifier stay one row at 768px. */
