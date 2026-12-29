@@ -253,6 +253,9 @@ a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 12
 .search-link + .account { margin-left: 0; }
 /* Your calls on a phone, after the magnifier (CallsLink, components/SiteNav.tsx); on a wide screen the nav lists it instead. */
 .calls-link { display: none; }
+/* An empty drawing that lets Safari's engine draw the page early (app/layout.tsx). At the top corner, so that it never
+   makes the page longer or wider; not display: none, which would leave it uncounted. */
+.first-drawing { position: absolute; top: 0; left: 0; pointer-events: none; }
 /* The page's foot: on a phone only, above the tab bar. Terms and the account line, which the header row has no room
    for. On a wide screen the nav and the header hold both. */
 .site-footer { display: none; }
