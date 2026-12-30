@@ -1063,6 +1063,35 @@ for (const [width, height] of [[667, 375], [844, 390], [932, 430], [1280, 600]] 
   });
 }
 
+/** The spaces down an open pop-up, in px: between its name, its words and its row of controls, and below that row. The words themselves are measured: a stretched row's box would hide them. */
+const spaces = (pop: Locator) => pop.evaluate((p) => {
+  const words = document.createRange();
+  const parts = [...p.querySelectorAll(".gloss-pop__name, .gloss-pop__short, .gloss-pop__read")].map((e) => { words.selectNodeContents(e); return words.getBoundingClientRect(); });
+  const all = [...parts, p.querySelector(".gloss-pop__links button")!.getBoundingClientRect(), { top: p.getBoundingClientRect().bottom }];
+  return { between: all.slice(1).map((r, i) => Math.round(r.top - (all[i] as DOMRect).bottom)), tall: Math.round(p.getBoundingClientRect().height) };
+});
+for (const [width, height] of [[390, 844], [1280, 800]] as const) {
+  test(`at ${width} by ${height} an open pop-up is as tall as its words, with no wide gap between them`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(PAIR);
+    await settled(page);
+    const said: string[] = [];
+    for (const id of TERMS) {
+      const { pop } = await openTermAt(page, id, 0.4);
+      const now = await spaces(pop);
+      expect(now.between.length, "name, two texts, controls, foot").toBe(4);
+      expect.soft(now.between.slice(0, -1).filter((gap) => gap > 16), `${id}: gaps over 1rem among ${now.between.join(", ")}`).toEqual([]);
+      expect.soft(now.between.at(-1), `${id}: below its controls`).toBeLessThanOrEqual(20); // its own padding and border
+      // Only told, after all that is judged: how tall this browser makes it when its rows are left to stretch.
+      await pop.evaluate((p) => { p.style.alignContent = "normal"; });
+      said.push(`${id} ${now.tall}px, left to stretch ${(await spaces(pop)).tall}px`);
+      await page.keyboard.press("Escape");
+      await expect(pop).toHaveCount(0);
+    }
+    console.log(`a pop-up's height at ${width} by ${height}, ${test.info().project.name}: ${said.join("; ")}`);
+  });
+}
+
 // By keyboard a pop-up is the next stop after its term, not something down the page; a tap beside it closes it.
 test("Tab goes from a term into its open pop-up, and a tap outside closes it", async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
