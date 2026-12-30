@@ -333,8 +333,9 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         <WhenMoved card={card} pack={pack} retime={retime} at={at} />
       </section>
 
-      {pack && <LatelyFacts card={card} date={pack.date} name={name} id={id} />}
+      {/* What is of this one day stands together: the other markets, then the months up to it. */}
       {pack && <OtherMarkets pack={pack} id={id} breadth={breadthOf(card, pack)} told={rows.some((r) => r.z !== null)} />}
+      {pack && <LatelyFacts card={card} date={pack.date} name={name} id={id} />}
 
       {/*
         History: a few past days one by one, then what followed every
