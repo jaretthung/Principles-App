@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { configOrError } from "@/lib/config";
@@ -7,10 +8,10 @@ import { BRIEF_DAYS, readIndustries } from "@/lib/boards-read";
 import { delta, longDate, num } from "@/lib/format";
 import { fundRowId, hrefFor } from "@/lib/entities";
 import {
-  DRIVERS, GROUP_TEXT, LOW_R2, OVERLAP_TEXT, RETURN_HEAD, RETURN_KEYS, SCORED_KEYS, OTHER_LENGTH_TEXT, UNRANKED_TEXT, WINDOWS, basisText, betaText,
+  DRIVERS, GROUP_TEXT, LOW_R2, OVERLAP_TEXT, RETURN_HEAD, SCORED_KEYS, OTHER_LENGTH_TEXT, UNRANKED_TEXT, WINDOWS, basisText, betaText,
   closesWords, columnHistory, driverGroups, driverTodayText, driverTypicalText, fieldText, greyRule, grouped, hasCloses, hasDriverView,
   hasScores, isScored, levelsWords, listedMissing, missingText, pctileText, targetText,
-  pricePath, queryHref, r2Percent, rarityAt, rarityWords, readQuery, retText, sensState, sessionDay, sensWords, sessionsRange, shownQuery, unitParts, unitWords, unusualCell,
+  pricePath, queryHref, r2Percent, rarityAt, rarityWords, readQuery, retText, returnKeys, sensState, sessionDay, sensWords, sessionsRange, shownAgainst, shownColumn, shownQuery, unitParts, unitWords, unusualCell,
   unusualNotes, unusualWords, windowN, windowText, withUnit, signAttr, UNIT_DIGITS, BETA_DIGITS, PER_TYPICAL_DIGITS, type Driver, type DriverRow, type Fund, type Ratio, type GreyRule, type IndustryBoard, type Query, type SensState,
   type ReturnKey,
 } from "@/lib/industries";
@@ -26,7 +27,7 @@ export function generateMetadata(): Metadata {
   return { title: "error" in configOrError() ? "Not set up" : "Industries and commodities" };
 }
 
-type Props = { searchParams: Promise<{ view?: string; sort?: string; window?: string; driver?: string; fund?: string; from?: string }> };
+type Props = { searchParams: Promise<{ view?: string; sort?: string; window?: string; driver?: string; fund?: string; from?: string; column?: string; against?: string }> };
 
 // A non-breaking hyphen: a narrow column must not split "10-" from "year".
 const DRIVER_HEAD: Record<string, string> = { y10: "10\u2011year yield", oil: "Oil", dollar: "Dollar", credit: "Credit" };
@@ -46,6 +47,31 @@ function Toggle({ label, options, wide }: { label: string; options: { href: stri
         <Link key={o.href} href={o.href} scroll={false} className="toggle__opt" aria-current={o.on ? "true" : undefined}>{o.text}</Link>
       ))}
     </nav>
+  );
+}
+
+/**
+ * A table with too little room for all its columns, which is large text on a phone, shows one beside the names, and
+ * these links say which and pick another. Where the columns fit (.onecol in globals.css says how much room that is) all
+ * of them are there and the links are not. A column not shown is marked data-off by the table's cells.
+ */
+function OneColumn({ label, shown, columns, children }: {
+  label: string; shown: string; columns: { key: string; text: string; href: string }[]; children: ReactNode;
+}) {
+  const i = columns.findIndex((c) => c.key === shown);
+  return (
+    <div className="onecol">
+      <nav className="onecol__switch" aria-label={label} data-testid="column-switch">
+        <p>Showing {columns[i]!.text}, column {i + 1} of {columns.length}.</p>
+        {/* Always in the same order, so the link just used stays where it is, with the focus on it. */}
+        <ul>
+          {columns.map((c) => (
+            <li key={c.key}><Link href={c.href} scroll={false} aria-current={c.key === shown ? "true" : undefined}>{c.text}</Link></li>
+          ))}
+        </ul>
+      </nav>
+      {children}
+    </div>
   );
 }
 
@@ -97,7 +123,7 @@ function Ratios({ board }: { board: IndustryBoard }) {
 }
 
 /** A return column's head; in the "How unusual" view it says what the main figure is, and sorts only where the counts rank. */
-function SortHead({ k, q, unit, sortable }: { k: ReturnKey; q: Query; unit: string; sortable: boolean }) {
+function SortHead({ k, q, unit, sortable, off }: { k: ReturnKey; q: Query; unit: string; sortable: boolean; off?: "" }) {
   const on = q.sort === k;
   const unusual = q.view === "unusual";
   // A no-break space keeps "1 day" whole in a narrow column; "Year to date" may wrap.
@@ -105,9 +131,9 @@ function SortHead({ k, q, unit, sortable }: { k: ReturnKey; q: Query; unit: stri
   const what = unusual ? "days as extreme" : null;
   return (
     // Counts run fewest first (most unusual first): ascending; returns run largest first: descending.
-    <th scope="col" className="n" aria-sort={on ? (unusual ? "ascending" : "descending") : undefined}>
+    <th scope="col" className="n" data-off={off} aria-sort={on ? (unusual ? "ascending" : "descending") : undefined}>
       {sortable ? (
-        <Link href={queryHref(q, { sort: on ? null : k }, "#returns-title")} scroll={false} className="sort">
+        <Link href={queryHref(q, { sort: on ? null : k, column: k }, "#returns-title")} scroll={false} className="sort">
           {name}{on && <span aria-hidden="true"> ↓</span>}
           <span className="visually-hidden">
             {what ? `, ${what}` : ""}
@@ -170,14 +196,14 @@ function SparkCell({ f, board }: { f: Fund; board: IndustryBoard }) {
 }
 
 /** One return cell: the stored return, or in the "How unusual" view the stored count with the return under it. */
-function ReturnCell({ f, k, q, unit, n, marks = false }: {
-  f: Fund; k: ReturnKey; q: Query; unit: string; n: number | undefined; marks?: boolean;
+function ReturnCell({ f, k, q, unit, n, marks = false, off }: {
+  f: Fund; k: ReturnKey; q: Query; unit: string; n: number | undefined; marks?: boolean; off?: "";
 }) {
   if (q.view !== "unusual") {
     const x = (q.view === "rel" ? f.rel_spy : f.ret)[k];
     const [fig, u] = unitParts(x, unit);
     return (
-      <td className="n" data-sign={signAttr(x, UNIT_DIGITS)}>
+      <td className="n" data-off={off} data-sign={signAttr(x, UNIT_DIGITS)}>
         {fig}{u && <span className="funds__u">{u}</span>}
       </td>
     );
@@ -186,7 +212,7 @@ function ReturnCell({ f, k, q, unit, n, marks = false }: {
   const ret = withUnit(f.ret[k], unit);
   const at = marks ? rarityAt(s, (why) => console.warn(`[industries] ${f.ticker} ${k}: ${why}, no mark`)) : null;
   return (
-    <td className="n unusual" data-state={f.basis_stale ? "stale" : s ? undefined : "na"} data-testid="unusual-cell">
+    <td className="n unusual" data-off={off} data-state={f.basis_stale ? "stale" : s ? undefined : "na"} data-testid="unusual-cell">
       <span aria-hidden="true">
         {unusualCell(s, n)}
         <span className="unusual__ret">{ret}</span>
@@ -215,7 +241,9 @@ function Returns({ board, q, date, cards }: { board: IndustryBoard; q: Query; da
   // Sorted on a column where some count is over a history of another length: that fund is listed last, and why.
   const otherLength = unusual && q.sort !== null && isScored(q.sort) && hist.get(q.sort)!.uneven;
   // Year to date has no score: the "How unusual" view leaves its column out and says so once.
-  const keys: readonly ReturnKey[] = unusual ? SCORED_KEYS : RETURN_KEYS;
+  const keys = returnKeys(q.view);
+  const shown = shownColumn(q);
+  const off = (k: ReturnKey) => (k === shown ? undefined : "");
   const cols = 1 + keys.length + (spark ? 1 : 0);
   const notes = board.funds.flatMap((f) => [
     ...(basisText(f) ? [`${f.label} (${f.ticker}): ${basisText(f)}`] : []),
@@ -237,12 +265,14 @@ function Returns({ board, q, date, cards }: { board: IndustryBoard; q: Query; da
             : `Each fund’s return, in ${unitWords(board.units.ret)}.`}
         {q.sort ? ` Sorted by ${RETURN_HEAD[q.sort].toLowerCase()}, ${unusual ? "most unusual" : "largest"} first, within each group.` : ""}
       </p>
+      <OneColumn label="Column of Returns shown" shown={shown}
+        columns={keys.map((k) => ({ key: k, text: RETURN_HEAD[k], href: queryHref(q, { column: k }, "#returns-title") }))}>
       <ScrollBox labelledBy="returns-title">
         <table className="funds" data-testid="returns-table" data-view={q.view}>
           <thead>
             <tr>
               <th scope="col">Fund</th>
-              {keys.map((k) => <SortHead key={k} k={k} q={q} unit={unit?.trim() ?? ""} sortable={sortable(k)} />)}
+              {keys.map((k) => <SortHead key={k} k={k} q={q} unit={unit?.trim() ?? ""} sortable={sortable(k)} off={off(k)} />)}
               {spark && (
                 <th scope="col" className="funds__spark" data-testid="spark-head">
                   Closes, past {num(board.sessions_60!.length, 0)} sessions
@@ -260,7 +290,7 @@ function Returns({ board, q, date, cards }: { board: IndustryBoard; q: Query; da
                   <NameCell f={f} target={q.fund === f.ticker ? targetText(date, q.from) : undefined}
                     card={cards.has(f.ticker) ? { date, id: cards.get(f.ticker)! } : undefined} />
                   {keys.map((k) => (
-                    <ReturnCell key={k} f={f} k={k} q={q} unit={unusual ? board.units.ret ?? "" : unit ?? ""} n={isScored(k) ? hist.get(k)!.n : undefined} marks={marks} />
+                    <ReturnCell key={k} f={f} k={k} q={q} unit={unusual ? board.units.ret ?? "" : unit ?? ""} n={isScored(k) ? hist.get(k)!.n : undefined} marks={marks} off={off(k)} />
                   ))}
                   {spark && <SparkCell f={f} board={board} />}
                 </tr>
@@ -269,6 +299,7 @@ function Returns({ board, q, date, cards }: { board: IndustryBoard; q: Query; da
           ))}
         </table>
       </ScrollBox>
+      </OneColumn>
       {unusual && (
         <>
           {marks && (
@@ -287,7 +318,11 @@ function Returns({ board, q, date, cards }: { board: IndustryBoard; q: Query; da
           {otherLength && <p className="footnote" data-testid="other-length-note">{OTHER_LENGTH_TEXT}</p>}
         </>
       )}
-      {spark && <p className="footnote funds__spark-note" data-testid="spark-note">Each line is on its own scale: read its shape, not its height against another row’s.</p>}
+      {spark && (
+        <div className="funds__spark-box">
+          <p className="footnote funds__spark-note" data-testid="spark-note">Each line is on its own scale: read its shape, not its height against another row’s.</p>
+        </div>
+      )}
       {notes.map((n) => <p key={n} className="quiet-line" data-testid="fund-note">{n}</p>)}
     </section>
   );
@@ -374,16 +409,20 @@ function SensGrid({ board, q, rule, n, states }: {
   board: IndustryBoard; q: Query; rule: GreyRule; n: number | null; states: Map<string, SensState>;
 }) {
   const groups = grouped(board.funds, { ...q, sort: null });
+  const shown = shownAgainst(q);
+  const off = (d: Driver) => (d === shown ? undefined : "");
   return (
     <>
       <SensKey rule={rule} n={n} />
+      <OneColumn label="Column of the table shown" shown={shown}
+        columns={DRIVERS.map((d) => ({ key: d, text: DRIVER_HEAD[d]!, href: queryHref(q, { against: d }, "#sens-title") }))}>
       <ScrollBox labelledBy="sens-title">
         <table className="funds funds--sens" data-testid="sens-table" data-window={q.window} data-rule={rule.kind}>
           <thead>
             <tr>
               <th scope="col">Fund</th>
               {DRIVERS.map((d) => (
-                <th key={d} scope="col" className="n">
+                <th key={d} scope="col" className="n" data-off={off(d)}>
                   {DRIVER_COL[d] ?? DRIVER_HEAD[d]}
                   <span className="funds__unit">{board.units[d]}</span>
                 </th>
@@ -403,11 +442,11 @@ function SensGrid({ board, q, rule, n, states }: {
                     const own = state !== "few" && state !== "na" && s && n !== null && s.n !== n;
                     return (
                       <td key={d} className="n sens" data-state={state}
-                        data-sign={state === "clear" ? signAttr(s?.beta, BETA_DIGITS) : undefined}>
+                        data-sign={state === "clear" ? signAttr(s?.beta, BETA_DIGITS) : undefined} data-off={off(d)}>
                         <span aria-hidden="true">
                           {state === "few" ? <span className="sens__few">too few (n = {num(s?.n, 0)})</span>
                             : state === "na" ? <span className="sens__few">not available</span> : (
-                              <>{betaText(s!.beta)}<span className="sens__r2">r² {num(s!.r2, 2)}{own ? `, n = ${num(s!.n, 0)}` : ""}</span></>
+                              <>{betaText(s!.beta)}<span className="sens__r2"><span>r² {num(s!.r2, 2)}{own ? "," : ""}</span>{own && <> <span>n = {num(s!.n, 0)}</span></>}</span></>
                             )}
                         </span>
                         <span className="visually-hidden">{sensWords(s, board.units[d] ?? "", state, rule)}</span>
@@ -420,6 +459,7 @@ function SensGrid({ board, q, rule, n, states }: {
           ))}
         </table>
       </ScrollBox>
+      </OneColumn>
     </>
   );
 }
