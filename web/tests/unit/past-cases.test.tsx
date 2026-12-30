@@ -8,11 +8,13 @@ import earningsFixture from "@/fixtures/past-case-earnings.json";
 import caseStudiesFixture from "@/fixtures/case-studies.json";
 import type { Card, PastCase, PastCases as Cases, PriceHistory } from "@/lib/types";
 import {
-  CAUSE_STATE_TEXT, PLOT, caseKey, causeState, endOf, eventLine, fundLine, moveLine, outcomeLines, outcomeWords, pathOf,
+  CAUSE_STATE_TEXT, PLOT, caseKey, causeState, drawsHistory, endOf, eventLine, fundLine, moveLine, outcomeLines, outcomeWords, pathOf,
   relationText, scaleFor, selectedIndex, sessionText, tickText, valueText, whenText, historyScale, logTicks, historyPath,
-  markerCaseKey, ofLatest, shareText, citedText, researchedCause, researchedLine, type CaseStudy,
+  markerCaseKey, marksOn, ofLatest, shareText, citedText, researchedCause, researchedLine, type CaseStudy,
 } from "@/lib/past-cases";
 import { CASE_STUDY_SELECT, selectRow } from "@/lib/case-studies";
+import { APART_DAYS, SimilarTrigger } from "@/components/SimilarTrigger";
+import { CardDetail as CardView } from "@/components/CardView";
 import { PastCases } from "@/components/PastCases";
 import { Segments } from "@/components/Segments";
 import { MINUS } from "@/lib/format";
@@ -473,5 +475,63 @@ describe("past cases: the long chart", () => {
     expect(html.match(/<tr>/g)!.length).toBeGreaterThanOrEqual(h.markers.length);
     expect(t).toContain(`All ${h.markers.length} similar days on this chart`);
     expect(html).not.toMatch(/undefined|NaN|\[object Object\]/);
+  });
+});
+
+describe("the chart's marks and the days counted under it: two numbers, each said to be what it is", () => {
+  const packs = [...days.map((d) => ({ date: d.date, cards: d.data_pack.cards })), { date: "2026-11-24", cards: realCards }];
+  const both = packs.flatMap(({ date, cards }) =>
+    cards.filter((c) => c.similar_trigger && drawsHistory(c.chart?.history, c.ticker)).map((c) => ({ date, c, t: c.similar_trigger!, h: c.chart!.history! })));
+  const page = (date: string, c: Card) => text(renderToStaticMarkup(<CardView card={c} rank={1} status="stats_only" date={date} />));
+  const LEFT_OUT = "less than 20 trading days after one already counted is left out, because days that close together are not separate cases.";
+
+  it("agree on every stored card: the block names the chart's number, and why its own is lower", () => {
+    let differ = 0;
+    for (const { date, c, t, h } of both) {
+      const html = page(date, c);
+      const n = marksOn(h).length;
+      expect(html, c.id).toMatch(new RegExp(`All ${n} similar days on this chart`));
+      expect(html, c.id).not.toMatch(/all matching|every day that matched|a few individual days/i);
+      if (n === t.n_matches) {
+        expect(html, c.id).toMatch(new RegExp(`: ${n} past days since \\d{4}, the latest on \\w{3} \\d+, \\d{4}\\. `));
+        expect(html, c.id).not.toContain("already counted");
+      } else {
+        differ++;
+        expect(html, c.id).toMatch(new RegExp(`: ${n} past days since \\d{4}\\. ${t.n_matches} are counted here, the latest of them on \\w{3} \\d+, \\d{4}: a day ${LEFT_OUT}`));
+      }
+    }
+    expect([both.length, differ]).toEqual([17, 13]);
+  });
+
+  it("follow from one another: the marks, thinned by the rule the sentence gives, are the days counted", () => {
+    // Weekdays stand for trading days: the packs carry no list of holidays.
+    const weekday = (d: string) => { const n = Date.parse(d) / 864e5 + 3; return Math.floor(n / 7) * 5 + Math.min(n % 7, 5); };
+    for (const { c, t, h } of both) {
+      const marked = marksOn(h).map((k) => k.m.date).sort();
+      const kept: string[] = [];
+      for (const d of marked) if (!kept.length || weekday(d) - weekday(kept.at(-1)!) >= APART_DAYS) kept.push(d);
+      expect(kept.length, c.id).toBe(t.n_matches);
+      expect(marked[0], c.id).toBe(t.first_date);
+      for (const d of t.dates) expect(marked, c.id).toContain(d);
+    }
+  });
+
+  it("the 20 is the analyst's own, and the pack is made with it", () => {
+    const src = (f: string) => readFileSync(new URL(`../../../analyst/src/mca/${f}`, import.meta.url), "utf8");
+    const gaps = [...src("stats/analogs.py").matchAll(/^def similar_move(?:_z)?\([^)]*?min_gap: int = (\d+)/gm)].map((m) => Number(m[1]));
+    expect(gaps).toEqual([APART_DAYS, APART_DAYS]);
+    expect(src("pipeline.py")).toContain("analogs.similar_move(rets[t], asof)");
+  });
+
+  it("says what fits when one day is counted, and when no chart gives the other number", () => {
+    const { t } = both.find(({ c }) => c.id === "size-txn")!;
+    const line = (trigger: typeof t, marked?: number) =>
+      /data-testid="trigger-count">([^<]*)</.exec(renderToStaticMarkup(<SimilarTrigger trigger={trigger} subject="TXN" check="size" headingId="t" marked={marked} />))![1]!;
+    const one = { ...t, n_matches: 1, dates: ["2008-10-15"], first_date: "2008-10-15", cases: [] };
+    expect(line(one, 3)).toContain(`: 3 past days since 2008. 1 is counted here, on Oct 15, 2008: a day ${LEFT_OUT}`);
+    expect(line(one, 1)).toMatch(/: 1 past day since 2008, on Oct 15, 2008\.$/);
+    for (const marked of [undefined, 21]) {
+      expect(line(t, marked)).toMatch(new RegExp(`: 22 past days counted since 2002, the latest of them on Nov 5, 2026\\. A day ${LEFT_OUT}$`));
+    }
   });
 });

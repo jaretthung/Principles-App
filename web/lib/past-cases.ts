@@ -5,7 +5,7 @@
  * Pure: the words for every state, and the chart's geometry, so the unit
  * tests read them directly and the server renders the chart with no script.
  */
-import type { CaseEarnings, CaseEvent, CaseWindow, PastCase } from "./types";
+import type { CaseEarnings, CaseEvent, CaseWindow, PastCase, PriceHistory } from "./types";
 import { CAUSE_TYPES, type Basis, type CauseType, type Segment, type WrittenSource } from "./written";
 import { NA, delta, dollars, longDate, mediumDate, movedBy, num, pct } from "./format";
 import { ITS_SWING, ONE_DAY_SWING, movedTimesText, timesText } from "./swings";
@@ -483,6 +483,21 @@ export function ofLatest(closes: number[]): number[] {
   const last = closes[closes.length - 1];
   return typeof last === "number" && Number.isFinite(last) && last > 0 ? closes.map((v) => (v / last) * 100) : [];
 }
+
+/** The long chart's marks: a marked day whose point is on the line. The chart draws them and the block under it says how many. */
+export function marksOn(history: PriceHistory): { m: PriceHistory["markers"][number]; i: number; close: number }[] {
+  const closes = ofLatest(history.closes);
+  const at = new Map(history.dates.map((d, i) => [d, i] as const));
+  return history.markers.flatMap((m) => {
+    const i = at.get(m.point);
+    const close = i === undefined ? undefined : closes[i];
+    return i === undefined || close === undefined ? [] : [{ m, i, close }];
+  });
+}
+
+/** Whether a card's long chart is drawn: it stands with the past cases, and needs a line to mark. */
+export const drawsHistory = (history: PriceHistory | null | undefined, ticker: string | null | undefined): history is PriceHistory =>
+  Boolean(history && ticker && history.dates.length > 1);
 
 /** "1,000%", "20%", "0.05%": a tick on the long chart. */
 export const shareText = (v: number): string =>

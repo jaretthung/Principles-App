@@ -11,7 +11,7 @@ import { explanationFor } from "@/lib/explanation";
 import { Explanation } from "./Explanation";
 import { SimilarTrigger } from "./SimilarTrigger";
 import { PastCases } from "./PastCases";
-import type { CaseStudy } from "@/lib/past-cases";
+import { drawsHistory, marksOn, type CaseStudy } from "@/lib/past-cases";
 import { SplitBar } from "./SplitBar";
 import { Segments } from "./Segments";
 import { WrittenWhy } from "./WrittenBrief";
@@ -239,6 +239,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   // Under the sentence for the move; what its size was measured against goes under how rare it was.
   const spansChange = spans?.change ? <p className="card__spans" data-testid="card-spans">{spans.change}</p> : null;
   const rows = pack ? beside(card, pack) : [];
+  const history = card.chart?.history;
   // One figure, one name: a size card's row may already print the flag's own z, as usual daily swings.
   const inSwings = card.check === "size" && rows.some((r) => r.key === "own" && r.z !== null && r.z === lead.z);
   const robustZ = inSwings ? null : <><span className="card__z"><Term id="robust-z">Robust z</Term> {z(lead.z)}.</span>{" "}</>;
@@ -338,15 +339,15 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
       {pack && <LatelyFacts card={card} date={pack.date} name={name} id={id} />}
 
       {/*
-        History: a few past days one by one, then what followed every
-        matching day. These are base rates, what a forecaster should use, so
+        History: a few past days one by one, then what followed all those
+        counted. These are base rates, what a forecaster should use, so
         they come before the call and are never held back.
       */}
       {(card.past_cases || card.similar_trigger) && (
         <div className="card__history" data-testid="card-history">
           {card.past_cases && (
             <PastCases cases={card.past_cases} date={date} headingId={`${id}-past`} caseParam={caseParam} studies={studies}
-              history={card.chart?.history} ticker={card.ticker} />
+              history={history} ticker={card.ticker} />
           )}
           {card.similar_trigger && (
             <SimilarTrigger
@@ -356,7 +357,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
               headingId={`${id}-trigger`}
               context={relationOf(card, card.similar_trigger) === "context"}
               flagMeasures={typeset(card.flag_measures)}
-              afterChart={Boolean(card.past_cases?.items.length)}
+              marked={card.past_cases?.items.length && drawsHistory(history, card.ticker) ? marksOn(history).length : undefined}
             />
           )}
         </div>

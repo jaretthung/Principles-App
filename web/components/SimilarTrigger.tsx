@@ -3,6 +3,9 @@ import { mediumDate, num, pct, roseOn } from "@/lib/format";
 import { RangeRows, SMALL_N, casesOf } from "./RangeRows";
 import { Term } from "@/components/Term";
 
+/** A matching day fewer trading days than this after the last one counted is not counted (analyst analogs.similar_move). */
+export const APART_DAYS = 20;
+
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const horizonsOf = (o: Outcomes) => Object.keys(o).sort((a, b) => Number(a) - Number(b));
 const after = (h: string) => `after ${num(Number(h), 0)} trading ${h === "1" ? "day" : "days"}`;
@@ -17,7 +20,7 @@ const after = (h: string) => `after ${num(Number(h), 0)} trading ${h === "1" ? "
  * and otherwise as dates with a plain count of how many rose.
  */
 export function SimilarTrigger({
-  trigger, subject, check, headingId, context = false, flagMeasures, afterChart = false,
+  trigger, subject, check, headingId, context = false, flagMeasures, marked,
 }: {
   trigger: Trigger;
   subject: string;
@@ -26,8 +29,8 @@ export function SimilarTrigger({
   /** The rule matches today's move, but the card flagged something else. */
   context?: boolean;
   flagMeasures?: string;
-  /** The similar-past-days chart sits just above: one line says how the two differ. */
-  afterChart?: boolean;
+  /** How many matching days the card's long chart marks: every one of them, where this block counts only those well apart. */
+  marked?: number;
 }) {
   const dates = [...trigger.dates].sort();
   const cases = trigger.n_matches ?? Math.max(casesOf(trigger.outcomes), dates.length);
@@ -37,6 +40,18 @@ export function SimilarTrigger({
   const first = trigger.first_date ?? (complete ? dates[0] : undefined);
   const small = cases < SMALL_N;
   const horizons = horizonsOf(trigger.outcomes);
+  // Two true counts of one rule: the chart marks every matching day, this block counts those well apart.
+  const since = first ? ` since ${first.slice(0, 4)}` : "";
+  const day = (n: number) => (n === 1 ? "day" : "days");
+  const latest = !last ? "" : cases === 1 ? `, on ${mediumDate(last)}` : `, the latest of them on ${mediumDate(last)}`;
+  const leftOut = `day less than ${APART_DAYS} trading days after one already counted is left out, because days that close together are not separate cases.`;
+  const rule = `${capitalise(trigger.rule)}:`;
+  const counted =
+    marked !== undefined && marked > cases
+      ? `${rule} ${num(marked, 0)} past days${since}. ${num(cases, 0)} ${cases === 1 ? "is" : "are"} counted here${latest}: a ${leftOut}`
+      : marked === cases
+        ? `${rule} ${num(cases, 0)} past ${day(cases)}${since}${latest.replace("the latest of them", "the latest")}.`
+        : `${rule} ${num(cases, 0)} past ${day(cases)} counted${since}${latest}. A ${leftOut}`;
   // The sentence on all days leaves out a horizon without its figure.
   const compared = horizons.filter((h) => Number.isFinite(trigger.outcomes[h]!.ordinary.share_up));
 
@@ -50,27 +65,16 @@ export function SimilarTrigger({
     <section className="evidence" aria-labelledby={headingId} data-testid="similar-trigger">
       <h3 id={headingId}>
         {check === "volume"
-          ? `What usually followed days the price also moved sharply (all matching days)${context ? ", for context" : ""}`
-          : context ? "What usually followed days with a move like this day’s (all matching days), for context" : "What usually followed days like this (all matching days)"}
+          ? `What usually followed days the price also moved sharply${context ? ", for context" : ""}`
+          : context ? "What usually followed days with a move like this day’s, for context" : "What usually followed days like this"}
       </h3>
-      {afterChart && (
-        <p className="evidence__link" data-testid="trigger-link">
-          {small
-            ? "The chart shows a few individual days; this lists every day that matched."
-            : "The chart shows a few individual days; this shows the average and range across every day that matched."}
-        </p>
-      )}
       {context && (
         <p className="evidence__context" data-testid="trigger-context">
           {flagMeasures ? <>What was flagged: {flagMeasures}. </> : null}These past days match this day’s one-day move,
           which is not what was flagged.
         </p>
       )}
-      <p>
-        {capitalise(trigger.rule)}: {num(cases, 0)} past {cases === 1 ? "day" : "days"}
-        {first ? <> since {first.slice(0, 4)}</> : null}
-        {last ? <>, most recent {mediumDate(last)}</> : null}.
-      </p>
+      <p data-testid="trigger-count">{counted}</p>
 
       {small ? (
         <>
@@ -111,7 +115,7 @@ export function SimilarTrigger({
             </>
           ) : (
             <>
-              <p>{complete ? `The ${num(listed, 0)} past ${listed === 1 ? "day" : "days"}:` : `The ${num(listed, 0)} most recent:`}</p>
+              <p>{complete ? `The ${num(listed, 0)} past ${listed === 1 ? "day" : "days"}:` : `The latest ${num(listed, 0)} counted:`}</p>
               {dateList}
               <p>What {subject} did next:</p>
               <ul className="plain-list" data-testid="trigger-counts">
@@ -134,7 +138,7 @@ export function SimilarTrigger({
           {listed > 0 && (
             <details className="more">
               <summary>
-                {complete ? `Show the ${num(listed, 0)} days` : `Show the ${num(listed, 0)} most recent days`}
+                {complete ? `Show the ${num(listed, 0)} days` : `Show the latest ${num(listed, 0)} counted`}
               </summary>
               {dateList}
             </details>

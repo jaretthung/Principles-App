@@ -154,9 +154,11 @@ Open http://localhost:3000. The front door (`/`) is the newest day itself.
     the estimate as given (never recomputed), which session first could react,
     and the source. A day the benchmark traded away from its index shows the
     move net of the index and says why.
-  - **What usually followed days like this (all matching days):** directly
-    under the chart, as the summary of the same idea: what followed every day
-    that matched the rule, as the range 8 in 10 fell within plus the median,
+  - **What usually followed days like this:** directly under the chart, as
+    the summary of the same idea. The chart marks every day that matched the
+    rule; this block leaves out a day less than 20 trading days after one
+    already counted, and prints both counts when they differ. What followed
+    the days counted is shown as the range 8 in 10 fell within plus the median,
     beside all days, on one shared scale. Fewer than 10 past cases draws no
     range and carries a plain warning.
   - **Where the move came from:** the market's share, the sector's share and
