@@ -13,8 +13,8 @@
  */
 import type { CalendarEvent, Card, DataPack } from "./types";
 import type { FactsPack } from "./card-facts";
-import { cardSpans } from "./card-facts";
-import { monthDay, num } from "./format";
+import { cardSpans, todayOf } from "./card-facts";
+import { monthDay, num, pct } from "./format";
 import { whenText } from "./past-cases";
 import { isResults } from "./reactions";
 import type { CardTiming } from "./retime";
@@ -70,6 +70,41 @@ export function movedAt(card: Card, timing: CardTiming | null | undefined, pack?
   if (!at) return null;
   const phase = PHASE_TEXT[timing.reached_phase?.p50 ?? ""];
   return { timed: true, text: `${own ? `${rest}: half of it` : `Half of ${name}’s move that day`} was first in place by ${at} ET${phase ? `, ${phase}` : ""}.` };
+}
+
+/** The day's stretches in their order (analyst stats/timing.py, PHASES). A stored day may hold them in any. */
+const STRETCHES = ["overnight", "first_30_minutes", "rest_of_morning", "afternoon", "last_30_minutes"] as const;
+/** The clock time in minutes, "2026-11-24T09:30:00-05:00" or null, and back as "10:00 a.m.", noon by its name. */
+const minutes = (at: unknown): number | null => {
+  const m = /T(\d{2}):(\d{2})/.exec(text(at) ?? "");
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+const clock = (m: number) => (m === 720 ? "noon" : clockOf(`${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`)!);
+
+export interface SoFar { heading: string; cells: { at: string; text: string }[]; note: string | null }
+
+/**
+ * How far the move had come at the end of each stretch: the parts added up in the day's order, from one timing only.
+ * Nothing at all unless every part is there and they end at the timing's own move, which on a size or a streak card is
+ * also the percent the card gives. An own-way card's timing leaves out its fit's small daily constant, so its close is
+ * not quite the flag's own figure (HD: 6.26% against 6.07%): it stops half an hour short, in one decimal, and says why.
+ */
+export function movedSoFar(card: Card, timing: CardTiming | null | undefined, pack?: FactsPack): SoFar | null {
+  if (timing?.status !== "ok" || !movedAt(card, timing, pack)?.timed) return null;
+  const move = timing.move, parts = STRETCHES.map((s) => timing.shares?.[s]);
+  if (typeof move !== "number" || !Number.isFinite(move) || !parts.every((p): p is number => typeof p === "number" && Number.isFinite(p))) return null;
+  const open = minutes(timing.session?.open), close = minutes(timing.session?.close);
+  if (open === null || close === null || !(open + 30 < 720 && 720 < close - 30)) return null;
+  let sum = 0;
+  const reached = parts.map((p) => (sum += p) * move), own = card.check === "own_way";
+  if (pct(reached[4]) !== pct(move) || (!own && pct(move) !== pct(todayOf(card)))) return null;
+  const at = ["At the open", `At ${clock(open + 30)}`, "At noon", `At ${clock(close - 30)}`, "At the close"];
+  const cells = reached.map((v, i) => ({ at: at[i]!, text: own ? `about ${pct(v, { digits: 1 })}` : pct(v) }));
+  return own ? {
+    heading: `What ${card.ticker}’s usual link to ${text(card.lead.detail?.driver)} left unexplained, during the day:`,
+    cells: cells.slice(0, 4),
+    note: `Up to ${clock(close - 30)} only. The whole day’s figure is worked out slightly differently, so the gap between the two is not what the last half hour did.`,
+  } : { heading: `How far ${card.ticker} had moved since the last close:`, cells, note: null };
 }
 
 /** Where an event falls: between the two closes, outside them, or unknown, with no time on one of the two days. */

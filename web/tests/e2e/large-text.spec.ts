@@ -149,6 +149,37 @@ for (const own of [true, false]) {
   });
 }
 
+// "When in the day": the five points of a size card and the four of an own-way one, each with the widest figure it can hold.
+for (const own of [true, false]) {
+  test(`a card's points in the day stand whole at any width, ${own ? "by the browser's own text size" : "with the page's text enlarged"}`, own ? { tag: "@cdp" } : {}, async ({ page }) => {
+    const cdp = own ? await page.context().newCDPSession(page) : null;
+    for (const [card, figure] of [["2024-10-11?card=size-acn", "\u221212.34%"], ["2023-12-19?card=own-way-smh", "about \u221212.3%"]] as const) {
+      await page.goto(`/days/${card}`);
+      await settled(page);
+      const points = page.getByTestId("timing-so-far");
+      await expect(points.getByRole("definition")).toHaveCount(card.includes("own-way") ? 4 : 5);
+      await points.evaluate((e, f) => e.querySelectorAll("dd").forEach((d) => { d.textContent = f; }), figure);
+      for (const px of [16, 18, 20, 24, 32]) {
+        if (cdp) await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } });
+        else await largeText(page, (px / 16) * 100);
+        for (let width = 320; width <= 640; width += 16) {
+          await page.setViewportSize({ width, height: 700 });
+          await page.waitForFunction((w) => innerWidth === w, width);
+          expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), "the text size").toBe(`${px}px`);
+          await expect.soft.poll(() => points.evaluate((e) => {
+            const words = document.createRange();
+            return [...e.querySelectorAll("dt, dd")].filter((c) => {
+              words.selectNodeContents(c);
+              return words.getBoundingClientRect().right > c.getBoundingClientRect().right + 0.5;
+            }).map((c) => c.textContent);
+          }), { message: `${card}, ${px}px text, ${width}px wide` }).toEqual([]);
+        }
+        expect.soft(await panelOver(page), `the panel of ${card} at ${px}px text`).toBe(0);
+      }
+    }
+  });
+}
+
 // The build session's day of releases, on its own server (as in practice-answer.spec.ts). The jobs report has the longest
 // words in its cells, "178.3 thousand, revised to 180.5 thousand".
 const RELEASES = "http://localhost:3109/days/2023-12-19";

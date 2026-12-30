@@ -6,7 +6,8 @@ import { cardId } from "@/lib/describe";
 import type { CalendarEvent, Card, DataPack } from "@/lib/types";
 import type { CardTiming, Retime } from "@/lib/retime";
 import type { FactsPack } from "@/lib/card-facts";
-import { CLOCK_ONLY, FIVE_MINUTES, cameOut, clockOf, movedAt } from "@/lib/when-moved";
+import { CLOCK_ONLY, FIVE_MINUTES, cameOut, clockOf, movedAt, movedSoFar } from "@/lib/when-moved";
+import real from "@/fixtures/pack-2026-11-24.real.json";
 import { withoutPopovers } from "./text";
 
 // Every card, event and figure here is made up.
@@ -182,5 +183,91 @@ describe("on the open card", () => {
     const never = words(panel({}, { ...later, outcome: "never_served", timing: { status: "unavailable" } }, { ...sized, timing: { applicable: true, status: "unavailable" } }));
     expect(never).toContain("were still not available two trading days later");
     expect(never).not.toContain("When in the day it moved is not known");
+  });
+});
+
+describe("how far it had moved, at five points in the day", () => {
+  const realDay = real as unknown as DataPack, txn = realDay.cards.find((c) => c.id === "size-txn")!, xlv = realDay.cards.find((c) => c.id === "own-way-xlv")!;
+  const day = (date: string) => (packs.briefs as unknown as { date: string; data_pack: DataPack }[]).find((b) => b.date === date)!.data_pack;
+  const cells = (c: Card, t: CardTiming | null | undefined = c.timing, pack: unknown = undefined) =>
+    movedSoFar(c, t, pack as FactsPack)?.cells.map((x) => `${x.at} ${x.text}`) ?? null;
+  const TXN = ["At the open \u22124.76%", "At 10:00 a.m. \u22127.48%", "At noon \u221210.03%", "At 3:30 p.m. \u221210.86%", "At the close \u221211.25%"];
+  const changed = (t: CardTiming, over: Record<string, unknown>) => ({ ...t, ...over }) as CardTiming;
+
+  it("a stored day keeps the five parts in alphabetical order: they are read by name, and end at the day's own move", () => {
+    expect(Object.keys(txn.timing!.shares!)).toEqual(["afternoon", "first_30_minutes", "last_30_minutes", "overnight", "rest_of_morning"]);
+    expect(movedSoFar(txn, txn.timing)!.heading).toBe("How far TXN had moved since the last close:");
+    expect(cells(txn)).toEqual(TXN);
+    expect(movedSoFar(txn, txn.timing)!.note).toBeNull();
+  });
+
+  it("in whatever order the parts are stored, the five points are the same", () => {
+    const parts = Object.entries(txn.timing!.shares!);
+    for (const order of [[4, 2, 0, 3, 1], [1, 3, 4, 0, 2], [3, 1, 4, 0, 2]]) {
+      expect(cells(txn, changed(txn.timing!, { shares: Object.fromEntries(order.map((i) => parts[i]!)) }))).toEqual(TXN);
+    }
+  });
+
+  it("an own-way card gives what its link left over, about, up to 3:30, and says why not the close", () => {
+    const m = movedSoFar(xlv, xlv.timing)!;
+    expect(m.heading).toBe("What XLV’s usual link to SPY left unexplained, during the day:");
+    expect(cells(xlv)).toEqual(["At the open about +0.5%", "At 10:00 a.m. about +2.1%", "At noon about +2.8%", "At 3:30 p.m. about +3.4%"]);
+    expect(m.note).toBe("Up to 3:30 p.m. only. The whole day’s figure is worked out slightly differently, so the gap between the two is not what the last half hour did.");
+    expect(cells(day("2023-12-19").cards.find((c) => c.id === "own-way-smh")!)).toEqual(
+      ["At the open about \u22124.6%", "At 10:00 a.m. about \u22125.3%", "At noon about \u22126.3%", "At 3:30 p.m. about \u22126.4%"]);
+  });
+
+  it("the times are the session's: a half day has 12:30 p.m. for 3:30", () => {
+    const half = { open: "2026-11-27T09:30:00-05:00", close: "2026-11-27T13:00:00-05:00", half_day: true };
+    expect(movedSoFar(txn, changed(txn.timing!, { session: half }))!.cells.map((c) => c.at)).toEqual(["At the open", "At 10:00 a.m.", "At noon", "At 12:30 p.m.", "At the close"]);
+    expect(movedSoFar(xlv, changed(xlv.timing!, { session: half }))!.note).toMatch(/^Up to 12:30 p\.m\. only\./);
+    for (const odd of [undefined, null, {}, { open: half.open }, { open: half.close, close: half.open }, { open: "soon", close: "later" }]) expect(cells(txn, changed(txn.timing!, { session: odd }))).toBeNull();
+  });
+
+  it("a part that is missing or no number prints no cells at all, never a partial row or a zero", () => {
+    for (const name of Object.keys(txn.timing!.shares!)) {
+      const { [name]: _, ...rest } = txn.timing!.shares! as Record<string, unknown>;
+      for (const shares of [rest, { ...rest, [name]: null }, { ...rest, [name]: "0.1" }, { ...rest, [name]: Number.NaN }]) expect(cells(txn, changed(txn.timing!, { shares })), name).toBeNull();
+    }
+    for (const over of [{ shares: undefined }, { shares: null }, { move: undefined }, { move: null }, { status: "small_move" }, { status: "unavailable" }, { applicable: false }]) expect(cells(txn, changed(txn.timing!, over)), JSON.stringify(over)).toBeNull();
+    expect(cells(txn, null)).toBeNull();
+  });
+
+  it("the last point is the timing's own move and the percent the card gives, or nothing is printed", () => {
+    expect(cells(txn, changed(txn.timing!, { move: -0.1 })), "another move than the row above").toBeNull();
+    expect(cells(txn, changed(txn.timing!, { shares: { ...txn.timing!.shares, afternoon: 0.5 } })), "parts that do not add up").toBeNull();
+    expect(cells(xlv, changed(xlv.timing!, { shares: { ...xlv.timing!.shares, afternoon: 0.5 } }))).toBeNull();
+  });
+
+  it("a card with no such sentence has no cells: another check, more than one session, a price held back", () => {
+    for (const check of ["volume", "broken_pair", "news_spike"]) expect(cells({ ...txn, check } as Card, txn.timing), check).toBeNull();
+    expect(cells({ ...txn, spans: 2, spans_reason: "a close is missing in between" } as unknown as Card, txn.timing)).toBeNull();
+    expect(cells(txn, txn.timing, { ...realDay, held: new Set(["TXN"]) })).toBeNull();
+    expect(cells(xlv, xlv.timing, { ...realDay, held: new Set(["SPY"]) })).toBeNull();
+  });
+
+  it("every timed card of the stored days has them, and the last cell of a size or streak card is the percent in its row", () => {
+    const shown: string[] = [];
+    for (const pack of [realDay, ...(packs.briefs as unknown as { data_pack: DataPack }[]).map((b) => b.data_pack)]) for (const c of pack.cards ?? []) {
+      const m = movedSoFar(c, c.timing, pack as unknown as FactsPack);
+      expect(Boolean(m), `${pack.date} ${c.id}`).toBe(c.timing?.status === "ok");
+      if (!m) continue;
+      shown.push(c.id!);
+      expect(m.cells, c.id!).toHaveLength(c.check === "own_way" ? 4 : 5);
+      for (const x of m.cells) expect(x.text, c.id!).toMatch(c.check === "own_way" ? /^about [+\u2212]\d+\.\d%$/ : /^[+\u2212]\d+\.\d\d%$/);
+    }
+    expect(shown).toHaveLength(17);
+  });
+
+  it("on the card they stand under the sentence, before what came out and before the call; a later timing gives its own parts, never a mix", () => {
+    const show = (c: Card, retime?: Retime) => renderToStaticMarkup(<CardDetail card={c} rank={1} status="stats_only" date={realDay.date} pack={realDay as unknown as FactsPack} retime={retime} />);
+    const html = show(txn), order = ["card-timing", "timing-so-far", "timing-limits", "why-gate"].map((id) => html.indexOf(`data-testid="${id}"`));
+    expect(order.every((i) => i > 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(html).toContain("<dt>At the open</dt><dd>\u22124.76%</dd>");
+    const again = (over: Record<string, unknown>): Retime => ({ date: realDay.date, card_id: "size-txn", ticker: "TXN", outcome: "retimed", timing: changed(txn.timing!, over), cause_fit: null, bars: 78, pack_hash: "x", retimed_at: "2026-11-25T06:00:00Z" });
+    expect(show(txn, again({ shares: { overnight: 1, first_30_minutes: 0, rest_of_morning: 0, afternoon: 0, last_30_minutes: 0 } }))).toContain("<dt>At the open</dt><dd>\u221211.25%</dd>");
+    // The later timing is the one in use: without its parts the first timing's do not stand in.
+    expect(show(txn, again({ shares: null }))).not.toContain("timing-so-far");
   });
 });
