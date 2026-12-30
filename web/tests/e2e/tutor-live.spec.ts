@@ -419,6 +419,29 @@ test("a kept view is asked again once its last quiz, graded or skipped, is 30 da
   }
 });
 
+// lib/turned.ts puts a sheet of its own on every page, this one included, whose policy refuses any style without a nonce.
+test("the tutor's page allows the sheet that follows a turned phone: nothing refused, nothing thrown, at load and after a turn", async ({ page }) => {
+  const wrong: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error" || /Content Security Policy/i.test(m.text())) wrong.push(m.text()); });
+  page.on("pageerror", (e) => wrong.push(String(e)));
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (e) => console.error(`Content Security Policy: ${e.violatedDirective} ${e.blockedURI}`));
+  });
+  await signIn(page, "/tutor");
+  await page.setViewportSize({ width: 390, height: 844 });
+  // Its own address, loaded whole: a page reached by a link keeps the policy of the page before.
+  const res = await page.goto("/tutor");
+  expect(res!.headers()["content-security-policy"]).toMatch(/style-src 'self' 'nonce-/);
+  const turned = () => page.evaluate(() => getComputedStyle(document.querySelector("main")!).getPropertyValue("--turned").trim());
+  await expect.poll(turned).toBe("0");
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect.poll(turned).toBe("1");
+  await page.setViewportSize({ width: 844, height: 340 }); // the address bar: a change of height alone
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(turned).toBe("2");
+  expect(wrong).toEqual([]);
+});
+
 test("the tutor's pages carry a nonce policy, every script has the nonce, and nothing the pages do is refused", async ({ page }) => {
   const refused: string[] = [];
   page.on("console", (m) => {

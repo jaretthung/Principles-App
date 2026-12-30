@@ -408,39 +408,83 @@ test("at the usual text size the longest badge takes a second line on a small ph
   }
 });
 
+/** What a reader sees at a width: the menu, and every word with how it stands. */
+const turnedTo = async (page: Page, width: number) => {
+  await page.setViewportSize({ width, height: 700 });
+  await settled(page);
+  return page.evaluate(() => {
+    const nav = document.querySelector("[data-testid=site-nav]")!, header = [...document.querySelectorAll(".site-header a")];
+    return {
+      // Said first and by name, so a red one says at once whether it is the whole page or one table.
+      menu: { position: getComputedStyle(nav).position, atTheFoot: nav.getBoundingClientRect().top > innerHeight / 2, links: header.filter((a) => a.checkVisibility()).map((a) => a.textContent!.trim()) },
+      words: [...document.querySelectorAll<HTMLElement>("body *")]
+        .filter((e) => e.checkVisibility() && !e.closest(".wide-fold") /* open or folded once, as the page loads */ && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()))
+        .map((e) => { const css = getComputedStyle(e); return `${e.textContent!.trim().slice(0, 40)} [${css.display}, ${css.position}, ${css.fontSize}]`; }),
+    };
+  });
+};
+
 // Inside a box that asks for its own width, Safari can keep the rules of the window it had before (GTK WebKit 2.52: a list of
 // days loaded at 844px kept all six columns at 390px). So a page that was turned has to show what the same page loaded that
-// way shows: the menu, the strip, the tiles, the list and the tables each stand in such a box or hold one.
+// way shows: the menu, the strip, the tiles, the list and the tables each stand in such a box or hold one. The page is given a
+// moment for it: its rules are applied again once the turn has come to rest (lib/turned.ts).
 for (const { path, heads } of [
   { path: "/days", heads: { 390: 3, 844: 3, 1024: 6 } },
   { path: "http://localhost:3115/industries?driver=oil", heads: null },
+  { path: "http://localhost:3115/industries?driver=credit", heads: null },
   { path: "/days/2024-10-11", heads: null },
   ...["card=size-intc", "ref=sectors", "ref=drivers", "ref=movers"].map((open) => ({ path: `/days/2024-10-11?${open}`, heads: null })),
 ] as const) test(`${path.replace(/^http.*?\d\//, "/")}: a phone or a tablet that is turned shows what it shows loaded that way`, async ({ page }) => {
-  const at = async (width: number) => {
-    await page.setViewportSize({ width, height: 700 });
-    await settled(page);
-    return page.evaluate(() => [...document.querySelectorAll<HTMLElement>("body *")]
-      .filter((e) => e.checkVisibility() && !e.closest(".wide-fold") /* open or folded once, as the page loads */ && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()))
-      .map((e) => { const css = getComputedStyle(e); return `${e.textContent!.trim().slice(0, 40)} [${css.display}, ${css.position}, ${css.fontSize}]`; }));
-  };
-  const loaded: Record<number, string[]> = {};
+  const at = (width: number) => turnedTo(page, width);
+  const loaded: Record<number, Awaited<ReturnType<typeof at>>> = {};
   for (const width of [390, 844, 1024]) {
     await page.setViewportSize({ width, height: 700 });
     await page.goto(path);
     loaded[width] = await at(width);
-    expect(loaded[width]!.length).toBeGreaterThan(20);
+    expect(loaded[width]!.words.length).toBeGreaterThan(20);
   }
-  expect(loaded[390], "a phone does not show what a wider screen does").not.toEqual(loaded[844]);
+  expect(loaded[390]!.words, "a phone does not show what a wider screen does").not.toEqual(loaded[844]!.words);
   // The page stands as it was loaded at 1024px; then it is loaded on a phone.
   for (const from of [1024, 390]) {
     if (from === 390) { await page.setViewportSize({ width: from, height: 700 }); await page.goto(path); await settled(page); }
     for (const width of [390, 844, 390, 1024, 844, 390]) {
-      const now = await at(width), way = `loaded at ${from}px, then turned to ${width}px`;
-      expect.soft(now, way).toEqual(loaded[width]);
+      const way = `loaded at ${from}px, then turned to ${width}px`;
+      await expect.soft.poll(() => at(width), { message: way, timeout: 2000 }).toEqual(loaded[width]);
       if (heads) expect.soft(await page.locator("table.days thead th").evaluateAll((all) => all.filter((h) => h.checkVisibility()).length), way).toBe(heads[width as 390]);
     }
   }
+});
+
+// A look and no more: it never fails. The same turns with the cure switched off (no CSSStyleSheet, and lib/turned.ts does
+// nothing). Its one line in the job's log says whether this build of Safari's engine has the fault at all, so whether the test
+// above guards the cure or would be green without it.
+test("a look, without the cure: how many views of a turned page differ from the same page loaded that way", async ({ page }) => {
+  test.setTimeout(120_000); // a slow runner must not turn a look red
+  let differ = 0, looks = 0, note = "";
+  try {
+    await page.addInitScript(() => { Object.defineProperty(window, "CSSStyleSheet", { value: undefined }); });
+    for (const path of ["/days", "http://localhost:3115/industries?driver=oil"]) {
+      const loaded: Record<number, string> = {};
+      for (const width of [390, 844, 1024]) {
+        await page.setViewportSize({ width, height: 700 });
+        await page.goto(path);
+        loaded[width] = JSON.stringify(await turnedTo(page, width));
+      }
+      for (const from of [1024, 390]) {
+        if (from === 390) { await page.setViewportSize({ width: from, height: 700 }); await page.goto(path); await settled(page); }
+        for (const width of [390, 844, 390, 1024, 844, 390]) {
+          await turnedTo(page, width);
+          await page.waitForTimeout(300);
+          looks += 1;
+          if (JSON.stringify(await turnedTo(page, width)) !== loaded[width]) differ += 1;
+        }
+      }
+    }
+    if (await page.evaluate(() => getComputedStyle(document.body).getPropertyValue("--turned").trim())) note = " (the cure was still on: this says nothing)";
+  } catch (e) {
+    note = ` (it stopped early: ${String(e).split("\n")[0]})`;
+  }
+  console.log(`turned without the cure, ${test.info().project.name}: ${differ} of ${looks} looks differ${note}`);
 });
 
 // Between a phone and a desktop: a tablet held upright, or half a window.
