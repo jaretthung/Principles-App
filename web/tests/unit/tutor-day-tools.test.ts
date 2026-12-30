@@ -1,10 +1,15 @@
 import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth", () => ({ requireReader: vi.fn(async () => ({ kind: "owner" })) }));
 import { getBrief } from "@/lib/briefs";
 import { readRow } from "@/lib/morning";
 import type { Brief } from "@/lib/types";
+import { BriefTop } from "@/components/WrittenBrief";
+import { noCause, writtenByCode, type Rendered } from "@/lib/written";
+import { textOf } from "./text";
 import { agendaExpected, dayOut, fitDay, morningOut, segText, type DayOut } from "@/lib/tutor/day-tools";
 import { dataResult, makeRunTool, type ToolReaders } from "@/lib/tutor/tools";
 import { TOOL_RESULT_MAX_CHARS } from "@/lib/tutor/turn";
@@ -41,6 +46,44 @@ describe("get_day G1: absence is explicit, never omission", () => {
 
   it("a shown brief whose day cause is none_found: day_cause {state:'none'}", async () => {
     expect(dayOut(await brief("2024-12-03")).day_cause).toEqual({ state: "none" });
+  });
+
+  it("a brief written by code says so in the page's own words, so that no stored cause is not read as none found", async () => {
+    const day = await brief("2024-12-03");
+    const as = (fallback_reason: string | null): Brief => {
+      const b = structuredClone(day);
+      Object.assign(b.written!.rendered as object, { fallback_reason });
+      return b;
+    };
+    expect(day.written!.rendered).toMatchObject({ written_by: "code", fallback_reason: "guard" });
+    expect(dayOut(day).written_by_code).toBe(
+      "Written by code, without the model, because a spending or safety limit stopped the model. No cause is given: this brief was written by code.");
+    expect(dayOut(as("incomplete")).written_by_code).toBe(
+      "Written by code, without the model, because the day’s data was incomplete. No cause was looked for: this brief was written by code.");
+    // By design, on a day with nothing for the model to write about: the page gives no reason, and nobody looked.
+    expect(dayOut(as(null)).written_by_code).toBe("No cause was looked for: this brief was written by code.");
+    // Word for word what the page prints.
+    for (const reason of ["guard", "incomplete", null]) {
+      const b = as(reason), r = b.written!.rendered as Rendered;
+      const page = textOf(renderToStaticMarkup(createElement(BriefTop, { brief: r, date: b.date })));
+      const said = [writtenByCode(r), noCause(r)].filter((x) => x !== null);
+      expect(said).toHaveLength(reason === null ? 1 : 2);
+      for (const words of said) expect(page).toContain(words);
+      expect(dayOut(b).written_by_code).toBe(said.join(" "));
+    }
+    // And it reaches the model through the tool's own output check.
+    const run = makeRunTool({ brief: async () => day } as unknown as ToolReaders, { ownerRows: [], saves: 0 });
+    const got = await run({ id: "1", name: "get_day", input: { date: day.date } } as never);
+    expect(got.isError).toBeFalsy();
+    expect((JSON.parse(got.content) as DayOut).written_by_code).toBe(dayOut(day).written_by_code);
+  });
+
+  it("written_by_code is null for the model's brief, for one the page withholds, and where there is none", async () => {
+    expect(dayOut(await brief(SHOWN)).written_by_code).toBeNull();
+    const held = await brief("2024-12-03");
+    held.pack_hash = `sha256:${"0".repeat(64)}`;
+    expect(dayOut(held)).toMatchObject({ written: "withheld", written_by_code: null });
+    expect(dayOut({ ...held, written: null })).toMatchObject({ written: "none", written_by_code: null });
   });
 
   it("a brief the page withholds: 'withheld' everywhere it would have spoken, and none of its words", async () => {

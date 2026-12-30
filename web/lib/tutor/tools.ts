@@ -389,7 +389,7 @@ const OUTPUTS: Record<ToolName, z.ZodType> = {
       cards: z.array(z.object({ id: z.string(), name: z.string(), ticker: s0, return: n, z: n, what_happened: s0, cause }).strict()),
       events: z.array(z.object({ name: z.string(), time_et: s0, actual: z.union([n, z.string()]), expected: z.union([n, z.string()]), prior: z.union([n, z.string()]), unit: s0 }).strict()),
       sectors: z.array(z.object({ sector: z.string(), return: n }).strict()),
-      written: z.enum(["shown", "withheld", "none"]), headline: s0, summary: s0, day_cause: dayCause,
+      written: z.enum(["shown", "withheld", "none"]), written_by_code: s0, headline: s0, summary: s0, day_cause: dayCause,
       omitted: z.object({ cards: z.number().int(), sectors: z.number().int() }).strict(),
       link,
     }).strict(),

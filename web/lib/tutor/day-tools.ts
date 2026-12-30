@@ -8,6 +8,8 @@
  *   session has that count and the two stored phrases the page prints (spans, spans_reason, spans_caveat: on such a
  *   row only); a cause whose timing the page says was not confirmed is timing "not_confirmed". Nothing the page
  *   doesn't show is added.
+ * - A brief written by code says so in the page's own two sentences (written_by_code): why the model did not write it, where
+ *   the page gives a reason, and that no cause was looked for, or that none is given. Null for the model's brief.
  * - Stored text is the renderer's own words, joined from its segments, with citation segments left out. No source,
  *   URL, publisher, title or gist, ever.
  * - Never the card's check or label, cause candidates, past cases, similar trigger, split, news, explainers,
@@ -20,7 +22,7 @@ import type { Edition, RowRead, Story } from "../morning";
 import { READING_LABEL } from "../past-cases";
 import { overOne } from "../spans";
 import type { Brief, DataPack } from "../types";
-import { checkWritten, FIT_WARNINGS, type Cause, type DayCause, type Segment } from "../written";
+import { checkWritten, FIT_WARNINGS, noCause, writtenByCode, type Cause, type DayCause, type Segment } from "../written";
 import { explainersOf } from "../events";
 
 const fin = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
@@ -139,6 +141,7 @@ export interface DayOut {
   events: { name: string; time_et: string | null; actual: number | string | null; expected: number | string | null; prior: number | string | null; unit: string | null }[];
   sectors: { sector: string; return: number | null }[];
   written: "shown" | "withheld" | "none";
+  written_by_code: string | null;
   headline: string | null;
   summary: string | null;
   day_cause: (CauseOut & { label?: string | null }) | { state: "none" } | { state: "withheld" };
@@ -209,6 +212,7 @@ export function dayOut(brief: Pick<Brief, "date" | "data_pack" | "pack_hash" | "
     events,
     sectors,
     written: written.state,
+    written_by_code: written.state === "shown" ? [writtenByCode(written.brief), noCause(written.brief)].filter(Boolean).join(" ") || null : null,
     headline: written.state === "shown" ? segText(written.brief.headline) : null,
     summary: written.state === "shown" ? segText(written.brief.summary) : null,
     day_cause: dayCause,
