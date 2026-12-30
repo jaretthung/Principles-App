@@ -467,7 +467,7 @@ function DriverTable({ label, board, d, n, rule, groups }: {
   label: string; board: IndustryBoard; d: Driver; n: number | null; rule: GreyRule; groups: [keyof typeof DRIVER_GROUP_HEAD, DriverRow[]][];
 }) {
   return (
-    <ScrollBox labelledBy={label} rows="17.2rem" fit>
+    <ScrollBox labelledBy={label} rows="17.9rem" fit>
       <table className="funds funds--sens funds--driver" role="table" aria-labelledby={label} data-testid="driver-table">
         <thead role="rowgroup">
           <tr role="row">

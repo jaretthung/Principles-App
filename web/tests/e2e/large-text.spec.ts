@@ -330,7 +330,7 @@ for (const own of [true, false]) {
 // room each needs for its columns, in rem: a phone of 320px gives them 288px.
 const LISTS = [
   { path: "/days", box: "Trading days", room: 17.9, wide: { ".spy__value": "−12.34%", ".spy__count": "1 in 4,200", ".days__chance": "12 by chance", ".day-link": "Wed, May 15" } },
-  { path: "http://localhost:3115/industries?driver=oil", box: "By driver", room: 17.2, wide: { ".fund__label": "Semiconductors", ".fund__ticker": "SOXX", ".sens__fig": "−12.345%", ".sens__r2": "−12.34, r² 0.99, n = 120", ".driver__day": "−12.34%" } },
+  { path: "http://localhost:3115/industries?driver=oil", box: "By driver", room: 17.9, wide: { ".fund__label": "Semiconductors", ".fund__ticker": "SOXX", ".sens__fig": "−12.345%", ".sens__r2": "−12.34, r² 0.99, n = 120", ".driver__day": "−12.34%" } },
 ] as const;
 for (const own of [true, false]) {
   test(`no day's and no fund's figure is cut at any width, ${own ? "by the browser's own text size" : "with the page's text enlarged"}`, own ? { tag: "@cdp" } : {}, async ({ page }) => {
@@ -366,6 +366,36 @@ for (const own of [true, false]) {
     }
   });
 }
+
+// The site's own letters may come too late for a first visit, which is then drawn in the stand-in ones (app/fonts.ts).
+// They are a little wider: the narrowest windows that keep the columns are looked at in them too.
+test("a first visit drawn in the stand-in letters: no list's columns run out of their box", async ({ page }) => {
+  await page.route(/\.woff2/, (route) => route.abort());
+  for (const { path, box: name, room, wide } of LISTS) for (const px of [18, 20, 24]) {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto(path);
+    await settled(page);
+    await largeText(page, (px / 16) * 100);
+    const box = page.getByRole("region", { name, exact: true }).and(page.locator(".rows"));
+    await box.evaluate((b, wide) => {
+      for (const [at, words] of Object.entries(wide)) for (const e of b.querySelectorAll(at)) e.textContent = words;
+      for (const e of b.querySelectorAll("tbody .visually-hidden")) e.remove();
+      for (const e of b.querySelectorAll(".days__flags")) e.firstChild!.textContent = "128";
+    }, wide);
+    expect(await page.evaluate(() => document.fonts.check("16px sourceSans3")), "the site's own letters").toBe(false);
+    const beside = 320 - (await box.evaluate((b) => b.clientWidth)); // the page's own margins
+    const wrong: unknown[] = [], seen = new Set<boolean>();
+    for (let width = Math.ceil(room * px) + beside; width <= room * px + beside + 24; width += 4) {
+      await page.setViewportSize({ width, height: 700 });
+      await page.waitForFunction((w) => innerWidth === w, width);
+      const now = await standing(box);
+      seen.add(now.blocks);
+      if (now.scrolls || now.cut.length) wrong.push({ width, needs: `${(await box.evaluate((b) => b.scrollWidth) / px).toFixed(2)}rem, room ${room}rem`, ...now });
+    }
+    expect.soft(wrong, `${name} at ${px}px`).toEqual([]);
+    expect.soft([...seen], `${name} at ${px}px: the columns are looked at`).toContain(false);
+  }
+});
 
 // The rarity badge is the widest thing in the list. A rate is only given when two days or more were as extreme, so its N
 // is at most half the days on record: four figures.
