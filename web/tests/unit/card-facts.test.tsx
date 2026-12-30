@@ -245,8 +245,19 @@ describe("each move in its own usual daily swings", () => {
     }
   });
 
+  it("what is of this one day stands together: the other markets come before the months up to it, on every card", () => {
+    let both = 0;
+    for (const date of [REAL, ...fixtures.briefs.map((b) => b.date)]) for (const c of packOf(date).cards) {
+      const [others, lately] = ["facts-others", "facts-lately"].map((id) => detail(date, c.id!).indexOf(`data-testid="${id}"`)) as [number, number];
+      if (others < 0 || lately < 0) continue;
+      expect(others, `${date} ${c.id}`).toBeLessThan(lately);
+      both++;
+    }
+    expect(both).toBeGreaterThan(15);
+  });
+
   it("how broad the day was, with the other markets below the cause, in the day page's own words, and of how many stocks where the day says so", () => {
-    const at = (html: string) => ["card-answer", "facts-lately", "facts-others", "facts-breadth"].map((id) => html.indexOf(`data-testid="${id}"`));
+    const at = (html: string) => ["card-answer", "facts-others", "facts-breadth", "facts-lately"].map((id) => html.indexOf(`data-testid="${id}"`));
     for (const id of ["size-txn", "own-way-xlv"]) expect(at(detail(REAL, id)), id).toEqual(at(detail(REAL, id)).toSorted((a, b) => a - b));
     const line = (pack: FactsPack, date = REAL, id = "size-txn") => part(detail(date, id, undefined, pack).replace(/(data-testid="facts-breadth".*?<\/p>)/, "$1</section>"), "facts-breadth");
     const pack = packOf(REAL);
