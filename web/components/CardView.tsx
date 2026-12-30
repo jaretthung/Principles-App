@@ -1,11 +1,9 @@
 import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
 import type { BriefStatus, Card, EventExplainer, NewsCoverage } from "@/lib/types";
-import { eventOfCandidate } from "@/lib/day-links";
-import { eventHref } from "@/lib/events";
 import { COUNTED_DAYS, DRIVER_FIT_DAYS, cardAnchor, cardId, cardName, describe, flagIsOf, relationOf, subjectName, typeset } from "@/lib/describe";
 import { num, rarity, z, type Rarity } from "@/lib/format";
-import { CANDIDATES_FAILED, CANDIDATE_LABEL, candidateSentence, candidatesOf, causeLine, moveText, plainText, rarityBadge, type CauseLine } from "@/lib/summary";
+import { candidatesOf, causeLine, moveText, plainText, rarityBadge, type CauseLine } from "@/lib/summary";
 import { explanationFor } from "@/lib/explanation";
 
 import { Explanation } from "./Explanation";
@@ -21,15 +19,22 @@ import { NewsCitation, ProvisionalMark, citationOf, provisionalText } from "./Ne
 import { relationLabel, sourcesCited, type WrittenCard, type WrittenSource } from "@/lib/written";
 import { RETIMED_LABEL, causeFitText, etDateTime, neverServedText, type Retime } from "@/lib/retime";
 import { Term } from "@/components/Term";
+import { Candidates } from "@/components/Candidates";
 import { WhyLink } from "@/components/WhyLink";
 import { caveatOf } from "@/lib/glossary";
 import { Beside, LatelyFacts, OtherMarkets } from "@/components/CardFacts";
 import { beside, breadthOf, cardSpans, type FactsPack } from "@/lib/card-facts";
 import { CLOCK_ONLY, FIVE_MINUTES, cameOut, movedAt, movedSoFar } from "@/lib/when-moved";
 import { spyGapText } from "@/lib/benchmark";
-import { cardIs } from "@/lib/names";
+import { cardIs, namedOn, type Named } from "@/lib/names";
 
 const SHOWN_MEMBERS = 8;
+
+/** A related move by name: "Nvidia (NVDA)", a pair by both of its names, a topic or an event as it is stored. */
+const memberName = (subject: string, named: Named) =>
+  /^(topic|event|market):/.test(subject) ? subjectName(subject)
+    : subject.includes("|") ? subject.split("|").map(named).join(" and ")
+    : named(subjectName(subject));
 
 export interface CardProps {
   card: Card;
@@ -102,7 +107,7 @@ export function CardTile({ card, rank, written, withheld = false, date, at, news
   const id = cardAnchor(card);
   const r = rarityOf(card);
   const name = cardName(card);
-  const line = causeLine(card, written?.card, withheld, written?.none);
+  const line = causeLine(card, written?.card, withheld, written?.none, { named: namedOn(pack), date });
   const relation = relationLabel(written?.card.relation_to_day);
   const from = written && (line.kind === "reported" || line.kind === "reading") ? reportedBy(written.card, written.sources) : null;
   return (
@@ -227,6 +232,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   const r = rarityOf(card);
   const name = cardName(card);
   const others = card.members.filter((m) => m !== lead.subject);
+  const named = namedOn(pack);
   const cands = candidatesOf(card);
   // The card is a view of its own, without the day's verdict line: how far one flag can be trusted is said here, in
   // the glossary entry's own words.
@@ -267,7 +273,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   const said = figureSaysIt(card);
   const whyId = `${id}-why`;
   const callId = `${id}-call`;
-  const line = causeLine(card, written?.card, withheld, written?.none);
+  const line = causeLine(card, written?.card, withheld, written?.none, { named, date });
   const between = Boolean(pack || card.past_cases || card.similar_trigger || call);
   // A call can be saved here only on the live site, by the owner, about a single fund or stock.
   const canRecord = Boolean(call && call.enabled && !call.readerOnly && call.target.instruments.length > 0);
@@ -350,7 +356,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         <div className="card__history" data-testid="card-history">
           {card.past_cases && (
             <PastCases cases={card.past_cases} date={date} headingId={`${id}-past`} caseParam={caseParam} studies={studies}
-              history={history} ticker={card.ticker} />
+              history={history} ticker={card.ticker} named={named} />
           )}
           {card.similar_trigger && (
             <SimilarTrigger
@@ -382,34 +388,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
           )}
           {fitAgain && <p className="card__later" data-testid="card-retime-fit">{fitAgain}</p>}
 
-          {cands && (
-            <section className="candidates" aria-labelledby={`${id}-cands`} data-testid="cause-candidates">
-              <h4 id={`${id}-cands`}>Also on this day</h4>
-              {cands.items.length === 0 && <p className="quiet-line">{cands.failed ? CANDIDATES_FAILED : "No same-day candidates were found."}</p>}
-              {cands.items.length > 0 && <ul>
-                {cands.items.map((it, k) => {
-                  const e = eventOfCandidate(it, events);
-                  return (
-                    <li key={k} data-kind={it.kind}>
-                      <span className="candidates__label">{typeof it.label === "string" && it.label ? it.label : CANDIDATE_LABEL}:</span>{" "}
-                      {candidateSentence(it)}.
-                      {e && (
-                        <>
-                          {" "}
-                          <Link className="across" href={eventHref(date, e, at)} scroll={false} data-panel-link="" data-testid="candidate-event"
-                            aria-label={`About this event: ${typeof it.name === "string" && it.name.trim() ? it.name.trim() : e.name}`}>
-                            About this event
-                          </Link>
-                        </>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>}
-              {cands.more > 0 && <p className="quiet-line">{num(cands.more, 0)} more found, not listed.</p>}
-              {cands.peers && <p className="quiet-line" data-testid="peer-note">{cands.peers}</p>}
-            </section>
-          )}
+          <Candidates card={card} date={date} at={at} pack={pack} events={events} headingId={`${id}-cands`} />
         </section>
       </WhyGate>
 
@@ -420,13 +399,13 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
               Grouped with {num(others.length, 0)} related {others.length === 1 ? "move" : "moves"}: {card.grouped_because}.
             </p>
             <ul aria-label="Related moves">
-              {others.slice(0, SHOWN_MEMBERS).map((m) => <li key={m}>{subjectName(m)}</li>)}
+              {others.slice(0, SHOWN_MEMBERS).map((m) => <li key={m}>{memberName(m, named)}</li>)}
             </ul>
             {others.length > SHOWN_MEMBERS && (
               <details>
                 <summary>Show {num(others.length - SHOWN_MEMBERS, 0)} more<span className="visually-hidden"> related moves</span></summary>
                 <ul aria-label="More related moves">
-                  {others.slice(SHOWN_MEMBERS).map((m) => <li key={m}>{subjectName(m)}</li>)}
+                  {others.slice(SHOWN_MEMBERS).map((m) => <li key={m}>{memberName(m, named)}</li>)}
                 </ul>
               </details>
             )}

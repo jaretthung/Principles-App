@@ -2047,8 +2047,13 @@ html[data-hide-why] dialog.detail:has(.call__form :is(input, select, textarea):f
   border-left: 2px dashed var(--rule-strong);
   padding-left: var(--space-3);
   color: var(--ink-2);
+  overflow-wrap: break-word;
 }
 .candidates li + li { margin-top: var(--space-2); }
+/* What happened, and what only moved: two short lists under the one heading. */
+.candidates > .candidates__part { margin-top: var(--space-4); }
+.candidates__part > h5 { margin: 0; font-size: var(--step-0); font-weight: 600; }
+.candidates__part > ul { margin-top: var(--space-2); }
 .candidates__label { font-style: italic; color: var(--ink); }
 /* Between a move and an event, in either panel: a control of its own after the sentence, at least 24px tall. */
 .across { display: inline-flex; align-items: center; min-height: 24px; white-space: nowrap; }
@@ -2274,7 +2279,7 @@ html[data-hide-why] .practice-switch__knob { transform: translateX(1rem); }
   color: var(--ink-2);
 }
 .pc-key { display: inline-flex; align-items: center; gap: var(--space-2); }
-.pc-swatch { display: inline-block; width: 1.5rem; border-top: 3px solid; }
+.pc-swatch { flex: none; display: inline-block; width: 1.5rem; border-top: 3px solid; }
 .pc-swatch--today { border-top-width: 3.5px; border-color: var(--ink); }
 .pc-swatch--sel { border-color: var(--accent); }
 .pc-swatch--other { border-top-width: 1.5px; border-color: var(--rule-strong); }
@@ -2291,8 +2296,8 @@ html[data-hide-why] .practice-switch__knob { transform: translateX(1rem); }
 .pc-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
 .pc-pick {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  grid-template-areas: "radio name move" "radio rel rel";
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "radio top" "radio rel";
   align-items: center;
   column-gap: var(--space-2);
   min-height: 44px;
@@ -2303,9 +2308,11 @@ html[data-hide-why] .practice-switch__knob { transform: translateX(1rem); }
   cursor: pointer;
 }
 .pc-pick input { grid-area: radio; margin: 0; accent-color: var(--accent); }
-.pc-pick__name { grid-area: name; font-weight: 600; }
+/* Side by side, the figure at the right; where the longest word of a name leaves it no room, it goes under the name. */
+.pc-pick__top { grid-area: top; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); }
+.pc-pick__name { flex: 1 1 9rem; min-width: 0; font-weight: 600; overflow-wrap: break-word; }
 .pc-pick__name time { font-weight: 400; }
-.pc-pick__move { grid-area: move; text-align: right; }
+.pc-pick__move { flex: none; }
 .pc-pick__rel { grid-area: rel; font-size: var(--step--1); color: var(--ink-2); }
 .pc-pick:has(input:checked) { border: 2px solid var(--accent); padding: calc(var(--space-1) - 1px) calc(var(--space-3) - 1px); }
 .pc-pick:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
