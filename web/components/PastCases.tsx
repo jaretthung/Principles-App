@@ -33,12 +33,14 @@ const topOf = (v: number, s: Scale) => ((s.y(v) / PLOT) * 100).toFixed(2);
  * small client part adds the pointer shortcut (click a line) and keeps the
  * choice in the URL (?case=TICKER-YYYY-MM-DD). The unit switch is CSS too.
  */
-export function PastCases({ cases, date, headingId, caseParam, studies, history, ticker }: {
+export function PastCases({ cases, date, headingId, caseParam, studies, history, ticker, named: nameOf = (t) => t }: {
   cases: Cases;
   /** The card's whole stored history, weekly, with every similar day marked. */
   history?: History | null;
-  /** The card's instrument, for the long chart's title. */
+  /** The card's own stored instrument, for the long chart's title and to tell its own cases from the others'. */
   ticker?: string | null;
+  /** How the page writes a ticker (lib/names.ts, namedOn). */
+  named?: (ticker: string) => string;
   /** The pack's day: how far back the event data reaches is counted from it. */
   date: string;
   headingId: string;
@@ -47,6 +49,8 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
   studies?: ReadonlyMap<string, CaseStudy>;
 }) {
   const items = cases.items;
+  // The card's head has just named its own company or fund: its past cases keep the ticker, and the others get names.
+  const named = (t: string) => (t === ticker ? t : nameOf(t));
   const rootId = `${headingId}-root`;
   const ruleBlock = cases.rule && (
     <details className="past-cases__rule">
@@ -151,7 +155,7 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
                     {/* Wide, invisible strokes: a pointer shortcut to the same choice as the list. */}
                     {items.map((c, i) => (
                       <path key={i} className="pc-hit" data-pick={i} d={pathOf(c.window.offsets, vals(c.window, unit), s)}>
-                        <title>{`${c.ticker}, ${mediumDate(c.date)}`}</title>
+                        <title>{`${named(c.ticker)}, ${mediumDate(c.date)}`}</title>
                       </path>
                     ))}
                   </svg>
@@ -173,7 +177,7 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
             <span className="pc-key" data-testid="pc-chosen-key">
               <span className="pc-swatch pc-swatch--sel" aria-hidden="true" />
               {items.map((c, i) => (
-                <span key={i} className="pc-chosen" data-i={i}>{c.ticker}, {mediumDate(c.date)} (chosen below)</span>
+                <span key={i} className="pc-chosen" data-i={i}>{named(c.ticker)}, {mediumDate(c.date)} (chosen below)</span>
               ))}
             </span>
             <span className="pc-key"><span className="pc-swatch pc-swatch--other" aria-hidden="true" />Other cases</span>
@@ -192,8 +196,10 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
               <li key={caseKey(c)}>
                 <label className="pc-pick" data-testid="case-pick">
                   <input type="radio" name="case" value={caseKey(c)} data-i={i} defaultChecked={i === sel} />
-                  <span className="pc-pick__name">{c.ticker} <time dateTime={c.date}>{mediumDate(c.date)}</time></span>
-                  <span className="pc-pick__move num">{pctMove(c)}</span>
+                  <span className="pc-pick__top">
+                    <span className="pc-pick__name">{named(c.ticker)} <time dateTime={c.date}>{mediumDate(c.date)}</time></span>{" "}
+                    <span className="pc-pick__move num">{pctMove(c)}</span>
+                  </span>{" "}
                   <span className="pc-pick__rel">{relationText(c)}{c.market_day ? ", market day" : ""}</span>
                 </label>
               </li>
@@ -202,7 +208,7 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
         </fieldset>
 
         {items.map((c, i) => (
-          <CaseDetail key={caseKey(c)} c={c} i={i} date={date} label={cases.label} headingId={`${headingId}-case-${i}`} study={studies?.get(caseKey(c))} />
+          <CaseDetail key={caseKey(c)} c={c} i={i} date={date} label={cases.label} headingId={`${headingId}-case-${i}`} study={studies?.get(caseKey(c))} named={named} />
         ))}
       </details>
 
@@ -213,8 +219,8 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
 
 const pctMove = (c: PastCase) => `${delta(c.move.return * 100, 1)}%`;
 
-function CaseDetail({ c, i, date, label, headingId, study }: {
-  c: PastCase; i: number; date: string; label: string; headingId: string; study?: CaseStudy;
+function CaseDetail({ c, i, date, label, headingId, study, named }: {
+  c: PastCase; i: number; date: string; label: string; headingId: string; study?: CaseStudy; named: (ticker: string) => string;
 }) {
   const ev = eventLine(c.event, c.date, date);
   const cause = causeState(study);
@@ -223,7 +229,7 @@ function CaseDetail({ c, i, date, label, headingId, study }: {
   const market = c.market_day ? w.benchmark_pct : null;
   return (
     <section className="pc-detail" data-i={i} aria-labelledby={headingId} data-testid="case-detail" data-case={caseKey(c)}>
-      <h4 id={headingId}>{caseTitle(c)}</h4>
+      <h4 id={headingId}>{caseTitle(c, named)}</h4>
       <p className="pc-detail__label">{label}. {capitalise(relationText(c))}.</p>
       <p>{capitalise(moveLine(c))}.</p>
       {fund && <p data-testid="case-fund">{fund}</p>}
@@ -280,10 +286,10 @@ function CaseDetail({ c, i, date, label, headingId, study }: {
         </div>
       </dl>
       <details className="pc-numbers">
-        <summary>The path in numbers<span className="visually-hidden">, {caseTitle(c)}</span></summary>
+        <summary>The path in numbers<span className="visually-hidden">, {caseTitle(c, named)}</span></summary>
         <RowsTable
           nameLabel
-          caption={`${caseTitle(c)}: the path by trading day`}
+          caption={`${caseTitle(c, named)}: the path by trading day`}
           heads={["Session", "% from the day before", "Times one day’s usual swing", ...(market ? [`${c.move.benchmark ?? "Market"}, %`] : [])]}
           rows={w.offsets.map((o, k) => ({
             key: String(o), name: sessionText(o),

@@ -3,7 +3,7 @@
  * page already shows when the card is open. Nothing here is a new statistic.
  */
 import type { CandidateItem, Card, CardCandidates, CheckResult } from "./types";
-import { dollars, num, pct, rarity, type Rarity } from "./format";
+import { dollars, mediumDate, monthDay, num, pct, rarity, type Rarity } from "./format";
 import { withUnits } from "./events";
 import { isCitation, type Segment, type WrittenCard } from "./written";
 
@@ -136,18 +136,45 @@ export function peersText(c: Pick<CardCandidates, "peers" | "peers_by" | "peer_g
   return null;
 }
 
+/** How the page writes a ticker (lib/names.ts, namedOn), and the day it is about, whose year goes without saying. */
+export interface CandidateWords { named: (ticker: string) => string; date: string }
+
+const isEvent = (i: CandidateItem) => i.kind === "own_event" || i.kind === "peer_event" || i.kind === "release";
+
+/** What happened, what only moved, and what this page does not know the kind of: the last is called neither. */
+export function byKind(items: CandidateItem[]): { events: CandidateItem[]; moves: CandidateItem[]; others: CandidateItem[] } {
+  return {
+    events: items.filter(isEvent),
+    moves: items.filter((i) => i.kind === "peer_move"),
+    others: items.filter((i) => !isEvent(i) && i.kind !== "peer_move"),
+  };
+}
+
+/** Whether the pack has a time for the event: a clock time, before the open or after the close (analyst brief/cause.py resolve). */
+export const timeKnown = (i: Pick<CandidateItem, "time_et">): boolean =>
+  typeof i.time_et === "string" && /^(\d{1,2}:\d{2}|bmo|amc)$/i.test(i.time_et.trim());
+
+/** The stored words for when, their date as the page writes dates. Everything else in them stays, the time of day above all. */
+function whenText(i: CandidateItem, day?: string): string | null {
+  const when = typeof i.when === "string" && i.when.trim() ? i.when.trim() : null;
+  if (!when || !day || typeof i.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(i.date)) return when;
+  return when.replace(i.date, i.date.slice(0, 4) === day.slice(0, 4) ? monthDay(i.date) : mediumDate(i.date));
+}
+
 /**
  * One candidate as plain words: what and when, and for a peer, its move and
- * how rare that was. Says nothing about one thing producing another.
+ * how rare that was. Says nothing about one thing producing another. `brief`
+ * is for the closed line, which has room for two or three lines: an event by
+ * its name and time, a move by how far. The rest is the open card's list's.
  */
-export function candidateSentence(i: CandidateItem): string | null {
+export function candidateSentence(i: CandidateItem, words?: CandidateWords, brief = false): string | null {
   const name = typeof i.name === "string" && i.name.trim() ? i.name.trim() : null;
-  const when = typeof i.when === "string" && i.when.trim() ? i.when.trim() : null;
+  const when = whenText(i, words?.date);
   const event = name ? (when ? `${name}, ${when}` : name) : null;
   const ret = typeof i.return === "number" && Number.isFinite(i.return) ? i.return : null;
-  const peer = i.ticker && ret !== null ? `${i.ticker} ${pct(ret)} that day` : null;
-  const rare = peer && typeof i.n_history === "number" && i.n_history > 0 && typeof i.n_as_extreme === "number"
-    ? lowerFirst(rarity({ percentile: i.percentile ?? null, n_history: i.n_history, n_as_extreme: i.n_as_extreme }).text)
+  const peer = i.ticker && ret !== null ? `${words?.named(i.ticker) ?? i.ticker} ${pct(ret)} that day` : null;
+  const rare = !brief && peer && typeof i.n_history === "number" && i.n_history > 0 && typeof i.n_as_extreme === "number"
+    ? rareText({ percentile: i.percentile ?? null, n_history: i.n_history, n_as_extreme: i.n_as_extreme })
     : null;
   const peerPart = peer ? (rare ? `${peer}, ${rare}` : peer) : null;
   switch (i.kind) {
@@ -155,9 +182,9 @@ export function candidateSentence(i: CandidateItem): string | null {
     case "release":
       return event;
     case "peer_event":
-      return event ? (peerPart ? `${event}. ${peerPart}` : event) : null;
+      return event ? (peerPart && !brief ? `${event}. ${peerPart}` : event) : null;
     case "peer_move": {
-      if (!peerPart) return null;
+      if (!peerPart || brief) return peerPart;
       const group = typeof i.group === "string" && i.group ? ` (${i.group})` : "";
       return `${peerPart}; among the day’s rarest S&P 500 moves${group}`;
     }
@@ -166,12 +193,18 @@ export function candidateSentence(i: CandidateItem): string | null {
   }
 }
 
+/** How rare a peer's move was. The record is the peer's own, so the words say whose. */
+function rareText(r: { percentile: number | null; n_history: number; n_as_extreme: number }): string {
+  const found = rarity(r);
+  return found.kind === "record" ? `its rarest on record, out of ${num(r.n_history, 0)} days` : lowerFirst(found.text);
+}
+
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** The first candidate, for the closed tile's cause line. */
-export function candidateText(card: Card): string | null {
+export function candidateText(card: Card, words?: CandidateWords): string | null {
   const first = candidatesOf(card)?.items[0];
-  return first ? candidateSentence(first) : null;
+  return first ? candidateSentence(first, words, true) : null;
 }
 
 export type CauseLine =
@@ -199,7 +232,7 @@ export function withoutCitations(segs: Segment[]): Segment[] {
  * fixed label; the brief's own "no cause found"; else "No explanation yet".
  * A brief written by code has no cause to tell, and its line (`noCause`) says that alone.
  */
-export function causeLine(card: Card, written?: WrittenCard, withheld = false, noCause: string | null = null): CauseLine {
+export function causeLine(card: Card, written?: WrittenCard, withheld = false, noCause: string | null = null, words?: CandidateWords): CauseLine {
   if (written && noCause) return { kind: "by_code", text: noCause };
   if (written && written.reported.length > 0) {
     return { kind: "reported", label: "Reported", segs: withoutCitations(written.reported) };
@@ -207,7 +240,7 @@ export function causeLine(card: Card, written?: WrittenCard, withheld = false, n
   if (written && written.reading.length > 0) {
     return { kind: "reading", label: written.reading_label, segs: withoutCitations(written.reading) };
   }
-  const cand = candidateText(card);
+  const cand = candidateText(card, words);
   if (cand) return { kind: "candidate", label: CANDIDATE_LABEL, text: cand };
   if (written) return { kind: "none", label: written.basis_text || "No cause found" };
   return { kind: "none", label: withheld ? "Explanation held back" : "No explanation yet" };

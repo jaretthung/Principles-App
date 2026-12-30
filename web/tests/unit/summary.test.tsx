@@ -151,7 +151,7 @@ describe("the cause line", () => {
     // The list itself: the line under the move repeats the first one, as the tile does.
     const list = panel.slice(panel.indexOf('data-testid="cause-candidates"'));
     expect(list.match(/Same-day candidate, not confirmed:/g)).toHaveLength(3);
-    expect(panel).toContain("2 more found, not listed.");
+    expect(panel).toContain("2 more found, not listed: events or moves.");
     expect(panel).not.toMatch(/\b(because|caused|driven by)\b/i);
     expect(panel).toContain("Also looked at 4 other S&amp;P 500 members in Semiconductors, for events of their own or a move among the day’s rarest.");
   });

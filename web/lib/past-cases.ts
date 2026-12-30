@@ -166,7 +166,8 @@ export function fundLine(c: PastCase): string | null {
   return typeof netOfIndex === "number" ? null : `That day ${benchmark} ${movedBy(ret)}.`;
 }
 
-export const caseTitle = (c: PastCase) => `${c.ticker}, ${longDate(c.date)}`;
+/** `named`: how the page writes a ticker (lib/names.ts, namedOn). */
+export const caseTitle = (c: PastCase, named: (ticker: string) => string) => `${named(c.ticker)}, ${longDate(c.date)}`;
 export const caseShort = (c: PastCase) => `${c.ticker} ${mediumDate(c.date)}`;
 
 // ---------- Researched causes: case_studies, read by (ticker, day) ----------

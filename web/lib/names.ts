@@ -69,6 +69,13 @@ export const calledOn = (pack: unknown): Called => (ticker, stored) =>
 export const nameWithTicker = (ticker: string, name: string | null): string =>
   !name ? ticker : ROWS.has(ticker) ? `${name} (${ticker})` : name;
 
+/** A ticker as the page writes it on this day: "Analog Devices (ADI)", or the ticker alone where no name is held. */
+export type Named = (ticker: string) => string;
+export const namedOn = (pack: unknown): Named => {
+  const called = calledOn(pack);
+  return (ticker) => nameWithTicker(ticker, called(ticker));
+};
+
 /** The name printed for each ticker on this day, for the lines that take a map (lib/provenance.ts, named). */
 export function pageNames(pack: { held_back_names?: unknown; display?: unknown }): Record<string, string> {
   const out: Record<string, string> = {};

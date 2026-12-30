@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
-import { settled } from "./settled";
+import { largeText } from "./card-bar";
+import { codeHolds, settled, wordsHold } from "./settled";
 import { openCases } from "./folds";
 import packs from "../../fixtures/briefs.json" with { type: "json" };
 
@@ -220,4 +221,37 @@ test("research that failed its checks or was withdrawn shows only its status, ne
   await page.goto("/days/2024-05-07?card=size-cper&case=CPER-2019-09-23");
   await expect(chosen(page).getByTestId("case-cause")).toHaveText("Researched, but the write-up did not pass the checks, so it is not shown.");
   await expect(page.getByText(/must never appear/)).toHaveCount(0);
+});
+
+test("the list of cases with the longest names a row can hold: whole, clear of its figure, and inside its box, in large text on a small phone too", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/days/2024-10-11?card=size-acn");
+  await openCases(page);
+  const list = page.locator(".pc-list");
+  await codeHolds(list);
+  // The longest name in data/instruments.json, and the one with the longest word.
+  const said = await list.evaluate((el) => {
+    const names = ["iShares Investment Grade Corporate Bond (LQD)", "Intercontinental Exchange (ICE)"];
+    el.querySelectorAll(".pc-pick__name").forEach((n, i) => { (n.firstChild as Text).data = names[i % 2]!; });
+    return el.textContent;
+  });
+  for (const percent of [100, 150, 175, 200]) {
+    await largeText(page, percent);
+    for (const width of [320, 344, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 720 });
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+      const rows = await list.locator(".pc-pick").evaluateAll((picks) => picks.map((pick) => {
+        const drawn = (s: string) => { const r = document.createRange(); r.selectNodeContents(pick.querySelector(s)!); return [...r.getClientRects()]; };
+        const box = pick.getBoundingClientRect(), name = drawn(".pc-pick__name"), move = drawn(".pc-pick__move");
+        return {
+          past: [...name, ...move].some((r) => r.right > box.right + 0.5 || r.left < box.left - 0.5),
+          over: name.some((a) => move.some((b) => a.right > b.left + 0.5 && a.left < b.right - 0.5 && a.bottom > b.top + 3 && a.top < b.bottom - 3)),
+        };
+      }));
+      expect(rows.length).toBeGreaterThan(1);
+      expect.soft(rows.filter((r) => r.past || r.over), `${percent}% at ${width}px`).toEqual([]);
+      expect.soft(await page.locator("dialog.detail").evaluate((d) => d.scrollWidth - d.clientWidth), `${percent}% at ${width}px: sideways`).toBeLessThanOrEqual(0);
+    }
+  }
+  await wordsHold(list, said);
 });
