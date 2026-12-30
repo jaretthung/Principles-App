@@ -25,7 +25,7 @@ import { WhyLink } from "@/components/WhyLink";
 import { caveatOf } from "@/lib/glossary";
 import { Beside, LatelyFacts, OtherMarkets } from "@/components/CardFacts";
 import { beside, breadthOf, cardSpans, type FactsPack } from "@/lib/card-facts";
-import { CLOCK_ONLY, FIVE_MINUTES, cameOut, movedAt } from "@/lib/when-moved";
+import { CLOCK_ONLY, FIVE_MINUTES, cameOut, movedAt, movedSoFar } from "@/lib/when-moved";
 import { spyGapText } from "@/lib/benchmark";
 import { cardIs } from "@/lib/names";
 
@@ -168,6 +168,7 @@ function WhenMoved({ card, pack, retime, at }: { card: Card; pack?: FactsPack; r
   const moved = later ?? movedAt(card, card.timing, pack);
   if (!moved) return null;
   const out = moved.timed && pack ? cameOut(pack) : null;
+  const soFar = movedSoFar(card, later ? retime!.timing : card.timing, pack);
   return (
     <div className="card__timing" data-testid="card-timing">
       {later && retime ? (
@@ -178,6 +179,15 @@ function WhenMoved({ card, pack, retime, at }: { card: Card; pack?: FactsPack; r
           {later.text}
         </p>
       ) : <p>{moved.text}</p>}
+      {soFar && (
+        <div className="so-far" data-testid="timing-so-far">
+          <p>{soFar.heading}</p>
+          <dl className="facts facts--small">
+            {soFar.cells.map((c) => <div key={c.at}><dt>{c.at}</dt><dd>{c.text}</dd></div>)}
+          </dl>
+          {soFar.note && <p className="footnote">{soFar.note}</p>}
+        </div>
+      )}
       {moved.timed && (
         <>
           {out?.releases && <p data-testid="timing-releases">{out.releases}</p>}

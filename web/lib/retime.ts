@@ -39,6 +39,10 @@ export interface CardTiming {
   reached?: { p25?: string | null; p50?: string | null; p75?: string | null } | null;
   reached_phase?: { p25?: string | null; p50?: string | null; p75?: string | null } | null;
   zone?: string | null;
+  /** The whole move that was timed, and the part of it in each stretch of the day, by name: stored in no fixed order. */
+  move?: number | null;
+  shares?: Record<string, unknown> | null;
+  session?: { open?: string | null; close?: string | null } | null;
 }
 
 /** The columns read; never anything else. */
