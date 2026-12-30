@@ -522,39 +522,38 @@ const LISTS = [
   { path: "/days", box: "Trading days", room: 17.9, wide: { ".spy__value": "−12.34%", ".spy__count": "1 in 4,200", ".days__chance": "12 by chance", ".day-link": "Wed, May 15" } },
   { path: "http://localhost:3115/industries?driver=oil", box: "By driver", room: 17.9, wide: { ".fund__label": "Semiconductors", ".fund__ticker": "SOXX", ".sens__fig": "−12.345%", ".sens__r2": "−12.34, r² 0.99, n = 120", ".driver__day": "−12.34%" } },
 ] as const;
-for (const own of [true, false]) for (const { path, box: name, room, wide } of LISTS) {
-  test(`no day's and no fund's figure is cut at any width, ${name}, ${own ? "by the browser's own text size" : "with the page's text enlarged"}`, own ? { tag: "@cdp" } : {}, async ({ page }) => {
+// A test for each text size: together they took over a third of a test's time in Safari's engine.
+for (const own of [true, false]) for (const { path, box: name, room, wide } of LISTS) for (const px of [16, 18, 20, 24, 32]) {
+  test(`no day's and no fund's figure is cut at any width, ${name}, ${own ? "by the browser's own text size" : "with the page's text enlarged"}, ${px}px`, own ? { tag: "@cdp" } : {}, async ({ page }) => {
     const cdp = own ? await page.context().newCDPSession(page) : null;
-    for (const px of [16, 18, 20, 24, 32]) {
-      if (cdp) await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } });
-      await page.setViewportSize({ width: 320, height: 700 });
-      await page.goto(path);
-      await settled(page);
-      if (!cdp) await largeText(page, (px / 16) * 100);
-      const box = page.getByRole("region", { name, exact: true }).and(page.locator(".rows")); // not the section of that name
-      await codeHolds(box);
-      // The widest figures the data can hold: signed, two digits before the point.
-      const said = await box.evaluate((b, wide) => {
-        for (const [at, words] of Object.entries(wide)) for (const e of b.querySelectorAll(at)) e.textContent = words;
-        for (const e of b.querySelectorAll("tbody .visually-hidden")) e.remove(); // words no eye sees can't be cut
-        for (const e of b.querySelectorAll(".days__flags")) e.firstChild!.textContent = "128";
-        return b.textContent;
-      }, wide);
-      const seen = new Set<boolean>(), wrong: unknown[] = [];
-      for (let width = 320; width <= 640; width += 10) {
-        await page.setViewportSize({ width, height: 700 });
-        const now = await standing(box);
-        seen.add(now.blocks);
-        if (now.scrolls || now.cut.length || now.hidden.length) {
-          // Said in the red line: how much room this browser's letters ask for, against what the list is given.
-          wrong.push({ width, needs: `${(await box.evaluate((b) => b.scrollWidth) / px).toFixed(2)}rem, room ${room}rem`, ...now });
-        }
-        if (width === 320) expect.soft(now.blocks, `${name} on a 320px phone at ${px}px`).toBe(288 / px < room);
+    if (cdp) await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } });
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto(path);
+    await settled(page);
+    if (!cdp) await largeText(page, (px / 16) * 100);
+    const box = page.getByRole("region", { name, exact: true }).and(page.locator(".rows")); // not the section of that name
+    await codeHolds(box);
+    // The widest figures the data can hold: signed, two digits before the point.
+    const said = await box.evaluate((b, wide) => {
+      for (const [at, words] of Object.entries(wide)) for (const e of b.querySelectorAll(at)) e.textContent = words;
+      for (const e of b.querySelectorAll("tbody .visually-hidden")) e.remove(); // words no eye sees can't be cut
+      for (const e of b.querySelectorAll(".days__flags")) e.firstChild!.textContent = "128";
+      return b.textContent;
+    }, wide);
+    const seen = new Set<boolean>(), wrong: unknown[] = [];
+    for (let width = 320; width <= 640; width += 10) {
+      await page.setViewportSize({ width, height: 700 });
+      const now = await standing(box);
+      seen.add(now.blocks);
+      if (now.scrolls || now.cut.length || now.hidden.length) {
+        // Said in the red line: how much room this browser's letters ask for, against what the list is given.
+        wrong.push({ width, needs: `${(await box.evaluate((b) => b.scrollWidth) / px).toFixed(2)}rem, room ${room}rem`, ...now });
       }
-      expect.soft(wrong, `${name} at ${px}px`).toEqual([]);
-      await wordsHold(box, said);
-      if (px === 24) expect.soft([...seen].sort(), "both forms are looked at").toEqual([false, true]);
+      if (width === 320) expect.soft(now.blocks, `${name} on a 320px phone at ${px}px`).toBe(288 / px < room);
     }
+    expect.soft(wrong, `${name} at ${px}px`).toEqual([]);
+    await wordsHold(box, said);
+    if (px === 24) expect.soft([...seen].sort(), "both forms are looked at").toEqual([false, true]);
   });
 }
 
@@ -815,13 +814,19 @@ test("where a table shows one column, its links pick which: the reader stays whe
   const order = () => table.locator("tbody tr[data-ticker]").evaluateAll((all) => all.map((r) => r.getAttribute("data-ticker")));
   const before = await order(), five = links.getByRole("link", { name: "5 days" });
   await five.focus();
+  // Safari's engine scrolls to what has the focus a moment later: the place is read once the link stands on the screen.
+  await expect(five).toBeInViewport({ ratio: 0.99 });
   const top = await five.evaluate((a) => a.getBoundingClientRect().top);
   await page.keyboard.press("Enter");
   await expect(links.getByText("Showing 5 days, column 2 of 4.")).toBeVisible();
   await expect(page).toHaveURL(/\?sort=d20&fund=XLK&column=d5#returns-title$/);
   await expect(five).toBeFocused();
   await expect(five).toHaveAttribute("aria-current", "true");
-  expect(Math.abs((await five.evaluate((a) => a.getBoundingClientRect().top)) - top)).toBeLessThanOrEqual(1);
+  const moved = async () => Math.abs((await five.evaluate((a) => a.getBoundingClientRect().top)) - top);
+  await expect.poll(moved).toBeLessThanOrEqual(1);
+  // And once more two frames on: a scroll that comes after the focus could still have been on its way.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await moved()).toBeLessThanOrEqual(1);
   // Another column in the same order, which is still said.
   expect(await order()).toEqual(before);
   await expect(page.getByTestId("returns").getByText("Sorted by 20 days, largest first, within each group.")).toBeVisible();
@@ -1046,7 +1051,8 @@ for (const percent of [150, 200]) {
     for (const key of ["Tab", "Shift+Tab"]) {
       for (const word of key === "Tab" ? ["Today", "Days", "Principles", "Industries"] : ["Principles", "Days", "Today", "Morning"]) {
         await page.keyboard.press(key);
-        expect(await row(), `${key} to ${word}`).toMatchObject({ focus: [word], down });
+        // Safari's engine moves the focus first and scrolls the menu a moment later.
+        await expect.poll(row, `${key} to ${word}`).toMatchObject({ focus: [word], down });
       }
     }
   });
