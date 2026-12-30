@@ -56,8 +56,8 @@ export function SimilarTrigger({
       {afterChart && (
         <p className="evidence__link" data-testid="trigger-link">
           {small
-            ? "The chart shows the closest individual days; this lists every day that matched."
-            : "The chart shows the closest individual days; this shows the average and range across every day that matched."}
+            ? "The chart shows a few individual days; this lists every day that matched."
+            : "The chart shows a few individual days; this shows the average and range across every day that matched."}
         </p>
       )}
       {context && (

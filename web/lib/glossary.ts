@@ -72,6 +72,16 @@ const ENTRIES: readonly GlossaryEntry[] = [
     read: "A beta of 2 means that for each 1 unit the other moved, this one moved about 2 of its own units, on average, in the past: a past link, not a cause.",
   },
   {
+    id: "usual-link", name: "Usual link", method: true, on: ["day"],
+    short: "How two prices have moved together, worked out from their daily moves over the 60 trading days before the day shown.",
+    read: "A card that went its own way is about the part of a move beyond this link. News can still explain that part.",
+  },
+  {
+    id: "correlation", name: "Correlation", method: true, on: ["day"],
+    short: "How closely two daily moves have lined up over the window shown: +1 is always in step, −1 always opposite, 0 no steady link.",
+    read: "It says how steady the link was, not how big the moves were. A past link is not a cause.",
+  },
+  {
     id: "r2", name: "r²", aliases: ["r squared"], method: true, on: ["day", "industries"],
     short: "The share of the variation in one measure’s daily moves that lines up with a straight-line fit to another, from 0 (none) to 1 (all).",
     read: "Near 0, a fitted figure says little about any single day, however large its beta. Near 1, days mostly followed the fit.",

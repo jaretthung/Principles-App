@@ -1,10 +1,13 @@
 import type { Card } from "@/lib/types";
 import { delta, mediumDate, monthDay, num, pct, pctSign } from "@/lib/format";
 import { timesText } from "@/lib/swings";
+import { Term } from "./Term";
 import { lately, otherMarkets, type Fact, type FactsPack, type Lately } from "@/lib/card-facts";
 
 /** What a usual daily swing is: once on a card, under the first figures that use it. */
-const SWING_IS = "worked out from its own past year; about half of its days are under 0.7.";
+const SwingIs = ({ whose }: { whose: string }) => (
+  <>{whose} <Term id="usual-daily-swing">usual daily swing</Term> is worked out from its own past year; about half of its days are under 0.7.</>
+);
 const about = (v: number) => pct(v, { digits: 1 });
 
 /** The move beside the market's and its sector's, on the day (lib/card-facts.ts, beside). */
@@ -19,7 +22,7 @@ export function Beside({ rows }: { rows: Fact[] }) {
           </div>
         ))}
       </dl>
-      {rows.some((r) => r.z !== null) && <p className="footnote">Each one’s usual daily swing is {SWING_IS}</p>}
+      {rows.some((r) => r.z !== null) && <p className="footnote"><SwingIs whose="Each one’s" /></p>}
     </>
   );
 }
@@ -69,7 +72,7 @@ export function LatelyFacts({ card, date, name, id }: { card: Card; date: string
   return (
     <section className="card__numbers" aria-labelledby={`${id}-lately`} data-testid="facts-lately">
       <h3 id={`${id}-lately`}>Up to this day</h3>
-      <p className="footnote">These are approximate, with dividends counted.</p>
+      <p className="footnote">These are approximate, with dividends counted: each payment lowers the closes before it, so figures elsewhere can differ.</p>
       <dl className="facts facts--small">
         {l.windows.map((w) => <div key={w.key}><dt>{w.name}</dt><dd>{about(w.value)}</dd></div>)}
       </dl>
@@ -106,7 +109,7 @@ export function OtherMarkets({ pack, id, breadth, told }: { pack: FactsPack; id:
       </dl>
       <p className="footnote">
         They moved on the same day. That alone doesn’t show that one moved the other.
-        {!told && rows.some((r) => r.z !== null) && <> Each market’s usual daily swing is {SWING_IS}</>}
+        {!told && rows.some((r) => r.z !== null) && <> <SwingIs whose="Each market’s" /></>}
       </p>
     </section>
   );

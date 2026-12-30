@@ -394,6 +394,30 @@ describe("past cases: the section", () => {
   });
 });
 
+describe("past cases: what they are not", () => {
+  const drawn = (cases: Cases, date: string) => text(renderToStaticMarkup(<PastCases cases={cases} date={date} headingId="h" />));
+  const PICKED = "days with a known event are preferred, then the largest moves.";
+
+  it("no case is called the closest: TXN's own three moved 7.9 to 10.6 of its usual swings on a day of 5.6", () => {
+    expect(txn.today.swings.at(-1)).toBe(-5.57);
+    expect(txn.items.slice(0, 3).map((c) => c.window.swings[c.window.offsets.indexOf(0)])).toEqual([-10.62, -8.95, -7.86]);
+    const all = [["2026-11-24", txn], ["2026-11-24", xlv], ...days.flatMap((d) => d.data_pack.cards.filter((c) => c.past_cases?.items.length).map((c) => [d.date, c.past_cases!] as const))] as [string, Cases][];
+    expect(all.length).toBeGreaterThan(15);
+    for (const [date, cases] of all) {
+      const said = drawn(cases, date);
+      expect(said).not.toMatch(/closest (individual )?(case|day)/i);
+      expect(said).toContain(`Each is one case: not a rate and not a forecast. They are not picked for being closest in size: ${PICKED}`);
+      expect(said).toContain(`The ${cases.items.length} cases shown, lined up on their own day`);
+    }
+  });
+
+  it("one case is spoken of as one", () => {
+    const said = drawn({ ...txn, items: txn.items.slice(0, 1) }, "2026-11-24");
+    expect(said).toContain(`It is not picked for being closest in size: ${PICKED}`);
+    expect(said).toContain("The one case shown, lined up on its own day");
+  });
+});
+
 describe("past cases: the long chart", () => {
   const h = earnings.card.chart.history;
 

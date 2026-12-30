@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { withoutPopovers } from "./text";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import fixtures from "@/fixtures/briefs.json";
@@ -5,6 +8,7 @@ import real from "@/fixtures/pack-2026-11-24.real.json";
 import vixSpans from "@/fixtures/briefs-vix-spans-synthetic.json";
 import type { BenchmarkComparison, Card, DataPack } from "@/lib/types";
 import { beside, lately, otherMarkets, todayOf, whatItIs, type FactsPack } from "@/lib/card-facts";
+import { DRIVER_FIT_DAYS } from "@/lib/describe";
 import { mediumDate } from "@/lib/format";
 import { CardDetail, CardTile } from "@/components/CardView";
 import { DayView } from "@/components/DayView";
@@ -20,7 +24,8 @@ const REAL = "2026-11-24";
 const packOf = (date: string) =>
   ({ ...((date === REAL ? real : fixtures.briefs.find((b) => b.date === date)!.data_pack) as unknown as DataPack), date });
 const cardOf = (date: string, id: string) => packOf(date).cards.find((c) => c.id === id)! as Card;
-const text = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+/** What stands on the page: a closed glossary pop-up inside a sentence is not part of it. */
+const text = (html: string) => withoutPopovers(html).replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 const detail = (date: string, id: string, card = cardOf(date, id), pack: FactsPack = packOf(date)) =>
   renderToStaticMarkup(<CardDetail card={card} rank={1} status="stats_only" date={date} pack={pack} />);
 const chart = (dates: string[], closes: number[]) =>
@@ -42,7 +47,7 @@ describe("a card's facts, one kind of card at a time", () => {
     // The split's market and sector figures are shares of TXN's own move, and the closes give −11.26%.
     for (const never of ["−0.96%", "−3.30%", "−11.26%"]) expect(part(html, "facts-beside")).not.toContain(never);
     expect(windows(REAL, "size-txn")).toEqual({ "5": "-12.7", "21": "-12.9", "63": "-0.8", "252": "65.6", ytd: "52.2" });
-    expect(part(html, "facts-lately")).toMatch(/^Up to this day These are approximate, with dividends counted\. 5 days /);
+    expect(part(html, "facts-lately")).toMatch(/^Up to this day These are approximate, with dividends counted: each payment lowers the closes before it, so figures elsewhere can differ\. 5 days /);
     expect(part(html, "facts-lately")).toContain("5 days −12.7% 1 month −12.9% 3 months −0.8% 1 year +65.6% Since January 1 +52.2%");
     expect(part(html, "facts-lately")).toContain("With dividends counted, about 21.5% below its highest close of the past year (Jun 22, 2026) and 65.6% above its lowest (Nov 21, 2025).");
     expect(html).toContain('data-testid="card-is">Company in Semiconductors, Information Technology<');
@@ -105,8 +110,7 @@ describe("a card's facts, one kind of card at a time", () => {
 
 describe("each move in its own usual daily swings", () => {
   const LQD = "2024-07-16", SMH = "2023-12-19";
-  // The line without the glossary's pop-up inside it.
-  const rare = (html: string) => text(/<p class="card__rarity">(.*?)<\/p>/s.exec(html)![1]!).replace(/Robust z .* Close (?=[+−])/, "Robust z ");
+  const rare = (html: string) => text(/<p class="card__rarity">(.*?)<\/p>/s.exec(html)![1]!);
 
   it("a move that looks small and was not: LQD's 2.16% was 7.2 of its usual swings, its volume another figure under its own name", () => {
     const html = detail(LQD, "volume-lqd");
@@ -123,13 +127,68 @@ describe("each move in its own usual daily swings", () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
     const lqd = detail(LQD, "volume-lqd");
     expect(lqd.indexOf("rarity-badge")).toBeLessThan(lqd.indexOf("what-happened"));
-    expect(rare(html)).toMatch(/^The part its usual link to QQQ leaves unexplained: as extreme on 1 of the past 2,520 days \(since 2014\)\. Robust z −11\.1\./);
+    expect(rare(html)).toMatch(/^The part beyond its usual link to QQQ: as extreme on 1 of the past 2,520 days \(since 2014\)\. Robust z −11\.1\./);
   });
 
   it("a streak's rarity is the run's, or the distance's, and a size card's is the move's own, with no name before it", () => {
     expect(rare(detail("2024-10-11", "streak-tmo"))).toMatch(/^Its run of days: as extreme on 16 of the past 2,520 days/);
     expect(rare(detail("2024-12-03", "streak-jnj-200d"))).toMatch(/^Its distance from its 200-day average: as extreme on 11 of the past 2,520 days/);
     expect(rare(detail(REAL, "size-txn"))).toMatch(/^As extreme on 5 of the past 2,520 days/);
+  });
+
+  it("a size card gives its figure once, as usual daily swings: its own z goes only where the row prints it", () => {
+    const html = detail(REAL, "size-txn"), card = cardOf(REAL, "size-txn");
+    expect(rare(html)).toBe("As extreme on 5 of the past 2,520 days (since 2016). One flag on a day can be chance alone.");
+    // The way to the glossary is the footnote under the swings.
+    expect(html).toMatch(/<p class="footnote">Each one’s <button [^>]*data-term-id="usual-daily-swing">usual daily swing<\/button>/);
+    // The VIX has no swings in its row, a change over two sessions none either, and without a z the line stays as it was.
+    expect(rare(detail(LQD, "size-vix"))).toMatch(/Robust z \+4\.4\./);
+    expect(rare(detail(REAL, "", { ...card, spans: 2, spans_reason: "covers 2 sessions" } as unknown as Card))).toMatch(/Robust z −5\.6\./);
+    expect(rare(detail(REAL, "", { ...card, lead: { ...card.lead, z: null } } as unknown as Card))).toMatch(/Robust z /);
+    // On every other kind it measures something else and stays, even where the two print alike (XLV: 3.1 and 3.1).
+    for (const pack of [...fixtures.briefs.map((b) => b.date), REAL].map(packOf)) for (const c of pack.cards as unknown as (Card & { id: string })[]) {
+      const own = beside(c, pack).find((r) => r.key === "own");
+      expect(/Robust z/.test(rare(detail(pack.date, c.id))), `${pack.date} ${c.id}`).toBe(!(c.check === "size" && own?.z != null));
+    }
+  });
+
+  it("an own-way card says once what its usual link is, after the cause and right above the time that uses the words", () => {
+    const html = detail(SMH, "own-way-smh"), said = text(html);
+    const line = "Its usual link to QQQ is worked out from how the two moved together over the 60 trading days before.";
+    expect(said.split(line)).toHaveLength(2);
+    expect(said).toContain("leaving −7.12% beyond it.");
+    expect(said).toContain(`${line} The part of SMH’s move beyond its usual link to QQQ: half of it was`);
+    // The cause keeps its place on a small phone's first screen (day-layout.spec.ts), so the line does not stand above it.
+    const order = ["what-happened", "card__rarity", "card-answer", "card-link", "card-timing"].map((id) => html.indexOf(id));
+    expect(order[0]).toBeGreaterThan(0);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(html).toContain('data-term-id="usual-link"');
+    for (const [d, id] of [[REAL, "size-txn"], [LQD, "volume-lqd"], [LQD, "broken-pair-spy-tlt"]] as const) expect(detail(d, id)).not.toContain("card-link");
+    // No fund stored, no line.
+    const c = cardOf(SMH, "own-way-smh");
+    expect(detail(SMH, "", { ...c, lead: { ...c.lead, detail: { ...c.lead.detail, driver: null } } } as unknown as Card)).not.toContain("card-link");
+  });
+
+  it("no own-way card or tile says unexplained: on this site the word is for a move with no cause found", () => {
+    let seen = 0;
+    for (const pack of [...fixtures.briefs.map((b) => b.date), REAL].map(packOf)) for (const c of (pack.cards as unknown as (Card & { id: string })[]).filter((x) => x.check === "own_way")) {
+      const tile = renderToStaticMarkup(<CardTile card={c} rank={1} status="stats_only" date={pack.date} />);
+      expect(text(tile)).toMatch(/, leaving [+−][\d.]+% beyond it\./);
+      for (const html of [tile, detail(pack.date, c.id)]) expect(html).not.toMatch(/unexplained/i);
+      seen++;
+    }
+    expect(seen).toBe(6);
+  });
+
+  it("the days of that link are the analyst's own setting, read from its file", () => {
+    const config = readFileSync(join(__dirname, "../../../analyst/src/mca/config.py"), "utf8");
+    expect([...config.matchAll(/^ +driver_fit: int = (\d+)$/gm)].map((m) => Number(m[1]))).toEqual([DRIVER_FIT_DAYS]);
+  });
+
+  it("a pair card's correlation opens its entry, and the sentence reads as before", () => {
+    const html = detail(LQD, "broken-pair-spy-tlt");
+    expect(html).toMatch(/\(60-day <button [^>]*data-term-id="correlation">correlation<\/button>/);
+    expect(text(html)).toContain("(60-day correlation −0.47)");
   });
 
   it("a size card's is the flag's own z, never the past cases' figure, which leaves the median in: 4.6 and not 4.7", () => {
@@ -431,7 +490,7 @@ describe("no figure said twice, and no price nobody paid", () => {
   });
 
   it("an open card says how rare the move was once: the badge gives the ratio, the sentence under it the count", () => {
-    const rare = (html: string) => /class="card__rarity">(.*?)<span class="card__z">/.exec(html)?.[1];
+    const rare = (html: string) => /class="card__rarity">(.*?)<span (?:class="card__z"|data-testid="flag-caveat")>/.exec(html)?.[1];
     const said: Record<string, string> = {};
     for (const date of [REAL, ...fixtures.briefs.map((b) => b.date)]) {
       for (const c of packOf(date).cards) {
@@ -445,7 +504,7 @@ describe("no figure said twice, and no price nobody paid", () => {
     // Every kind of badge the fixtures hold, each with the last such card's sentence whole.
     expect(said).toEqual({
       "Rarest on record": "Rarest on record | Its trading volume: the most extreme of the 2,520 days on record (since 2014).",
-      "About n in n days": "About 1 in 100 days | The part its usual link to SPY leaves unexplained: as extreme on 25 of the past 2,520 days (since 2014).",
+      "About n in n days": "About 1 in 100 days | The part beyond its usual link to SPY: as extreme on 25 of the past 2,520 days (since 2014).",
       "n of n days": "1 of 2,520 days | Its trading volume: as extreme on 1 of the past 2,520 days (since 2014).",
     });
   });

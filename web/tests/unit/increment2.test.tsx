@@ -402,7 +402,7 @@ describe("evidence says whether it explains the flag", () => {
   });
   it("names the split's different method once on a went-its-own-way card", () => {
     const html = renderToStaticMarkup(<CardView card={card("own-way-hd")} rank={1} status="stats_only" date="2024-07-16" />);
-    expect(html).toContain("unexplained");
+    expect(html).toContain("% beyond it.");
     expect(html).toContain("after the market and the sector, a slightly different method from the line above.");
     expect(html.match(/slightly different method/g)).toHaveLength(1);
   });

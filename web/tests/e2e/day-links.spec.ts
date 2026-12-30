@@ -306,7 +306,7 @@ test("a card says when in the day it moved, before the call, and leads to that d
   await page.goBack();
   await at(page, TXN);
   await expect(timing).toBeVisible();
-  // The part a usual link leaves unexplained is named as that, not as the whole move.
+  // The part beyond a usual link is named as that, not as the whole move.
   await open(page, XLV);
-  await expect(timing).toContainText("The part of XLV’s move that its usual link to SPY leaves unexplained: half of it was first in place by 9:40 a.m. ET");
+  await expect(timing).toContainText("The part of XLV’s move beyond its usual link to SPY: half of it was first in place by 9:40 a.m. ET");
 });

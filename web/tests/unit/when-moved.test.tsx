@@ -31,8 +31,8 @@ describe("when in the day the move came", () => {
     }
     expect(said(card("size"), at("12:00", "a_new_phase")), "a phase this page doesn't know").toBe("Half of AAA’s move that day was first in place by 12:00 p.m. ET.");
   });
-  it("an own-way card times the part its driver leaves unexplained, and names the driver", () => {
-    const rest = "The part of AAA’s move that its usual link to SPY leaves unexplained";
+  it("an own-way card times the part beyond its usual link, and names the driver", () => {
+    const rest = "The part of AAA’s move beyond its usual link to SPY";
     expect(said(own, at("09:40", "first_30_minutes"))).toBe(`${rest}: half of it was first in place by 9:40 a.m. ET, in the first 30 minutes.`);
     expect(said(own, at("overnight", "overnight"))).toBe(`${rest}: half of it was already in place at the open: it came overnight.`);
     expect(said(own, { applicable: true, status: "small_move" })).toBe(`${rest} ended the day too close to zero to say when it came.`);
@@ -210,7 +210,9 @@ describe("how far it had moved, at five points in the day", () => {
 
   it("an own-way card gives what its link left over, about, up to 3:30, and says why not the close", () => {
     const m = movedSoFar(xlv, xlv.timing)!;
-    expect(m.heading).toBe("What XLV’s usual link to SPY left unexplained, during the day:");
+    expect(m.heading).toBe("The size of that part during the day:");
+    // It leans on the sentence above it, which names the part.
+    expect(movedAt(xlv, xlv.timing)!.text).toMatch(/^The part of XLV’s move beyond its usual link to SPY: /);
     expect(cells(xlv)).toEqual(["At the open about +0.5%", "At 10:00 a.m. about +2.1%", "At noon about +2.8%", "At 3:30 p.m. about +3.4%"]);
     expect(m.note).toBe("Up to 3:30 p.m. only. The whole day’s figure is worked out slightly differently, so the gap between the two is not what the last half hour did.");
     expect(cells(day("2023-12-19").cards.find((c) => c.id === "own-way-smh")!)).toEqual(

@@ -72,7 +72,7 @@ export function describe(r: CheckResult, name: string = subjectName(r.subject)):
       if (actual === null) return `How much ${name} moved ${NOT_HERE}`;
       const moved = `${name} ${movedBy(actual)}`;
       if (!driver || expected === null) return `${moved}.`;
-      return `${moved} when its usual link to ${driver} implied ${pct(expected)}${residual === null ? "" : `, leaving ${pct(residual)} unexplained`}.`;
+      return `${moved} when its usual link to ${driver} implied ${pct(expected)}${residual === null ? "" : `, leaving ${pct(residual)} beyond it`}.`;
     }
     case "broken_pair": {
       const ra = n(d.return_a), rb = n(d.return_b), rho = n(d.rho_60d), usually = s(d.usually);
@@ -133,6 +133,10 @@ export function describe(r: CheckResult, name: string = subjectName(r.subject)):
   }
 }
 
+/** The sessions before the day that an own-way card's usual link is worked out over: driver_fit, analyst/src/mca/config.py:26. A test
+ * reads it there. The day does not store it: if it ever changes, days stored before the change still used 60. */
+export const DRIVER_FIT_DAYS = 60;
+
 /**
  * What a flag's rarity is of, where that is not the move itself: the open card gives the move's own size above it, and
  * without its name one would be read for the other. Null for the kinds whose sentence already is about the one thing.
@@ -140,7 +144,7 @@ export function describe(r: CheckResult, name: string = subjectName(r.subject)):
 export function flagIsOf(r: CheckResult): string | null {
   const d = r.detail ?? {};
   switch (r.check) {
-    case "own_way": return `The part its usual link${s(d.driver) ? ` to ${s(d.driver)}` : ""} leaves unexplained`;
+    case "own_way": return `The part beyond its usual link${s(d.driver) ? ` to ${s(d.driver)}` : ""}`;
     case "volume": return "Its trading volume";
     case "streak": return s(d.measure) === "run length" ? "Its run of days" : "Its distance from its 200-day average";
     default: return null;
