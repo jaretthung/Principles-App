@@ -133,7 +133,7 @@ function SortHead({ k, q, unit, sortable }: { k: ReturnKey; q: Query; unit: stri
 /** `card`: the card this fund leads on the board's day. The link's name starts with the words seen, then says which. */
 function NameCell({ f, target, card }: { f: Fund; target?: string; card?: { date: string; id: string } }) {
   return (
-    <th scope="row" className="fund">
+    <th scope="row" role="rowheader" className="fund">
       <span className="fund__label">{f.label}</span> <span className="fund__ticker">{f.ticker}</span>
       {f.basis_stale && <> <span className="chip chip--provisional" data-testid="basis-stale"><Term id="old-price-basis">Old price basis</Term></span></>}
       {target && <span className="fund__target" data-testid="fund-target">{target}</span>}
@@ -440,44 +440,47 @@ function DriverFundRow({ r, board, d, n, rule }: { r: DriverRow; board: Industry
   const ptText = typeof pt === "number" && Number.isFinite(pt) ? `${delta(pt, PER_TYPICAL_DIGITS)}%` : "n/a";
   const day = r.fund.ret?.d1;
   return (
-    <tr data-ticker={r.fund.ticker}>
+    <tr data-ticker={r.fund.ticker} role="row">
       <NameCell f={r.fund} />
-      <td className="n sens" data-state={r.state}
+      <td className="n sens" role="cell" data-label="Per typical move" data-state={r.state}
         data-sign={r.state === "clear" ? signAttr(pt, PER_TYPICAL_DIGITS) : undefined}>
         <span aria-hidden="true">
           {r.state === "few" ? <span className="sens__few">too few (n = {num(s?.n, 0)})</span>
             : r.state === "na" ? <span className="sens__few">not available</span> : (
-              <>{ptText}<span className="sens__r2">{betaText(s!.beta)}, r² {num(s!.r2, 2)}{own ? `, n = ${num(s!.n, 0)}` : ""}</span></>
+              <><span className="sens__fig">{ptText}</span><span className="sens__r2">{betaText(s!.beta)}, r² {num(s!.r2, 2)}{own ? `, n = ${num(s!.n, 0)}` : ""}</span></>
             )}
         </span>
         <span className="visually-hidden">
           {shown ? `${ptText} on a typical day’s move. ` : ""}{sensWords(s, board.units[d] ?? "", r.state, rule)}
         </span>
       </td>
-      <td className="n driver__day" data-testid="driver-day">{retText(day, "abs", board.units)}</td>
+      <td className="n driver__day" role="cell" data-label={`Fund’s day, ${sessionDay(board.asof)}`} data-testid="driver-day">{retText(day, "abs", board.units)}</td>
     </tr>
   );
 }
 
-/** The driver view's table: one body per group, each under its heading, "None over this window" when empty. */
+/**
+ * The driver view's table: one body per group, each under its heading, "None over this window" when empty. In large
+ * text a phone has no room for its columns, and every fund becomes a block (components/RowsTable.tsx).
+ */
 function DriverTable({ label, board, d, n, rule, groups }: {
   label: string; board: IndustryBoard; d: Driver; n: number | null; rule: GreyRule; groups: [keyof typeof DRIVER_GROUP_HEAD, DriverRow[]][];
 }) {
   return (
-    <ScrollBox labelledBy={label}>
-      <table className="funds funds--sens funds--driver" data-testid="driver-table">
-        <thead>
-          <tr>
-            <th scope="col">Fund</th>
-            <th scope="col" className="n">Per typical move<span className="funds__unit">%</span></th>
-            <th scope="col" className="n">Fund’s day<span className="funds__unit">{sessionDay(board.asof)}, {board.units.ret ?? "%"}</span></th>
+    <ScrollBox labelledBy={label} rows="17.2rem" fit>
+      <table className="funds funds--sens funds--driver" role="table" aria-labelledby={label} data-testid="driver-table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">Fund</th>
+            <th scope="col" role="columnheader" className="n">Per typical move<span className="funds__unit">%</span></th>
+            <th scope="col" role="columnheader" className="n">Fund’s day<span className="funds__unit">{sessionDay(board.asof)}, {board.units.ret ?? "%"}</span></th>
           </tr>
         </thead>
         {groups.map(([g, rows]) => (
-          <tbody key={g} data-group={g}>
-            <tr className="funds__group"><th scope="colgroup" colSpan={3}>{DRIVER_GROUP_HEAD[g]}</th></tr>
+          <tbody key={g} role="rowgroup" data-group={g}>
+            <tr className="funds__group" role="row"><th scope="rowgroup" role="rowheader" colSpan={3}>{DRIVER_GROUP_HEAD[g]}</th></tr>
             {rows.length === 0 ? (
-              <tr><td colSpan={3} className="quiet-line" data-testid="driver-empty">None over this window.</td></tr>
+              <tr role="row"><td role="cell" colSpan={3} className="quiet-line" data-testid="driver-empty">None over this window.</td></tr>
             ) : rows.map((r) => <DriverFundRow key={r.fund.ticker} r={r} board={board} d={d} n={n} rule={rule} />)}
           </tbody>
         ))}

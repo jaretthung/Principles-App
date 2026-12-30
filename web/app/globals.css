@@ -1641,16 +1641,37 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 .spy__value { font-variant-numeric: tabular-nums; min-width: 4.4em; text-align: right; }
 .spy--none { color: var(--ink-2); }
 .days .spy__badge { white-space: nowrap; }
+/* Every column has its share of the table from the start: the list is drawn while it is still arriving, and its columns
+   were as wide as the rows that were there. A figure wider than its share still widens its column. */
+.days thead th:nth-child(1) { width: 11.6%; }
+.days thead th:nth-child(2) { width: 12.6%; }
+.days thead th:nth-child(3) { width: 41.1%; }
+.days thead th:nth-child(4) { width: 6.8%; }
+.days thead th:nth-child(5) { width: 12.8%; }
+.days thead th:nth-child(6) { width: 15.1%; }
+@container (min-width: 21.61em) {
+  /* And never less than its rows will ask for, or on a tablet they push the headings along. */
+  .days thead th:nth-child(1) { min-width: 6rem; }
+  .days thead th:nth-child(2) { min-width: 6.5rem; }
+  .days thead th:nth-child(3) { min-width: 20.95rem; }
+  .days thead th:nth-child(4) { min-width: 3.5rem; }
+  .days thead th:nth-child(6) { min-width: 7.7rem; }
+}
 .spy__approx { display: none; }
 .days .narrow-only { display: none; }
-@media (max-width: 40rem) {
+/* A phone's three columns, by the width of the list's own box: 38rem, which it has in a window of 40rem. By the window's
+   width, Safari kept the old columns when the phone was turned. The em is a tenth of ROOM (app/days/page.tsx, 17.6rem):
+   21.6em, and the 21.61em above, change with it. */
+@container (max-width: 21.6em) {
   .roomy-only { display: none; }
   .days .narrow-only { display: block; margin-top: 2px; }
   .days th[scope="row"] { font-weight: 400; }
   .days__verdict { font-size: var(--text-label); }
   .days__chance { font-size: var(--text-caption); color: var(--ink-2); white-space: nowrap; }
   /* The figure over its bar, which takes the column's width; the badge shows "≈" for "About" to stay on one line. */
-  .days td.spy-col { width: 40%; }
+  .days thead th:nth-child(1) { width: 31.3%; }
+  .days thead th:nth-child(3) { width: 40.2%; }
+  .days thead th:nth-child(4) { width: 28.5%; }
   .days .spy { display: flex; }
   .days .spy__line { flex-direction: column; align-items: stretch; gap: 2px; width: 100%; }
   .days .spy__value { min-width: 0; text-align: left; }
@@ -1658,6 +1679,34 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
   /* Off screen but still read: the same rule as .visually-hidden. */
   .days .spy__about { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .days .spy__approx { display: inline; }
+  /* The longest ("Rarest on record") is wider than its column on a 320px phone: it takes a second line there, and
+     nothing else does. */
+  .days .spy__badge { white-space: normal; }
+  .days .spy__badge > * { white-space: nowrap; }
+}
+.days > caption { padding: 0; }
+.days__key, .days__comma { display: none; }
+/* Little more room than the columns need: a phone's gaps between them, whatever makes the text large. */
+@container (max-width: 12em) {
+  .days :is(th, td) { padding-inline: 0.4rem; }
+  .days :is(th, td):first-child { padding-left: 0; }
+  .days :is(th, td):last-child { padding-right: 0; }
+}
+/* A day as a block, in large text: the date and its verdict, the move over its bar, then the flags. Every bar has the
+   whole width of its own line, so all of them share one zero and one scale. */
+@container (max-width: 10em) {
+  .days > caption { display: block; }
+  .days__key { display: block; padding-bottom: var(--space-2); font-size: var(--step--1); font-weight: 400; color: var(--ink-2); }
+  .days__scale, .days tr.day .roomy-only { display: none; }
+  .days tr.day .narrow-only, .days__comma { display: inline; margin: 0; }
+  .days tr.day { padding-block: var(--space-3); }
+  .days tr.day > :is(th, td):nth-child(n) { padding: 0; }
+  .days tr.day > td { margin-top: var(--space-1); }
+  .days tr.day > th { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: var(--space-3); }
+  .days .spy:not(.spy--none), .days .spy__line { display: contents; }
+  .days .spy__bar { flex: 0 0 100%; width: 100%; max-width: none; }
+  .days tr.day > td::before { flex-basis: auto; } /* "Flags" and its counts on one line */
+  .days__flags { margin-left: auto; } /* at the figures' edge on a line of its own too */
 }
 .day > * + * { margin-top: var(--space-6); }
 .day-head,
@@ -2655,7 +2704,7 @@ html[data-hide-why] .claim-detail:not(:has(> section > .why-gate--once[data-why-
 .funds--driver thead th.n { width: 9rem; }
 /* The widths come with the headings, one by one, and each new one moves the others: none is seen before the row is whole,
    which is when the first group's body is there. The head keeps its place; a table with no fund still has a body, an empty one. */
-.funds:not(:has(> tbody)) thead { visibility: hidden; }
+:is(.funds, .days):not(:has(> tbody)) thead { visibility: hidden; }
 .sort { color: inherit; }
 .sort[aria-current], th[aria-sort] .sort { color: var(--ink); }
 .sens__label { font-weight: 650; }
@@ -2750,6 +2799,12 @@ html[data-hide-why] .claim-detail:not(:has(> section > .why-gate--once[data-why-
   .wide-fold[open] > summary { display: none; }
 }
 .funds--driver td.quiet-line { color: var(--ink-2); font-size: var(--step--1); }
+@container (max-width: 10em) {
+  .rows .funds__group > th:nth-child(n) { padding-top: var(--space-4); padding-bottom: var(--space-1); }
+  .rows th.fund { min-width: 0; }
+  .funds--driver td.sens > [aria-hidden] { margin-left: auto; text-align: right; }
+  .funds--driver td.sens::before { font-weight: 400; }
+}
 /* Four drivers on a phone: two rows of two, so no name is squeezed. */
 @media (max-width: 30rem) {
   .toggle--four { grid-auto-flow: row; grid-template-columns: 1fr 1fr; width: 100%; }
