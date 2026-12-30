@@ -251,6 +251,7 @@ function Returns({ board, q, date, cards }: { board: IndustryBoard; q: Query; da
               )}
             </tr>
           </thead>
+          {groups.length === 0 && <tbody />}
           {groups.map((g) => (
             <tbody key={g.group}>
               <tr className="funds__group"><th scope="colgroup" colSpan={cols}>{GROUP_TEXT[g.group] ?? g.group}</th></tr>
@@ -389,6 +390,7 @@ function SensGrid({ board, q, rule, n, states }: {
               ))}
             </tr>
           </thead>
+          {groups.length === 0 && <tbody />}
           {groups.map((g) => (
             <tbody key={g.group}>
               <tr className="funds__group"><th scope="colgroup" colSpan={5}>{GROUP_TEXT[g.group] ?? g.group}</th></tr>
