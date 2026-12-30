@@ -210,7 +210,8 @@ export function candidateText(card: Card, words?: CandidateWords): string | null
 export type CauseLine =
   | { kind: "reported"; label: string; segs: Segment[] }
   | { kind: "reading"; label: string; segs: Segment[] }
-  | { kind: "candidate"; label: string; text: string }
+  /** `event`: something that happened, by the item's stored kind. Its line is drawn whole: cut, it would lose the time of day. */
+  | { kind: "candidate"; label: string; text: string; event: boolean }
   /** Code wrote the brief: a sentence saying so (lib/written.ts noCause), under no label that says somebody read or looked. */
   | { kind: "by_code"; text: string }
   | { kind: "none"; label: string };
@@ -241,7 +242,7 @@ export function causeLine(card: Card, written?: WrittenCard, withheld = false, n
     return { kind: "reading", label: written.reading_label, segs: withoutCitations(written.reading) };
   }
   const cand = candidateText(card, words);
-  if (cand) return { kind: "candidate", label: CANDIDATE_LABEL, text: cand };
+  if (cand) return { kind: "candidate", label: CANDIDATE_LABEL, text: cand, event: isEvent(candidatesOf(card)!.items[0]!) };
   if (written) return { kind: "none", label: written.basis_text || "No cause found" };
   return { kind: "none", label: withheld ? "Explanation held back" : "No explanation yet" };
 }

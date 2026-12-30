@@ -434,7 +434,8 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
  */
 function CauseLineView({ line }: { line: CauseLine }) {
   return (
-    <p className={`card__cause card__cause--${line.kind}`} data-testid="cause-line" data-kind={line.kind}>
+    <p className={`card__cause card__cause--${line.kind}`} data-testid="cause-line" data-kind={line.kind}
+      data-event={line.kind === "candidate" && line.event ? "" : undefined}>
       {line.kind === "none" ? (
         <span className="card__cause-label">{line.label}</span>
       ) : line.kind === "by_code" ? line.text : (
