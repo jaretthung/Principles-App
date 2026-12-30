@@ -122,12 +122,16 @@ test("details open with the keyboard", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Tests and flags by check" })).toBeVisible();
 });
 
-test("a stock card shows where its move came from and what followed similar days", async ({ page }) => {
-  await practiceOff(page); // where the move came from is evidence for the why, which practice mode holds back
+test("a stock card shows its move in parts and what followed similar days", async ({ page }) => {
+  // Practice mode is on: the parts of the move are arithmetic to guess with, and stand before the call.
   await page.goto("/days/2024-10-11?card=size-acn");
   const card = page.getByTestId("detail-panel");
-  await expect(card.getByRole("heading", { name: "Where the move came from" })).toBeVisible();
-  await expect(card.getByTestId("split-bar")).toContainText("ACN itself");
+  await expect(card.getByRole("heading", { name: "The move in parts" })).toBeVisible();
+  await expect(card.getByTestId("split-bar")).toContainText("Left over");
+  for (const waits of [card.getByTestId("card-why"), card.getByText("Grouped with 7 related moves")]) {
+    await expect(waits).toBeAttached();
+    await expect(waits).toBeHidden();
+  }
   await expect(card.getByRole("heading", { name: "What usually followed days like this" })).toBeVisible();
   // The chart above marks every such day; this block counts those well apart, and says both numbers.
   await expect(card.getByTestId("price-history")).toContainText("All 23 similar days on this chart");

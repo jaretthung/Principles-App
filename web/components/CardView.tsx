@@ -275,6 +275,18 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   const callId = `${id}-call`;
   const line = causeLine(card, written?.card, withheld, written?.none, { named, date });
   const between = Boolean(pack || card.past_cases || card.similar_trigger || call);
+  // How much of the move there is to explain comes before the guess, where the flag is the day's own move. An own-way
+  // card's sentence already gives a leftover by another method; on the other checks the split is context: after it.
+  const splitFirst = !!card.split && relationOf(card, card.split) === "explains_flag" && card.check !== "own_way";
+  const split = card.split && (
+    <SplitBar
+      split={card.split}
+      headingId={`${id}-split`}
+      context={relationOf(card, card.split) === "context"}
+      flagMeasures={typeset(card.flag_measures)}
+      otherMethodAbove={card.check === "own_way"}
+    />
+  );
   // A call can be saved here only on the live site, by the owner, about a single fund or stock.
   const canRecord = Boolean(call && call.enabled && !call.readerOnly && call.target.instruments.length > 0);
 
@@ -342,6 +354,8 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         {usualLink}
         <WhenMoved card={card} pack={pack} retime={retime} at={at} />
       </section>
+
+      {splitFirst && split}
 
       {/* What is of this one day stands together: the other markets, then the months up to it. */}
       {pack && <OtherMarkets pack={pack} id={id} breadth={breadthOf(card, pack)} told={rows.some((r) => r.z !== null)} />}
@@ -412,16 +426,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
           </div>
         )}
 
-        {card.split && (
-          <SplitBar
-            split={card.split}
-            headingId={`${id}-split`}
-            context={relationOf(card, card.split) === "context"}
-            flagMeasures={typeset(card.flag_measures)}
-            otherMethodAbove={card.check === "own_way"}
-          />
-        )}
-
+        {!splitFirst && split}
       </WhyGate>
     </article>
   );

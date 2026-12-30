@@ -150,15 +150,15 @@ describe("a card's sentence without one of its figures", () => {
   });
 });
 
-describe("where the move came from, without the split", () => {
+describe("the move in parts, without a part", () => {
   const split: Split = { ticker: "KTOS", return: 0.0401, market: -0.0058, sector: 0.0039, leftover: 0.042, sector_fund: "XLI", beta_market: 1.1 };
   const html = (s: Split) => renderToStaticMarkup(<SplitBar split={s} headingId="h" />);
 
   it("one part missing: no bars, and one sentence that says so", () => {
     for (const part of ["market", "sector", "leftover"] as const) {
       const out = html({ ...split, [part]: null });
-      expect(out, part).toContain("How much of KTOS’s +4.01% came with the market, with its sector (XLI) and from KTOS itself is not in this day’s data.");
-      expect(out, part).not.toMatch(/n\/a|data-testid="split-bar"|add up/);
+      expect(out, part).toContain("How much of KTOS’s +4.01% went with the market and its sector (XLI), and how much was left over, is not in this day’s data.");
+      expect(out, part).not.toMatch(/n\/a|data-testid="split-bar"|adds? up|0\.00%/);
     }
   });
 
@@ -166,11 +166,11 @@ describe("where the move came from, without the split", () => {
     const out = html({ ...split, sector_fund: null, sector: null });
     expect(out).toContain('data-testid="split-bar"');
     expect(out).not.toContain("n/a");
-    expect(html({ ...split, sector_fund: null, market: null })).toContain("How much of KTOS’s +4.01% came with the market and from KTOS itself is not in this day’s data.");
+    expect(html({ ...split, sector_fund: null, market: null })).toContain("How much of KTOS’s +4.01% went with the market, and how much was left over, is not in this day’s data.");
   });
 
   it("the move itself missing", () => {
-    expect(html({ ...split, return: null })).toContain("How much of KTOS’s move came with the market, with its sector (XLI) and from KTOS itself is not in this day’s data.");
+    expect(html({ ...split, return: null })).toContain("How much of KTOS’s move went with the market and its sector (XLI), and how much was left over, is not in this day’s data.");
   });
 
   it("no beta: the note leaves its figure out", () => {

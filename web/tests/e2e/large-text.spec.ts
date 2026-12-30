@@ -89,7 +89,7 @@ const panelOver = (page: Page) => page.getByTestId("detail-panel").evaluate((d) 
 
 test("an open card in large text: the split's bars go under their names, and no figure runs past the edge", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.addInitScript(() => localStorage.setItem("mca.hideWhy", "0")); // practice mode keeps the split shut
+  await page.addInitScript(() => localStorage.setItem("mca.hideWhy", "0")); // every part of the card open, the ones practice mode holds back too
   await page.goto("/days/2024-10-11?card=size-acn");
   await settled(page);
   const row = page.getByTestId("split-bar").locator(".split__row").first();

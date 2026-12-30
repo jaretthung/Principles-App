@@ -2032,6 +2032,8 @@ html[data-hide-why] dialog.detail:has(.call__form :is(input, select, textarea):f
 /* Each block of the card's story gets air above it, so the "why" reads apart from the candidates. */
 .detail-card > .candidates,
 .detail-card > .members { margin-top: var(--space-5); }
+/* The move in parts stands among the card's own blocks, before the call: their air above it, and no rule. */
+.detail-card > .evidence { margin-top: var(--space-5); border-top: 0; padding-top: 0; }
 /* On a phone the sheet is the frame: no second box inside it, so the text keeps its width. */
 @media (max-width: 40rem) {
   /* As wide as the sheet's body, so the card's place and its day keep a line each beside two steps at 320px. */
