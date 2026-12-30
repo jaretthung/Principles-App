@@ -19,12 +19,13 @@ import { YourCall, type YourCallProps } from "./YourCall";
 import { WhyGate } from "./WhyGate";
 import { NewsCitation, ProvisionalMark, citationOf, provisionalText } from "./NewsCoverage";
 import { relationLabel, sourcesCited, type WrittenCard, type WrittenSource } from "@/lib/written";
-import { RETIMED_LABEL, causeFitText, etDateTime, neverServedText, timingText, type Retime } from "@/lib/retime";
+import { RETIMED_LABEL, causeFitText, etDateTime, neverServedText, type Retime } from "@/lib/retime";
 import { Term } from "@/components/Term";
 import { WhyLink } from "@/components/WhyLink";
 import { caveatOf } from "@/lib/glossary";
 import { Beside, LatelyFacts, OtherMarkets } from "@/components/CardFacts";
 import { beside, cardSpans, type FactsPack } from "@/lib/card-facts";
+import { CLOCK_ONLY, FIVE_MINUTES, cameOut, movedAt } from "@/lib/when-moved";
 import { spyGapText } from "@/lib/benchmark";
 import { cardIs } from "@/lib/names";
 
@@ -156,20 +157,42 @@ export function CardTile({ card, rank, written, withheld = false, date, at, news
  * Once they show, the tile's cause line stands under the move too, with a link down to "Why it moved".
  */
 /**
- * The card timed again from bars published after the brief (lib/retime.ts): a
- * later note beside the move. The brief's own words are never changed.
+ * When in the day the move came, and what came out between the two closes (lib/when-moved.ts). A card timed again from
+ * bars published after the brief (lib/retime.ts) says that later timing, dated, in place of the pack's own.
  */
-function RetimeNote({ retime }: { retime: Retime }) {
-  if (retime.outcome === "never_served") {
+function WhenMoved({ card, pack, retime, at }: { card: Card; pack?: FactsPack; retime?: Retime | null; at: string }) {
+  if (retime?.outcome === "never_served") {
     return <p className="card__later" data-testid="card-retime" data-outcome="never_served">{neverServedText(retime)}</p>;
   }
+  const later = retime ? movedAt(card, retime.timing, pack) : null;
+  const moved = later ?? movedAt(card, card.timing, pack);
+  if (!moved) return null;
+  const out = moved.timed && pack ? cameOut(pack) : null;
   return (
-    <p className="card__later" data-testid="card-retime" data-outcome="retimed">
-      <span className="card__later-label">
-        <Term id="retimed">{RETIMED_LABEL}</Term>, on <time dateTime={retime.retimed_at}>{etDateTime(retime.retimed_at)}</time>.
-      </span>{" "}
-      {timingText(retime.timing)}
-    </p>
+    <div className="card__timing" data-testid="card-timing">
+      {later && retime ? (
+        <p className="card__later" data-testid="card-retime" data-outcome="retimed">
+          <span className="card__later-label">
+            <Term id="retimed">{RETIMED_LABEL}</Term>, on <time dateTime={retime.retimed_at}>{etDateTime(retime.retimed_at)}</time>.
+          </span>{" "}
+          {later.text}
+        </p>
+      ) : <p>{moved.text}</p>}
+      {moved.timed && (
+        <>
+          {out?.releases && <p data-testid="timing-releases">{out.releases}</p>}
+          {out?.untimed && <p data-testid="timing-untimed">{out.untimed}</p>}
+          {out?.results && (
+            <p data-testid="timing-results">
+              {out.results.before}
+              <Link href={`${at}?ref=events`} scroll={false} data-panel-link="">Events and reactions</Link>
+              {out.results.after}
+            </p>
+          )}
+          <p className="quiet-line" data-testid="timing-limits">{FIVE_MINUTES} {CLOCK_ONLY}</p>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -268,7 +291,6 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
             <ProvisionalMark news={news} term /> {provisionalText(news)}
           </p>
         )}
-        {retime && <RetimeNote retime={retime} />}
         {/* The tile's cause line again, with the way down to the whole of it: what comes between can be screens long.
             It waits with the explanation (CSS: article[data-card-id]). Nothing between, and it would only say twice. */}
         {between && (
@@ -277,6 +299,8 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
             {line.kind !== "none" && <p className="card__answer-link"><WhyLink to={whyId} /></p>}
           </div>
         )}
+        {/* After the cause, which stays on a small phone's first screen: when the move came is what to hold the cause against. */}
+        <WhenMoved card={card} pack={pack} retime={retime} at={at} />
       </section>
 
       {pack && <LatelyFacts card={card} date={pack.date} name={name} id={id} />}

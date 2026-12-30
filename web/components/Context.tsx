@@ -17,7 +17,7 @@ import { RELEASE_NAMES } from "@/lib/principles";
 import { Term } from "@/components/Term";
 import { capFirst, heldToday, releasedText } from "@/lib/events";
 import { whenText } from "@/lib/past-cases";
-import { reactedWhen, reactionTables, sharedWords, type ReactedEvent } from "@/lib/reactions";
+import { reactedWhen, reactionTables, sameCloseText, sharedWords, type ReactedEvent } from "@/lib/reactions";
 import { glanceRow, spansOf } from "@/lib/spans";
 
 /**
@@ -260,6 +260,7 @@ function Events({ pack }: { pack: DataPack }): Section {
   // A stock whose price is held back today shows no move here either (lib/events.ts heldToday).
   const held = heldToday(pack);
   const tables = reactionTables(rx, [...today, ...(pack.events_prior ?? [])], held);
+  const same = tables.map((t, i) => sameCloseText(tables[i - 1], t, pack, held));
   const named = ownNames(today);
   const captions = numbered(tables.map((t) => {
     const e = t.events[0]!;
@@ -295,6 +296,7 @@ function Events({ pack }: { pack: DataPack }): Section {
                 : [pct(r.r_30m), pct(r.r_close), pct(r.r_next_day)],
             }))}
           />
+          {same[i] && <p data-testid="reaction-same-close">{same[i]}</p>}
         </Fragment>
       ))}
     </>

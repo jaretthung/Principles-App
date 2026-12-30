@@ -6,7 +6,7 @@
  * worked out from those closes, which is why they are given to one place and as "about". The closes are adjusted for
  * dividends and splits, so nothing here is a price in dollars.
  */
-import type { Benchmark, Card } from "./types";
+import type { Benchmark, CalendarEvent, Card, DataPack } from "./types";
 import { glanceRow, spansOf, type Spans } from "./spans";
 
 const fin = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -18,6 +18,8 @@ export interface FactsPack {
   benchmark?: Benchmark | null;
   /** Tickers whose price is held back today (lib/events.ts, heldToday). A day stored before the pack left them out can still carry their figures. */
   held?: ReadonlySet<string>;
+  /** The day's two closes and its events, for when in the day the move came (lib/when-moved.ts). */
+  session?: DataPack["session"]; events_today?: CalendarEvent[]; events_prior?: CalendarEvent[]; events_next?: CalendarEvent[];
 }
 
 const rowOf = (rows: unknown, ticker: string) =>

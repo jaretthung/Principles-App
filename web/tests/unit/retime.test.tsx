@@ -9,7 +9,7 @@ import { cardId } from "@/lib/describe";
 import type { Card, Completeness } from "@/lib/types";
 import type { WrittenRow } from "@/lib/written";
 import {
-  NEVER_SERVED_TEXT, causeFitText, neverServedText, etDateTime, matchRetimes, readRetime, timingText, type Retime,
+  NEVER_SERVED_TEXT, causeFitText, neverServedText, etDateTime, matchRetimes, readRetime, type Retime,
 } from "@/lib/retime";
 import { lateClosesText } from "@/lib/provenance";
 
@@ -71,18 +71,6 @@ describe("brief_retimes: words", () => {
     expect(etDateTime("2024-10-12T04:00:00Z")).toBe("Oct 12, 2024, 12:00 a.m. ET");
   });
 
-  it("says the new timing in one sentence", () => {
-    expect(timingText(readRetime(rowFor("streak-pep-200d"))!.timing)).toBe("Half the move was in place by 11:05 a.m. ET, later in the morning.");
-    expect(timingText({ status: "ok", reached: { p50: "2024-10-11T10:00:00-04:00" }, reached_phase: { p50: "first_30_minutes" } }))
-      .toBe("Half the move was in place by 10:00 a.m. ET, in the first 30 minutes.");
-    expect(timingText({ status: "ok", reached: { p50: "2024-10-11T13:15:00-04:00" }, reached_phase: { p50: "afternoon" } }))
-      .toBe("Half the move was in place by 1:15 p.m. ET, in the afternoon.");
-    expect(timingText({ status: "ok", reached: { p50: "overnight" } })).toBe("Half the move was already in place at the open: it came overnight.");
-    expect(timingText({ status: "small_move", reason: "the move was under 1%" })).toBe("Too small to time: the move was under 1%.");
-    expect(timingText({ status: "unavailable", reason: "PEP: no 5-minute bars stored" })).toBe("Timing still unavailable: PEP: no 5-minute bars stored.");
-    expect(timingText({ applicable: false, reason: "a 200-day streak has no single day to time" })).toBe("Not timed: a 200-day streak has no single day to time.");
-  });
-
   it("words the cause check only for a verdict it knows", () => {
     expect(causeFitText({ verdict: "fits", reason: "a cause before the open, and 41% of the move came overnight" }))
       .toBe("Checked again with the new timing: the brief’s cause fits this timing (a cause before the open, and 41% of the move came overnight).");
@@ -108,7 +96,7 @@ describe("brief_retimes: the card panel", () => {
     const numbers = html.slice(html.indexOf('data-testid="card-numbers"'));
     expect(numbers).toContain('data-testid="card-retime"');
     expect(text(numbers)).toContain(
-      "Timed later, from bars published after the brief, on Oct 12, 2024, 7:02 a.m. ET. Half the move was in place by 11:05 a.m. ET, later in the morning.",
+      "Timed later, from bars published after the brief, on Oct 12, 2024, 7:02 a.m. ET. Half of PEP’s move that day was first in place by 11:05 a.m. ET, later in the morning.",
     );
     expect(html).toContain('dateTime="2024-10-12T11:02:00Z"');
     // The brief's own text is still there, unchanged, before the note.
