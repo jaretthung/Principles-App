@@ -20,6 +20,10 @@ import { whenText } from "@/lib/past-cases";
 import { reactedWhen, reactionTables, sameCloseText, sharedWords, type ReactedEvent } from "@/lib/reactions";
 import { glanceRow, spansOf } from "@/lib/spans";
 
+/** What the sector columns need: at the usual text size all a 320px phone has; in larger text, whose letters can come out
+    wider, a little more. */
+const SECTORS_ROOM = "min(18.9rem, 36rem - 281.6px)";
+
 /**
  * Background for the cards: ten sections, the day at a glance first, each
  * with a one-line hint so a reader can skip what they do not need. Nothing
@@ -65,7 +69,7 @@ function Sectors({ pack, date, funds }: { pack: DataPack; date: string; funds: R
       {rows.length === 0 ? <Empty>No sector funds in the data for this day.</Empty> : (
         <>
           <RowsTable
-            region="Sectors" room="18.4rem" caption="Sector funds, best to worst"
+            region="Sectors" room={SECTORS_ROOM} caption="Sector funds, best to worst"
             heads={["Sector", "Return", { label: "vs S&P 500", shown: <Term id="vs-spx">vs S&amp;P 500</Term>, className: "n wide-only" }, { label: "Robust z", className: "n wide-only" }, "Days as extreme"]}
             rows={sorted.map((r) => ({
               key: r.ticker,
