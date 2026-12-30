@@ -19,12 +19,19 @@ export function ScrollBox({
   useEffect(() => {
     const box = ref.current;
     if (!box) return;
-    const measure = () => setOverflows(box.scrollWidth > box.clientWidth + 1);
+    // A reader can be on the box before this first runs, or when the screen turns: it stays a tab stop under them, since
+    // taking that away takes the focus away too. Once they have left it, it is judged again.
+    const measure = () => {
+      const now = box.scrollWidth > box.clientWidth + 1;
+      if (!now && document.activeElement === box) return;
+      setOverflows(now);
+    };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(box);
     if (box.firstElementChild) watch.observe(box.firstElementChild);
-    return () => watch.disconnect();
+    box.addEventListener("blur", measure);
+    return () => { watch.disconnect(); box.removeEventListener("blur", measure); };
   }, []);
 
   return (
