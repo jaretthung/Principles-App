@@ -382,20 +382,22 @@ const ownBadges = (box: Locator, sign = "") => box.locator(".spy__badge").evalua
   const widest = read.reduce((a, b) => (b.wants > a.wants ? b : a));
   return { count: read.length, lines: [...new Set(read.map((b) => b.lines))].sort(), widest: `the widest wants ${widest.wants.toFixed(1)}px and has ${widest.has.toFixed(1)}px` };
 }, sign);
+/** The stand-in's bold face (app/globals.css). Not found, bold words are in any font the machine lends, of any width. */
+const boldFace = (page: Page) => page.evaluate(() => [...document.fonts].find((f) => f.family.includes("Source Sans Fallback") && f.weight.startsWith("550"))?.status);
 // The site's own letters may come too late for a first visit, which is then drawn in the stand-in ones (app/fonts.ts).
 // They are a little wider: the narrowest windows that keep the columns are looked at in them too.
 test("a first visit drawn in the stand-in letters: no list's columns run out of their box, and a badge keeps its line", async ({ page }) => {
   await page.route(/\.woff2/, (route) => route.abort());
-  // The list's own badges on a small phone, a line each. Where a machine has none of the bold faces the stand-in is made
-  // from, the page is in that machine's own letters, of any width: the log then says so, and what they want.
+  // The list's own badges on a small phone, a line each.
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/days");
   await settled(page);
   const own = await ownBadges(page.getByRole("region", { name: "Trading days", exact: true }));
-  const bold = await page.evaluate(() => [...document.fonts].find((f) => f.family.includes("Source Sans Fallback") && f.weight.startsWith("550"))?.status);
+  const bold = await boldFace(page);
   console.log(`the stand-in's bold face, ${test.info().project.name}: ${bold}; at 320px ${own.widest}, lines ${own.lines.join(" and ")}`);
   expect(own.count).toBeGreaterThan(1);
-  if (bold !== "error") expect.soft(own.lines, `the page's own badges in the stand-in letters, a line each, at 320px: ${own.widest}`).toEqual([1]);
+  expect.soft(bold, "the stand-in's bold face").toBe("loaded");
+  expect.soft(own.lines, `the page's own badges in the stand-in letters, a line each, at 320px: ${own.widest}`).toEqual([1]);
   for (const { path, box: name, room, wide } of LISTS) for (const px of [18, 20, 24]) {
     await page.setViewportSize({ width: 320, height: 700 });
     await page.goto(path);
@@ -547,7 +549,7 @@ const sensReading = (box: Locator, px: number) => box.evaluate((b, px) => {
     `box ${scroll.clientWidth}px, scrolls to ${scroll.scrollWidth}px`,
     `heads ${[...b.querySelectorAll("thead th")].filter((h) => h.checkVisibility()).map((h) => rem(h.getBoundingClientRect().width)).join(" ")}`,
     `name min-width ${name.minWidth}, font ${name.fontSize}, padding-left ${name.paddingLeft}`,
-    words(".sens:has(.sens__r2) > [aria-hidden]", (e) => e.firstChild!), words(".sens__r2"), words(".sens__few"),
+    words(".sens:has(.sens__r2) > [aria-hidden]", (e) => e.firstChild!), words(".sens[data-state=clear] > [aria-hidden]", (e) => e.firstChild!), words(".sens__r2"), words(".sens__few"),
     `faces ${[...document.fonts].map((f) => `${f.family} ${f.style} ${f.weight} ${f.status}`).join(", ")}`,
   ];
   table.style.width = "1px";
@@ -563,6 +565,7 @@ test("a first visit drawn in the stand-in letters: no fund's figure runs out of 
     await settled(page);
     await largeText(page, (px / 16) * 100);
     expect(await page.evaluate(() => document.fonts.check("16px sourceSans3")), "the site's own letters").toBe(false);
+    expect.soft(await boldFace(page), "the stand-in's bold face").toBe("loaded");
     const table = await figureTable(page, id), scroll = table.locator(".table-scroll");
     await widest(table);
     // The narrowest windows with room for all its columns: at the usual size a 320px phone is one.
@@ -582,17 +585,8 @@ test("a first visit drawn in the stand-in letters: no fund's figure runs out of 
     }
     expect.soft(wrong, `${id} ${query} at ${px}px`).toEqual([]);
     if (id !== "sens-table" || px !== 16) continue;
-    // Only told, after all that is judged. Safari's engine has asked for more room here than the letters need: if it wants
-    // less once the box has been taken off the page and put back, it had kept an old answer.
+    // Only told, after all that is judged.
     console.log(`the four drivers in the stand-in letters, ${test.info().project.name}: ${await sensReading(table, px)}`);
-    await page.waitForTimeout(500);
-    await scroll.evaluate(async (b: HTMLElement) => {
-      b.style.display = "none";
-      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-      b.style.display = "";
-      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-    });
-    console.log(`the same, put back, ${test.info().project.name}: ${await sensReading(table, px)}`);
   }
 });
 

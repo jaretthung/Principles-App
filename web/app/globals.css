@@ -78,7 +78,9 @@
 
 /* The font's stand-in while it loads: Arial or a metric twin (Liberation Sans, Helvetica), scaled to Source
    Sans 3's metrics (see app/fonts.ts); widths measured over a page of this app's text, per weight. Bold text gets the bold face by name: a regular face drawn bold would
-   be the wrong width, and the swap would move every heading. */
+   be the wrong width, and the swap would move every heading. The regular names stand last in the bold list, for a
+   browser that finds a font by its family's name alone: with none found, bold words would be in any font the machine
+   lends, at full size, and too wide for their column. */
 @font-face {
   font-family: "Source Sans Fallback";
   font-weight: 100 549;
@@ -91,7 +93,8 @@
 @font-face {
   font-family: "Source Sans Fallback";
   font-weight: 550 900;
-  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold"), local("Helvetica Bold"), local("Helvetica-Bold");
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold"), local("Helvetica Bold"), local("Helvetica-Bold"),
+    local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans"), local("Helvetica");
   ascent-override: 113.37%;
   descent-override: 44.29%;
   line-gap-override: 0%;
