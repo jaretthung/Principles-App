@@ -128,9 +128,10 @@ test("a stock card shows where its move came from and what followed similar days
   const card = page.getByTestId("detail-panel");
   await expect(card.getByRole("heading", { name: "Where the move came from" })).toBeVisible();
   await expect(card.getByTestId("split-bar")).toContainText("ACN itself");
-  await expect(card.getByRole("heading", { name: "What usually followed days like this (all matching days)" })).toBeVisible();
-  // It sits under the past-case chart, and says how the two differ.
-  await expect(card.getByTestId("trigger-link")).toHaveText("The chart shows a few individual days; this shows the average and range across every day that matched.");
+  await expect(card.getByRole("heading", { name: "What usually followed days like this" })).toBeVisible();
+  // The chart above marks every such day; this block counts those well apart, and says both numbers.
+  await expect(card.getByTestId("price-history")).toContainText("All 23 similar days on this chart");
+  await expect(card.getByTestId("trigger-count")).toHaveText(/: 23 past days since \d{4}\. 17 are counted here, the latest of them on .+: a day less than 20 trading days after one already counted is left out, because days that close together are not separate cases\.$/);
   await expect(card.getByTestId("range-rows")).toContainText("After 60 trading days");
   await expect(card.getByTestId("small-n")).toHaveCount(0);
 });
@@ -138,7 +139,7 @@ test("a stock card shows where its move came from and what followed similar days
 test("a volume card's price trigger is labelled, and few past cases carry a warning", async ({ page }) => {
   await page.goto("/days/2024-07-16?card=volume-lqd");
   const card = page.getByTestId("detail-panel");
-  await expect(card.getByRole("heading", { name: "What usually followed days the price also moved sharply (all matching days)" })).toBeVisible();
+  await expect(card.getByRole("heading", { name: "What usually followed days the price also moved sharply" })).toBeVisible();
   await expect(card.getByTestId("small-n")).toHaveText("Only 9 past cases. Too few to lean on, so no range is drawn.", { useInnerText: true });
   await expect(card.getByTestId("range-rows")).toHaveCount(0);
   await expect(card.getByTestId("trigger-cases").locator("li")).toHaveCount(9);

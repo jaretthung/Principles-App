@@ -1,7 +1,7 @@
 import type { CaseWindow, PastCase, PastCases as Cases, PriceHistory as History } from "@/lib/types";
 import { delta, mediumDate } from "@/lib/format";
 import {
-  PLOT, caseKey, caseTitle, causeState, endOf, eventLine, fundLine, moveLine, outcomeLines,
+  PLOT, caseKey, caseTitle, causeState, drawsHistory, endOf, eventLine, fundLine, moveLine, outcomeLines,
   outcomeWords, pathOf, relationText, scaleFor, selectedIndex, sessionText, tickText, valueText,
   type CaseStudy, type Scale, type Unit,
 } from "@/lib/past-cases";
@@ -83,7 +83,7 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
         {items.length === 1 ? "It is" : "They are"} not picked for being closest in size: days with a known event are preferred, then the
         largest moves.
       </p>
-      {history && ticker && history.dates.length > 1 && (
+      {ticker && drawsHistory(history, ticker) && (
         <PriceHistory history={history} ticker={ticker} items={items} headingId={`${headingId}-history`} />
       )}
       {ruleBlock}

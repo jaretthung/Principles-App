@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import { firstFrame } from "./first-frame";
-import { settled } from "./settled";
+import { codeHolds, settled } from "./settled";
 import { practiceOff } from "./practice";
 import packs from "../../fixtures/briefs.json" with { type: "json" };
 
@@ -71,8 +71,10 @@ test("in practice mode a card's cause and its place in the day wait, on the tile
   const heights = () => page.locator("article.tile").evaluateAll((all) => all.map((t) => t.getBoundingClientRect().height));
   const held = await heights();
   expect(await page.locator("article.tile .tile__from").count()).toBeGreaterThan(0);
+  await codeHolds(tile); // or the page's code would put them back
   await page.locator("article.tile .tile__from").evaluateAll((all) => all.forEach((p) => p.remove()));
   expect(await heights()).toEqual(held);
+  await expect(page.locator("article.tile .tile__from"), "still gone").toHaveCount(0);
 
   await page.goto("/days/2023-12-19?card=own-way-smh");
   const panel = page.getByTestId("detail-panel");

@@ -1,7 +1,7 @@
 import type { PastCase, PriceHistory as History } from "@/lib/types";
 import { delta, mediumDate } from "@/lib/format";
 import { ITS_SWING } from "@/lib/swings";
-import { PLOT, caseKey, historyPath, historyScale, markerCaseKey, ofLatest, shareText } from "@/lib/past-cases";
+import { PLOT, caseKey, historyPath, historyScale, markerCaseKey, marksOn, ofLatest, shareText } from "@/lib/past-cases";
 
 /**
  * The instrument's whole stored history, weekly, with every earlier day it
@@ -18,16 +18,11 @@ export function PriceHistory({ history, ticker, items, headingId }: {
 }) {
   const closes = ofLatest(history.closes);
   const s = historyScale(history.dates, closes);
-  const at = new Map(history.dates.map((d, i) => [d, i] as const));
   const index = new Map(items.map((c, i) => [caseKey(c), i] as const));
-  const marks = history.markers
-    .map((m) => {
-      const i = at.get(m.point);
-      const close = i === undefined ? undefined : closes[i];
-      const key = markerCaseKey(m.case);
-      return i === undefined || close === undefined ? null : { m, i, close, pick: key ? index.get(key) : undefined };
-    })
-    .filter((x): x is NonNullable<typeof x> => x !== null);
+  const marks = marksOn(history).map((k) => {
+    const key = markerCaseKey(k.m.case);
+    return { ...k, pick: key ? index.get(key) : undefined };
+  });
   const shown = marks.filter((k) => k.pick !== undefined);
   const others = marks.filter((k) => k.pick === undefined);
   const first = history.dates[0];
