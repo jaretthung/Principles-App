@@ -2932,7 +2932,7 @@ summary { min-height: 24px; }
   inset: auto 0 0 0;
   width: auto;
   max-width: none;
-  padding: var(--space-4) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+  padding: var(--space-4) var(--space-4) 0;
   border: 0;
   border-top: 1px solid var(--rule-strong);
   background: var(--surface);
@@ -2943,11 +2943,22 @@ summary { min-height: 24px; }
   text-align: left;
   white-space: normal;
   box-shadow: 0 -4px 16px rgb(0 0 0 / 0.12);
+  /* Never taller than the screen: in large text it scrolls from its name down, and the page behind stays where it is. */
+  max-height: 100vh;
+  max-height: 100dvh;
+  overscroll-behavior: contain;
 }
 .gloss-pop:popover-open { display: grid; gap: var(--space-2); }
 .gloss-pop__name { font-weight: 700; }
 .gloss-pop__read { color: var(--ink-2); }
-.gloss-pop__links { display: flex; gap: var(--space-4); align-items: center; flex-wrap: wrap; }
+/* Close stays on screen while the words scroll under it: a sheet as tall as the screen leaves no outside to tap. */
+.gloss-pop__links {
+  display: flex; gap: var(--space-1) var(--space-4); align-items: center; flex-wrap: wrap;
+  position: sticky;
+  bottom: 0;
+  padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+  background: var(--surface);
+}
 .gloss-pop__links a, .gloss-pop__links button { min-height: 44px; display: inline-flex; align-items: center; }
 .gloss-pop__links button {
   font: inherit;
@@ -2971,7 +2982,13 @@ summary { min-height: 24px; }
       box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
     }
     /* Only while open: on the closed pop-ups this kept Safari's engine from drawing the page until all its code was in. */
-    .gloss-pop:popover-open { position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
+    .gloss-pop:popover-open { position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, --gloss-sheet; }
+    /* Room neither above the term nor below it (a large phone on its side): the sheet along the bottom, as on a phone. */
+    @position-try --gloss-sheet {
+      position-area: none;
+      inset: auto 0 0 0;
+      margin: 0 auto;
+    }
   }
 }
 
