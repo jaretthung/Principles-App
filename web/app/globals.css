@@ -2915,6 +2915,7 @@ html[data-hide-why] .claim-detail:not(:has(> section > .why-gate--once[data-why-
    Every control is at least 24px; links in running text are exempt. The site's
    pages and primary buttons are 44px (above). */
 .crumb a,
+.day-head__meta a,
 .day-head__chance a,
 .brief__jump a,
 .sort,

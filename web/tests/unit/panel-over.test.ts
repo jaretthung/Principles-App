@@ -21,7 +21,11 @@ beforeEach(() => {
   panelHistory.reset();
   // A card's own address loaded, then Next twice: depth 2 over an entry with a panel of its own.
   panelHistory.settle(true);
-  for (let i = 0; i < 2; i++) { panelHistory.opened(); push(); panelHistory.settle(true); }
+  for (const card of ["b", "c"]) {
+    panelHistory.opened(); push();
+    vi.stubGlobal("location", { href: `https://app.test/days/2023-12-19?card=${card}` });
+    panelHistory.settle(true);
+  }
 });
 afterEach(() => { panelHistory.reset(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 

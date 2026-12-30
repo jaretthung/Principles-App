@@ -83,7 +83,11 @@ let loadSeen = false;
 let started = false;
 let current = 0;
 let rootOpen = false;
-let pending: number | null = null;
+/** A panel link was followed, and the entry it pushes is not on screen yet. */
+let pending = false;
+/** Which panel the address on screen names. A link to a panel changes it; a past case chosen in one does not. */
+let shown = "";
+const named = () => { const q = new URL(location.href).searchParams; return PANEL_PARAMS.map((k) => q.get(k) ?? "").join("\n"); };
 let traversed = false;
 /** Close's step back, from the moment it is asked for until it is taken: what to do once there, if anything. */
 let step: { showDay?: () => void } | null = null;
@@ -97,10 +101,13 @@ export const panelHistory = {
    * A panel link was followed from here: the entry it pushes is one deeper. A Back or Forward still waiting to be
    * settled, onto an entry of the depth already counted, never will be: it brought back the URL on screen (traversed).
    * It ends here, or the new entry would be taken for the one it landed on.
+   *
+   * Only noted here, and counted once the new entry is on screen: a link tapped while the page's code is taking over is
+   * heard before the page has learned its own depth (the first settle).
    */
   opened() {
     if (traversed && current === (stored() ?? 0)) traversed = false;
-    pending = current + 1;
+    pending = true;
   },
   /**
    * The browser moved through its history (Back, Forward): the entry it lands on says its own depth, once its URL is on
@@ -118,18 +125,21 @@ export const panelHistory = {
       if (deep > 0) history.replaceState({ ...(entry() ?? {}), [KEY]: deep, [ROOT]: false }, "");
     }
     const s = stored();
+    const was = shown;
+    shown = named();
     if (!started || traversed) {
+      // A Back or Forward leaves a link followed before it behind. The page's start doesn't: that is an early tap.
+      if (traversed) pending = false;
       started = true;
       traversed = false;
-      pending = null;
       current = panelOpen ? s ?? 0 : 0;
       // A stamped entry says how its chain began; an unstamped one with a panel open is that first entry itself.
       rootOpen = panelOpen && (current === 0 || entry()?.[ROOT] === true);
       return;
     }
-    if (!panelOpen) { current = 0; rootOpen = false; pending = null; return; }
-    current = pending ?? current;
-    pending = null;
+    if (!panelOpen) { current = 0; rootOpen = false; pending = false; return; }
+    // The same panel still, its address only replaced: the link's own entry has not come, and may never.
+    if (pending && shown !== was) { current += 1; pending = false; }
     if (current > 0 && (s !== current || entry()?.[ROOT] !== rootOpen)) {
       history.replaceState({ ...(entry() ?? {}), [KEY]: current, [ROOT]: rootOpen }, "");
     }
@@ -170,9 +180,23 @@ export const panelHistory = {
   /**
    * The document itself is left, so Close's step is taken, though out of here: the card was a page load of its own. A
    * browser that keeps the page as it was (its back/forward cache) and brings it back would still be waiting for that
-   * step, and Close would do nothing until the wait ran out.
+   * step, and Close would do nothing until the wait ran out. A link that led out of here opened nothing here either.
    */
-  left() { endStep(); },
+  left() { pending = false; endStep(); },
   /** The page that keeps the count is gone: the next one starts afresh (its first settle reads its entry's stamp). */
-  reset() { started = false; current = 0; rootOpen = false; pending = null; traversed = false; endStep(); },
+  reset() { started = false; current = 0; rootOpen = false; pending = false; traversed = false; endStep(); },
 };
+
+/**
+ * Hears every tap on a link that opens a panel, from before React takes the page over (instrumentation-client.ts). An
+ * effect was too late: React answers a tap as soon as it has begun to take over, opening the card in place, and one that
+ * came before the effect was not counted. Close then went back one entry too few, onto the card before.
+ */
+export function hearPanelLinks() {
+  // Capture phase: next/link prevents the default in its own handler, so by the bubble phase every panel link looks
+  // prevented. Here nothing has run yet, so there is nothing to check for.
+  document.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if ((e.target as Element | null)?.closest?.("a[data-panel-link]")) panelHistory.opened();
+  }, true);
+}
