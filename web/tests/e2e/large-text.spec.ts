@@ -530,6 +530,31 @@ for (const own of [true, false]) {
   });
 }
 
+/** Each head's width, in rem. */
+const headWidths = (box: Locator, px: number) => box.locator("thead th").evaluateAll((all, px) => all.filter((h) => h.checkVisibility()).map((h) => (h.getBoundingClientRect().width / px).toFixed(2)).join(" "), px);
+/** What sets the four drivers' table its width, as this browser has it: read first, and only then is the table squeezed for its need. */
+const sensReading = (box: Locator, px: number) => box.evaluate((b, px) => {
+  const rem = (n: number) => (n / px).toFixed(2), of = (e: Element) => getComputedStyle(e);
+  const words = (at: string, node = (e: Element): Node => e) => {
+    const e = [...b.querySelectorAll(at)].find((e) => e.checkVisibility());
+    if (!e) return `${at} none`;
+    const r = document.createRange();
+    r.selectNodeContents(node(e));
+    return `${at} ${rem(r.getBoundingClientRect().width)} ${of(e).whiteSpace} ${of(e).fontSize}`;
+  };
+  const scroll = b.querySelector(".table-scroll")!, table = b.querySelector("table")!, name = of(b.querySelector("tbody th.fund")!);
+  const said = [
+    `box ${scroll.clientWidth}px, scrolls to ${scroll.scrollWidth}px`,
+    `heads ${[...b.querySelectorAll("thead th")].filter((h) => h.checkVisibility()).map((h) => rem(h.getBoundingClientRect().width)).join(" ")}`,
+    `name min-width ${name.minWidth}, font ${name.fontSize}, padding-left ${name.paddingLeft}`,
+    words(".sens:has(.sens__r2) > [aria-hidden]", (e) => e.firstChild!), words(".sens__r2"), words(".sens__few"),
+    `faces ${[...document.fonts].map((f) => `${f.family} ${f.style} ${f.weight} ${f.status}`).join(", ")}`,
+  ];
+  table.style.width = "1px";
+  const need = table.getBoundingClientRect().width;
+  table.style.width = "";
+  return `needs ${rem(need)}rem; ${said.join("; ")}`;
+}, px);
 test("a first visit drawn in the stand-in letters: no fund's figure runs out of a table showing all its columns", async ({ page }) => {
   await page.route(/\.woff2/, (route) => route.abort());
   for (const { query, id, columns } of FIGURE_TABLES) for (const px of [16, 18, 20, 24]) {
@@ -553,9 +578,21 @@ test("a first visit drawn in the stand-in letters: no fund's figure runs out of 
       await page.setViewportSize({ width, height: 700 });
       await page.waitForFunction((w) => innerWidth === w, width);
       const now = await standing(scroll), shown = await heads(table);
-      if (now.scrolls || now.cut.length || shown !== columns) wrong.push({ width, shown, needs: `${(await scroll.evaluate((b) => b.scrollWidth) / px).toFixed(2)}rem, room ${(columnsRoom(px) / px).toFixed(2)}rem`, ...now });
+      if (now.scrolls || now.cut.length || shown !== columns) wrong.push({ width, shown, needs: `${(await scroll.evaluate((b) => b.scrollWidth) / px).toFixed(2)}rem, room ${(columnsRoom(px) / px).toFixed(2)}rem`, heads: await headWidths(table, px), ...now });
     }
     expect.soft(wrong, `${id} ${query} at ${px}px`).toEqual([]);
+    if (id !== "sens-table" || px !== 16) continue;
+    // Only told, after all that is judged. Safari's engine has asked for more room here than the letters need: if it wants
+    // less once the box has been taken off the page and put back, it had kept an old answer.
+    console.log(`the four drivers in the stand-in letters, ${test.info().project.name}: ${await sensReading(table, px)}`);
+    await page.waitForTimeout(500);
+    await scroll.evaluate(async (b: HTMLElement) => {
+      b.style.display = "none";
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      b.style.display = "";
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    });
+    console.log(`the same, put back, ${test.info().project.name}: ${await sensReading(table, px)}`);
   }
 });
 
