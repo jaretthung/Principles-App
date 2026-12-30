@@ -160,14 +160,25 @@ describe("how rare a peer's move was", () => {
 });
 
 describe("the closed line, on the tile and under the move", () => {
-  it("what and how far, by name; how rare it was is the list's to say", () => {
-    const tile = (c: Card, p: DataPack) => {
-      const html = renderToStaticMarkup(<CardTile card={c} rank={1} status="stats_only" date={p.date} pack={{ ...p, held: new Set<string>() }} />);
-      return textOf(/data-testid="cause-line"[^>]*>(.*?)<\/p>/s.exec(html)![1]!).trim();
-    };
+  const lineOf = (html: string) => textOf(/data-testid="cause-line"[^>]*>(.*?)<\/p>/s.exec(html)![1]!).trim();
+  const tile = (c: Card, p: DataPack) =>
+    lineOf(renderToStaticMarkup(<CardTile card={c} rank={1} status="stats_only" date={p.date} pack={{ ...p, held: new Set<string>() }} />));
+
+  it("a move by how far, with the name; how rare it was is the list's to say", () => {
     expect(tile(cardOf(OCT, "size-acn"), OCT)).toBe(`${LABEL} Intel (INTC) +5.69% that day`);
-    expect(tile(txn, REAL)).toBe(`${LABEL} ADI earnings (Q4 2026), before the open on Nov 24. Analog Devices (ADI) ${MINUS}17.37% that day`);
+    expect(lineOf(draw(cardOf(OCT, "size-acn"), OCT))).toBe(`${LABEL} Intel (INTC) +5.69% that day`);
     expect(causeLine(txn, undefined, false, null, { named: namedOn(REAL), date: REAL.date })).toMatchObject({ kind: "candidate" });
+  });
+
+  it("an event by its name and time, whatever its kind, and never by a move; the list keeps the move", () => {
+    const said = `${LABEL} ADI earnings (Q4 2026), before the open on Nov 24`;
+    expect(tile(txn, REAL)).toBe(said);
+    expect(lineOf(draw(txn, REAL))).toBe(said);
+    expect(part(listOf(draw(txn, REAL)), "candidates-events")).toContain(`Analog Devices (ADI) ${MINUS}17.37% that day, as extreme on 1 of the past 2,520 days`);
+    for (const kind of ["own_event", "peer_event", "release"] as const) {
+      const withMove = withItems(txn, [built({ kind, name: "An event", return: -0.1, n_history: 2520, n_as_extreme: 1, percentile: 99.96 })]);
+      expect(tile(withMove, REAL), kind).toBe(`${LABEL} An event, before the open on Nov 24`);
+    }
   });
 });
 

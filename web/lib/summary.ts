@@ -164,8 +164,8 @@ function whenText(i: CandidateItem, day?: string): string | null {
 /**
  * One candidate as plain words: what and when, and for a peer, its move and
  * how rare that was. Says nothing about one thing producing another. `brief`
- * is for the closed line, which has room for two or three lines: what and
- * how far, without how rare, which the open card's list says.
+ * is for the closed line, which has room for two or three lines: an event by
+ * its name and time, a move by how far. The rest is the open card's list's.
  */
 export function candidateSentence(i: CandidateItem, words?: CandidateWords, brief = false): string | null {
   const name = typeof i.name === "string" && i.name.trim() ? i.name.trim() : null;
@@ -182,7 +182,7 @@ export function candidateSentence(i: CandidateItem, words?: CandidateWords, brie
     case "release":
       return event;
     case "peer_event":
-      return event ? (peerPart ? `${event}. ${peerPart}` : event) : null;
+      return event ? (peerPart && !brief ? `${event}. ${peerPart}` : event) : null;
     case "peer_move": {
       if (!peerPart || brief) return peerPart;
       const group = typeof i.group === "string" && i.group ? ` (${i.group})` : "";
