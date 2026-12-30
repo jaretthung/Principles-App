@@ -151,32 +151,30 @@ for (const own of [true, false]) {
 }
 
 // "When in the day": the five points of a size card and the four of an own-way one, each with the widest figure it can hold.
-for (const own of [true, false]) {
-  test(`a card's points in the day stand whole at any width, ${own ? "by the browser's own text size" : "with the page's text enlarged"}`, own ? { tag: "@cdp" } : {}, async ({ page }) => {
+for (const own of [true, false]) for (const [card, figure] of [["2024-10-11?card=size-acn", "\u221212.34%"], ["2023-12-19?card=own-way-smh", "about \u221212.3%"]] as const) {
+  test(`a card's points in the day stand whole at any width, ${card}, ${own ? "by the browser's own text size" : "with the page's text enlarged"}`, own ? { tag: "@cdp" } : {}, async ({ page }) => {
     const cdp = own ? await page.context().newCDPSession(page) : null;
-    for (const [card, figure] of [["2024-10-11?card=size-acn", "\u221212.34%"], ["2023-12-19?card=own-way-smh", "about \u221212.3%"]] as const) {
-      await page.goto(`/days/${card}`);
-      await settled(page);
-      const points = page.getByTestId("timing-so-far");
-      await expect(points.getByRole("definition")).toHaveCount(card.includes("own-way") ? 4 : 5);
-      await points.evaluate((e, f) => e.querySelectorAll("dd").forEach((d) => { d.textContent = f; }), figure);
-      for (const px of [16, 18, 20, 24, 32]) {
-        if (cdp) await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } });
-        else await largeText(page, (px / 16) * 100);
-        for (let width = 320; width <= 640; width += 16) {
-          await page.setViewportSize({ width, height: 700 });
-          await page.waitForFunction((w) => innerWidth === w, width);
-          expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), "the text size").toBe(`${px}px`);
-          await expect.soft.poll(() => points.evaluate((e) => {
-            const words = document.createRange();
-            return [...e.querySelectorAll("dt, dd")].filter((c) => {
-              words.selectNodeContents(c);
-              return words.getBoundingClientRect().right > c.getBoundingClientRect().right + 0.5;
-            }).map((c) => c.textContent);
-          }), { message: `${card}, ${px}px text, ${width}px wide` }).toEqual([]);
-        }
-        expect.soft(await panelOver(page), `the panel of ${card} at ${px}px text`).toBe(0);
+    await page.goto(`/days/${card}`);
+    await settled(page);
+    const points = page.getByTestId("timing-so-far");
+    await expect(points.getByRole("definition")).toHaveCount(card.includes("own-way") ? 4 : 5);
+    await points.evaluate((e, f) => e.querySelectorAll("dd").forEach((d) => { d.textContent = f; }), figure);
+    for (const px of [16, 18, 20, 24, 32]) {
+      if (cdp) await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } });
+      else await largeText(page, (px / 16) * 100);
+      for (let width = 320; width <= 640; width += 16) {
+        await page.setViewportSize({ width, height: 700 });
+        await page.waitForFunction((w) => innerWidth === w, width);
+        expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), "the text size").toBe(`${px}px`);
+        await expect.soft.poll(() => points.evaluate((e) => {
+          const words = document.createRange();
+          return [...e.querySelectorAll("dt, dd")].filter((c) => {
+            words.selectNodeContents(c);
+            return words.getBoundingClientRect().right > c.getBoundingClientRect().right + 0.5;
+          }).map((c) => c.textContent);
+        }), { message: `${card}, ${px}px text, ${width}px wide` }).toEqual([]);
       }
+      expect.soft(await panelOver(page), `the panel of ${card} at ${px}px text`).toBe(0);
     }
   });
 }
@@ -408,37 +406,35 @@ const LISTS = [
   { path: "/days", box: "Trading days", room: 17.9, wide: { ".spy__value": "−12.34%", ".spy__count": "1 in 4,200", ".days__chance": "12 by chance", ".day-link": "Wed, May 15" } },
   { path: "http://localhost:3115/industries?driver=oil", box: "By driver", room: 17.9, wide: { ".fund__label": "Semiconductors", ".fund__ticker": "SOXX", ".sens__fig": "−12.345%", ".sens__r2": "−12.34, r² 0.99, n = 120", ".driver__day": "−12.34%" } },
 ] as const;
-for (const own of [true, false]) {
-  test(`no day's and no fund's figure is cut at any width, ${own ? "by the browser's own text size" : "with the page's text enlarged"}`, own ? { tag: "@cdp" } : {}, async ({ page }) => {
+for (const own of [true, false]) for (const { path, box: name, room, wide } of LISTS) {
+  test(`no day's and no fund's figure is cut at any width, ${name}, ${own ? "by the browser's own text size" : "with the page's text enlarged"}`, own ? { tag: "@cdp" } : {}, async ({ page }) => {
     const cdp = own ? await page.context().newCDPSession(page) : null;
-    for (const { path, box: name, room, wide } of LISTS) {
-      for (const px of [16, 18, 20, 24, 32]) {
-        if (cdp) await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } });
-        await page.setViewportSize({ width: 320, height: 700 });
-        await page.goto(path);
-        await settled(page);
-        if (!cdp) await largeText(page, (px / 16) * 100);
-        const box = page.getByRole("region", { name, exact: true }).and(page.locator(".rows")); // not the section of that name
-        // The widest figures the data can hold: signed, two digits before the point.
-        await box.evaluate((b, wide) => {
-          for (const [at, words] of Object.entries(wide)) for (const e of b.querySelectorAll(at)) e.textContent = words;
-          for (const e of b.querySelectorAll("tbody .visually-hidden")) e.remove(); // words no eye sees can't be cut
-          for (const e of b.querySelectorAll(".days__flags")) e.firstChild!.textContent = "128";
-        }, wide);
-        const seen = new Set<boolean>(), wrong: unknown[] = [];
-        for (let width = 320; width <= 640; width += 10) {
-          await page.setViewportSize({ width, height: 700 });
-          const now = await standing(box);
-          seen.add(now.blocks);
-          if (now.scrolls || now.cut.length || now.hidden.length) {
-            // Said in the red line: how much room this browser's letters ask for, against what the list is given.
-            wrong.push({ width, needs: `${(await box.evaluate((b) => b.scrollWidth) / px).toFixed(2)}rem, room ${room}rem`, ...now });
-          }
-          if (width === 320) expect.soft(now.blocks, `${name} on a 320px phone at ${px}px`).toBe(288 / px < room);
+    for (const px of [16, 18, 20, 24, 32]) {
+      if (cdp) await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } });
+      await page.setViewportSize({ width: 320, height: 700 });
+      await page.goto(path);
+      await settled(page);
+      if (!cdp) await largeText(page, (px / 16) * 100);
+      const box = page.getByRole("region", { name, exact: true }).and(page.locator(".rows")); // not the section of that name
+      // The widest figures the data can hold: signed, two digits before the point.
+      await box.evaluate((b, wide) => {
+        for (const [at, words] of Object.entries(wide)) for (const e of b.querySelectorAll(at)) e.textContent = words;
+        for (const e of b.querySelectorAll("tbody .visually-hidden")) e.remove(); // words no eye sees can't be cut
+        for (const e of b.querySelectorAll(".days__flags")) e.firstChild!.textContent = "128";
+      }, wide);
+      const seen = new Set<boolean>(), wrong: unknown[] = [];
+      for (let width = 320; width <= 640; width += 10) {
+        await page.setViewportSize({ width, height: 700 });
+        const now = await standing(box);
+        seen.add(now.blocks);
+        if (now.scrolls || now.cut.length || now.hidden.length) {
+          // Said in the red line: how much room this browser's letters ask for, against what the list is given.
+          wrong.push({ width, needs: `${(await box.evaluate((b) => b.scrollWidth) / px).toFixed(2)}rem, room ${room}rem`, ...now });
         }
-        expect.soft(wrong, `${name} at ${px}px`).toEqual([]);
-        if (px === 24) expect.soft([...seen].sort(), "both forms are looked at").toEqual([false, true]);
+        if (width === 320) expect.soft(now.blocks, `${name} on a 320px phone at ${px}px`).toBe(288 / px < room);
       }
+      expect.soft(wrong, `${name} at ${px}px`).toEqual([]);
+      if (px === 24) expect.soft([...seen].sort(), "both forms are looked at").toEqual([false, true]);
     }
   });
 }
@@ -572,11 +568,11 @@ const widest = (table: Locator) => table.evaluate((b) => {
   for (const e of b.querySelectorAll("tbody :is(.visually-hidden, .funds__u)")) e.remove();
 });
 const heads = (box: Locator) => box.locator("thead th.n").evaluateAll((all) => all.filter((h) => h.checkVisibility()).length);
-for (const own of [true, false]) {
-  test(`no fund's figure is cut at any width where a table shows all its columns or one, ${own ? "by the browser's own text size" : "with the page's text enlarged"}`, own ? { tag: "@cdp" } : {}, async ({ page }) => {
+for (const own of [true, false]) for (const { query, id, columns } of FIGURE_TABLES) {
+  test(`no fund's figure is cut at any width where a table shows all its columns or one, ${id} ${query || "as it opens"}, ${own ? "by the browser's own text size" : "with the page's text enlarged"}`, own ? { tag: "@cdp" } : {}, async ({ page }) => {
     test.slow();
     const cdp = own ? await page.context().newCDPSession(page) : null;
-    for (const { query, id, columns } of FIGURE_TABLES) for (const px of [16, 18, 20, 24, 32]) {
+    for (const px of [16, 18, 20, 24, 32]) {
       if (cdp) await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } });
       await page.setViewportSize({ width: 320, height: 700 });
       await page.goto(`http://localhost:3115/industries${query}`);
@@ -633,38 +629,40 @@ const sensReading = (box: Locator, px: number) => box.evaluate((b, px) => {
   table.style.width = "";
   return `needs ${rem(need)}rem; ${said.join("; ")}`;
 }, px);
-test("a first visit drawn in the stand-in letters: no fund's figure runs out of a table showing all its columns", async ({ page }) => {
-  await page.route(/\.woff2/, (route) => route.abort());
-  for (const { query, id, columns } of FIGURE_TABLES) for (const px of [16, 18, 20, 24]) {
-    await page.setViewportSize({ width: 320, height: 700 });
-    await page.goto(`http://localhost:3115/industries${query}`);
-    await settled(page);
-    await largeText(page, (px / 16) * 100);
-    expect(await page.evaluate(() => document.fonts.check("16px sourceSans3")), "the site's own letters").toBe(false);
-    expect.soft(await boldFace(page), "the stand-in's bold face").toBe("loaded");
-    const table = await figureTable(page, id), scroll = table.locator(".table-scroll");
-    await widest(table);
-    // The narrowest windows with room for all its columns: at the usual size a 320px phone is one.
-    let from = 320;
-    for (let i = 0; i < 3; i++) {
-      await page.setViewportSize({ width: from, height: 700 });
-      await page.waitForFunction((w) => innerWidth === w, from);
-      from = Math.max(320, from + Math.floor(columnsRoom(px) - (await table.evaluate((b) => b.clientWidth))) + 1);
+for (const { query, id, columns } of FIGURE_TABLES) {
+  test(`a first visit drawn in the stand-in letters: no fund's figure runs out of a table showing all its columns, ${id} ${query || "as it opens"}`, async ({ page }) => {
+    await page.route(/\.woff2/, (route) => route.abort());
+    for (const px of [16, 18, 20, 24]) {
+      await page.setViewportSize({ width: 320, height: 700 });
+      await page.goto(`http://localhost:3115/industries${query}`);
+      await settled(page);
+      await largeText(page, (px / 16) * 100);
+      expect(await page.evaluate(() => document.fonts.check("16px sourceSans3")), "the site's own letters").toBe(false);
+      expect.soft(await boldFace(page), "the stand-in's bold face").toBe("loaded");
+      const table = await figureTable(page, id), scroll = table.locator(".table-scroll");
+      await widest(table);
+      // The narrowest windows with room for all its columns: at the usual size a 320px phone is one.
+      let from = 320;
+      for (let i = 0; i < 3; i++) {
+        await page.setViewportSize({ width: from, height: 700 });
+        await page.waitForFunction((w) => innerWidth === w, from);
+        from = Math.max(320, from + Math.floor(columnsRoom(px) - (await table.evaluate((b) => b.clientWidth))) + 1);
+      }
+      if (px === 16) expect(from, "the usual size").toBe(320);
+      const wrong: unknown[] = [];
+      for (let width = from; width <= from + 24; width += 4) {
+        await page.setViewportSize({ width, height: 700 });
+        await page.waitForFunction((w) => innerWidth === w, width);
+        const now = await standing(scroll), shown = await heads(table);
+        if (now.scrolls || now.cut.length || shown !== columns) wrong.push({ width, shown, needs: `${(await scroll.evaluate((b) => b.scrollWidth) / px).toFixed(2)}rem, room ${(columnsRoom(px) / px).toFixed(2)}rem`, heads: await headWidths(table, px), ...now });
+      }
+      expect.soft(wrong, `${id} ${query} at ${px}px`).toEqual([]);
+      if (id !== "sens-table" || px !== 16) continue;
+      // Only told, after all that is judged.
+      console.log(`the four drivers in the stand-in letters, ${test.info().project.name}: ${await sensReading(table, px)}`);
     }
-    if (px === 16) expect(from, "the usual size").toBe(320);
-    const wrong: unknown[] = [];
-    for (let width = from; width <= from + 24; width += 4) {
-      await page.setViewportSize({ width, height: 700 });
-      await page.waitForFunction((w) => innerWidth === w, width);
-      const now = await standing(scroll), shown = await heads(table);
-      if (now.scrolls || now.cut.length || shown !== columns) wrong.push({ width, shown, needs: `${(await scroll.evaluate((b) => b.scrollWidth) / px).toFixed(2)}rem, room ${(columnsRoom(px) / px).toFixed(2)}rem`, heads: await headWidths(table, px), ...now });
-    }
-    expect.soft(wrong, `${id} ${query} at ${px}px`).toEqual([]);
-    if (id !== "sens-table" || px !== 16) continue;
-    // Only told, after all that is judged.
-    console.log(`the four drivers in the stand-in letters, ${test.info().project.name}: ${await sensReading(table, px)}`);
-  }
-});
+  });
+}
 
 test("where a table shows one column, its links pick which: the reader stays where they are, and each table keeps its own", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
