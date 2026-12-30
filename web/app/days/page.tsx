@@ -23,6 +23,10 @@ const FILTERS: { value: Verdict | undefined; label: string }[] = [
   { value: "quiet", label: VERDICT.quiet.label },
 ];
 
+/** With less than this the list's columns don't fit, on a phone's own layout of them. They need up to 17.4rem: more where a
+    browser rounds each letter to whole pixels, or draws a first visit in the stand-in letters. */
+const ROOM = "17.9rem";
+
 const isVerdict = (v: unknown): v is Verdict => v === "quiet" || v === "busy" || v === "unusual";
 
 function byMonth(rows: BriefSummary[]): [string, BriefSummary[]][] {
@@ -73,29 +77,32 @@ export default async function DaysPage({ searchParams }: { searchParams: Promise
           )}
         </div>
       ) : (
-        <ScrollBox label="Trading days" fit>
-          <table className="days">
-            <caption className="visually-hidden">
-              Trading days, newest first: the S&amp;P 500&rsquo;s move, and flags against the number chance would produce
+        /* In large text a phone has no room for the columns: every day becomes a block (components/RowsTable.tsx says how
+           and why the roles are written out). The bar's scale then stands above the list, not in the hidden head. */
+        <ScrollBox label="Trading days" rows={ROOM} fit>
+          <table className="days" role="table">
+            <caption>
+              <span className="visually-hidden">Trading days, newest first: the S&amp;P 500&rsquo;s move, and flags against the number chance would produce</span>
+              <span className="days__key" data-testid="days-key">S&amp;P 500: each bar runs to ±{BAR_SCALE * 100}%</span>
             </caption>
-            <thead>
-              <tr>
-                <th scope="col">Day</th>
-                <th scope="col" className="roomy-only">Verdict</th>
-                <th scope="col" className="spy-col">S&amp;P 500 <span className="days__scale">bar to ±{BAR_SCALE * 100}%</span></th>
-                <th scope="col" className="n">Flags</th>
-                <th scope="col" className="n roomy-only">Chance alone</th>
-                <th scope="col" className="n roomy-only">Flags vs chance</th>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">Day</th>
+                <th scope="col" role="columnheader" className="roomy-only">Verdict</th>
+                <th scope="col" role="columnheader" className="spy-col">S&amp;P 500 <span className="days__scale">bar to ±{BAR_SCALE * 100}%</span></th>
+                <th scope="col" role="columnheader" className="n">Flags</th>
+                <th scope="col" role="columnheader" className="n roomy-only">Chance alone</th>
+                <th scope="col" role="columnheader" className="n roomy-only">Flags vs chance</th>
               </tr>
             </thead>
             {byMonth(rows).map(([month, days]) => (
-              <tbody key={month}>
-                <tr>
-                  <th scope="rowgroup" colSpan={6}>{monthLabel(`${month}-01`)}</th>
+              <tbody key={month} role="rowgroup">
+                <tr role="row">
+                  <th scope="rowgroup" role="rowheader" colSpan={6}>{monthLabel(`${month}-01`)}</th>
                 </tr>
                 {days.map((d) => (
-                  <tr key={d.date} className="day" data-testid="day-row">
-                    <th scope="row">
+                  <tr key={d.date} role="row" className="day" data-testid="day-row">
+                    <th scope="row" role="rowheader">
                       {/* The year shows in the month heading; the link's name carries it too, starting with the visible text. */}
                       <Link className="day-link" href={hrefFor({ kind: "day", date: d.date })} aria-label={`${shortDate(d.date)}, ${d.date.slice(0, 4)}`}>
                         {shortDate(d.date)}
@@ -104,14 +111,16 @@ export default async function DaysPage({ searchParams }: { searchParams: Promise
                       {/* On a phone the verdict sits under the date; its column holds it on wider screens. */}
                       <span className="narrow-only days__verdict"><VerdictMark verdict={d.verdict} /></span>
                     </th>
-                    <td className="roomy-only"><VerdictMark verdict={d.verdict} /></td>
-                    <td className="spy-col"><SpyMove spy={d.spy} /></td>
-                    <td className="n">
-                      {num(d.flags, 0)}
-                      <span className="narrow-only days__chance">{num(d.expected, 0)} by chance</span>
+                    <td role="cell" className="roomy-only"><VerdictMark verdict={d.verdict} /></td>
+                    <td role="cell" className="spy-col" data-label="S&P 500"><SpyMove spy={d.spy} /></td>
+                    <td role="cell" className="n" data-label="Flags">
+                      <span className="days__flags">
+                        {num(d.flags, 0)}<span className="days__comma">, </span>
+                        <span className="narrow-only days__chance">{num(d.expected, 0)} by chance</span>
+                      </span>
                     </td>
-                    <td className="n roomy-only">{num(d.expected, 0)}</td>
-                    <td className="n roomy-only">{vsChanceShort(d.flags, d.expected)}</td>
+                    <td role="cell" className="n roomy-only">{num(d.expected, 0)}</td>
+                    <td role="cell" className="n roomy-only">{vsChanceShort(d.flags, d.expected)}</td>
                   </tr>
                 ))}
               </tbody>

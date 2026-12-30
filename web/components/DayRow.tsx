@@ -27,7 +27,7 @@ export function SpyMove({ spy }: { spy: GlanceRow | null }) {
   const x = dir < 0 ? 50 - len : 50;
   const rare = rarity({ percentile: spy.percentile, n_history: spy.n_history ?? 0, n_as_extreme: spy.n_as_extreme, history_since: spy.history_since });
   const badge = rare.kind === "record" || rare.oneIn ? rarityBadge(rare, spy.n_history) : null;
-  const about = badge ? /^About (.*)$/.exec(badge) : null;
+  const about = badge ? /^About (.*) days$/.exec(badge) : null;
   return (
     <span className="spy" data-testid="spy-move" data-dir={dir < 0 ? "down" : dir > 0 ? "up" : "flat"} data-beyond={beyond ? "" : undefined}>
       <span className="spy__line">
@@ -54,7 +54,8 @@ export function SpyMove({ spy }: { spy: GlanceRow | null }) {
             <>
               <span className="spy__about">About </span>
               <span className="spy__approx" aria-hidden="true">≈{"\u00a0"}</span>
-              {about[1]}
+              {/* On a narrow phone the badge may take a second line, but never inside "1 in 4,200". */}
+              <span className="spy__count">{about[1]}</span> days
             </>
           ) : (
             badge

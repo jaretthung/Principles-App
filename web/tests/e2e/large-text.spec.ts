@@ -326,6 +326,298 @@ for (const own of [true, false]) {
   });
 }
 
+// The list of days and the industries page's By driver table (3115: the build session's board with that view), and the
+// room each needs for its columns, in rem: a phone of 320px gives them 288px.
+const LISTS = [
+  { path: "/days", box: "Trading days", room: 17.9, wide: { ".spy__value": "−12.34%", ".spy__count": "1 in 4,200", ".days__chance": "12 by chance", ".day-link": "Wed, May 15" } },
+  { path: "http://localhost:3115/industries?driver=oil", box: "By driver", room: 17.9, wide: { ".fund__label": "Semiconductors", ".fund__ticker": "SOXX", ".sens__fig": "−12.345%", ".sens__r2": "−12.34, r² 0.99, n = 120", ".driver__day": "−12.34%" } },
+] as const;
+for (const own of [true, false]) {
+  test(`no day's and no fund's figure is cut at any width, ${own ? "by the browser's own text size" : "with the page's text enlarged"}`, own ? { tag: "@cdp" } : {}, async ({ page }) => {
+    const cdp = own ? await page.context().newCDPSession(page) : null;
+    for (const { path, box: name, room, wide } of LISTS) {
+      for (const px of [16, 18, 20, 24, 32]) {
+        if (cdp) await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } });
+        await page.setViewportSize({ width: 320, height: 700 });
+        await page.goto(path);
+        await settled(page);
+        if (!cdp) await largeText(page, (px / 16) * 100);
+        const box = page.getByRole("region", { name, exact: true }).and(page.locator(".rows")); // not the section of that name
+        // The widest figures the data can hold: signed, two digits before the point.
+        await box.evaluate((b, wide) => {
+          for (const [at, words] of Object.entries(wide)) for (const e of b.querySelectorAll(at)) e.textContent = words;
+          for (const e of b.querySelectorAll("tbody .visually-hidden")) e.remove(); // words no eye sees can't be cut
+          for (const e of b.querySelectorAll(".days__flags")) e.firstChild!.textContent = "128";
+        }, wide);
+        const seen = new Set<boolean>(), wrong: unknown[] = [];
+        for (let width = 320; width <= 640; width += 10) {
+          await page.setViewportSize({ width, height: 700 });
+          const now = await standing(box);
+          seen.add(now.blocks);
+          if (now.scrolls || now.cut.length || now.hidden.length) {
+            // Said in the red line: how much room this browser's letters ask for, against what the list is given.
+            wrong.push({ width, needs: `${(await box.evaluate((b) => b.scrollWidth) / px).toFixed(2)}rem, room ${room}rem`, ...now });
+          }
+          if (width === 320) expect.soft(now.blocks, `${name} on a 320px phone at ${px}px`).toBe(288 / px < room);
+        }
+        expect.soft(wrong, `${name} at ${px}px`).toEqual([]);
+        if (px === 24) expect.soft([...seen].sort(), "both forms are looked at").toEqual([false, true]);
+      }
+    }
+  });
+}
+
+/** The list's own badges: on how many lines they stand, and what the widest wants on one line and has. */
+const ownBadges = (box: Locator, sign = "") => box.locator(".spy__badge").evaluateAll((all, sign) => {
+  const read = all.map((b) => {
+    const mark = b.querySelector<HTMLElement>(".spy__approx"), css = getComputedStyle(b);
+    if (sign && mark) { mark.style.display = "inline-block"; mark.style.width = sign; }
+    const lines = Math.round((b.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom)) / parseFloat(css.lineHeight));
+    b.style.whiteSpace = "nowrap";
+    const wants = b.getBoundingClientRect().width;
+    b.style.whiteSpace = "";
+    mark?.removeAttribute("style");
+    return { lines, wants, has: b.closest(".spy")!.getBoundingClientRect().width };
+  });
+  const widest = read.reduce((a, b) => (b.wants > a.wants ? b : a));
+  return { count: read.length, lines: [...new Set(read.map((b) => b.lines))].sort(), widest: `the widest wants ${widest.wants.toFixed(1)}px and has ${widest.has.toFixed(1)}px` };
+}, sign);
+// The site's own letters may come too late for a first visit, which is then drawn in the stand-in ones (app/fonts.ts).
+// They are a little wider: the narrowest windows that keep the columns are looked at in them too.
+test("a first visit drawn in the stand-in letters: no list's columns run out of their box, and a badge keeps its line", async ({ page }) => {
+  await page.route(/\.woff2/, (route) => route.abort());
+  // The list's own badges on a small phone, a line each. Where a machine has none of the bold faces the stand-in is made
+  // from, the page is in that machine's own letters, of any width: the log then says so, and what they want.
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/days");
+  await settled(page);
+  const own = await ownBadges(page.getByRole("region", { name: "Trading days", exact: true }));
+  const bold = await page.evaluate(() => [...document.fonts].find((f) => f.family.includes("Source Sans Fallback") && f.weight.startsWith("550"))?.status);
+  console.log(`the stand-in's bold face, ${test.info().project.name}: ${bold}; at 320px ${own.widest}, lines ${own.lines.join(" and ")}`);
+  expect(own.count).toBeGreaterThan(1);
+  if (bold !== "error") expect.soft(own.lines, `the page's own badges in the stand-in letters, a line each, at 320px: ${own.widest}`).toEqual([1]);
+  for (const { path, box: name, room, wide } of LISTS) for (const px of [18, 20, 24]) {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto(path);
+    await settled(page);
+    await largeText(page, (px / 16) * 100);
+    const box = page.getByRole("region", { name, exact: true }).and(page.locator(".rows"));
+    await box.evaluate((b, wide) => {
+      for (const [at, words] of Object.entries(wide)) for (const e of b.querySelectorAll(at)) e.textContent = words;
+      for (const e of b.querySelectorAll("tbody .visually-hidden")) e.remove();
+      for (const e of b.querySelectorAll(".days__flags")) e.firstChild!.textContent = "128";
+    }, wide);
+    expect(await page.evaluate(() => document.fonts.check("16px sourceSans3")), "the site's own letters").toBe(false);
+    const beside = 320 - (await box.evaluate((b) => b.clientWidth)); // the page's own margins
+    const wrong: unknown[] = [], seen = new Set<boolean>();
+    for (let width = Math.ceil(room * px) + beside; width <= room * px + beside + 24; width += 4) {
+      await page.setViewportSize({ width, height: 700 });
+      await page.waitForFunction((w) => innerWidth === w, width);
+      const now = await standing(box);
+      seen.add(now.blocks);
+      if (now.scrolls || now.cut.length) wrong.push({ width, needs: `${(await box.evaluate((b) => b.scrollWidth) / px).toFixed(2)}rem, room ${room}rem`, ...now });
+    }
+    expect.soft(wrong, `${name} at ${px}px`).toEqual([]);
+    expect.soft([...seen], `${name} at ${px}px: the columns are looked at`).toContain(false);
+  }
+});
+
+// The rarity badge is the widest thing in the list. A rate is only given when two days or more were as extreme, so its N
+// is at most half the days on record: four figures.
+test("at the usual text size the longest badge takes a second line on a small phone, and nothing else gives way", async ({ page }) => {
+  for (const width of [320, 360]) for (const [part, words] of [[".spy__badge", "Rarest on record"], [".spy__count", "1 in 4,200"]] as const) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto("/days");
+    await settled(page);
+    const box = page.getByRole("region", { name: "Trading days", exact: true });
+    const at = `${words} at ${width}px`;
+    // As the page is, a short one stays on its one line. So it does where "≈", which the site's font lacks, comes from a
+    // font that draws it wide: DejaVu Sans, one of the widest, gives it and its space 1.19em.
+    for (const sign of ["", "1.2em"]) {
+      const own = await ownBadges(box, sign);
+      expect(own.count).toBeGreaterThan(1);
+      expect(own.lines, `the page's own badges, a line each${sign && ', the "≈" wide'}, at ${width}px: ${own.widest}`).toEqual([1]);
+    }
+    await box.evaluate((b, [part, words]) => {
+      for (const e of b.querySelectorAll(part)) e.textContent = words;
+      for (const e of b.querySelectorAll(".spy__value")) e.textContent = "−12.34%";
+      for (const e of b.querySelectorAll(".days__chance")) e.textContent = "12 by chance";
+      for (const e of b.querySelectorAll(".days__flags")) e.firstChild!.textContent = "128";
+    }, [part, words] as const);
+    const now = await standing(box);
+    expect.soft({ blocks: now.blocks, scrolls: now.scrolls, cut: now.cut }, at).toEqual({ blocks: false, scrolls: false, cut: [] });
+    const rows = await box.evaluate((b) => {
+      const rects = (e: Element) => { const w = document.createRange(); w.selectNodeContents(e); return [...w.getClientRects()]; };
+      const span = (rs: DOMRect[]) => ({ left: Math.min(...rs.map((r) => r.left)), right: Math.max(...rs.map((r) => r.right)), top: Math.min(...rs.map((r) => r.top)), bottom: Math.max(...rs.map((r) => r.bottom)) });
+      return [...b.querySelectorAll("tr.day")].map((r) => {
+        const row = r.getBoundingClientRect(), one = (s: string) => span(rects(r.querySelector(s)!));
+        const day = one(".day-link"), value = one(".spy__value"), chance = one(".days__chance"), mark = r.querySelector(".spy__badge");
+        const badge = mark && mark.getBoundingClientRect(), count = r.querySelector(".spy__count");
+        return {
+          figure: rects(r.querySelector(".spy__value")!).length, // one line, its sign with it
+          count: count ? rects(count).length : 1, // broken between words only, never inside "1 in 4,200"
+          clear: day.right < value.left && value.right < chance.left
+            && (!badge || (badge.left > day.right && badge.right < chance.left && badge.top >= value.bottom - 1 && badge.bottom <= row.bottom)),
+        };
+      });
+    });
+    expect(rows.length).toBeGreaterThan(3);
+    for (const r of rows) expect.soft(r, at).toEqual({ figure: 1, count: 1, clear: true });
+  }
+});
+
+/** What a reader sees at a width: the menu, and every word with how it stands. */
+const turnedTo = async (page: Page, width: number) => {
+  await page.setViewportSize({ width, height: 700 });
+  await settled(page);
+  return page.evaluate(() => {
+    const nav = document.querySelector("[data-testid=site-nav]")!, header = [...document.querySelectorAll(".site-header a")];
+    return {
+      // Said first and by name, so a red one says at once whether it is the whole page or one table.
+      menu: { position: getComputedStyle(nav).position, atTheFoot: nav.getBoundingClientRect().top > innerHeight / 2, links: header.filter((a) => a.checkVisibility()).map((a) => a.textContent!.trim()) },
+      words: [...document.querySelectorAll<HTMLElement>("body *")]
+        .filter((e) => e.checkVisibility() && !e.closest(".wide-fold") /* open or folded once, as the page loads */ && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()))
+        .map((e) => { const css = getComputedStyle(e); return `${e.textContent!.trim().slice(0, 40)} [${css.display}, ${css.position}, ${css.fontSize}]`; }),
+    };
+  });
+};
+
+// Inside a box that asks for its own width, Safari can keep the rules of the window it had before (GTK WebKit 2.52: a list of
+// days loaded at 844px kept all six columns at 390px). So a page that was turned has to show what the same page loaded that
+// way shows: the menu, the strip, the tiles, the list and the tables each stand in such a box or hold one. The page is given a
+// moment for it: its rules are applied again once the turn has come to rest (lib/turned.ts).
+for (const { path, heads } of [
+  { path: "/days", heads: { 390: 3, 844: 3, 1024: 6 } },
+  { path: "http://localhost:3115/industries?driver=oil", heads: null },
+  { path: "http://localhost:3115/industries?driver=credit", heads: null },
+  { path: "/days/2024-10-11", heads: null },
+  ...["card=size-intc", "ref=sectors", "ref=drivers", "ref=movers"].map((open) => ({ path: `/days/2024-10-11?${open}`, heads: null })),
+] as const) test(`${path.replace(/^http.*?\d\//, "/")}: a phone or a tablet that is turned shows what it shows loaded that way`, async ({ page }) => {
+  const at = (width: number) => turnedTo(page, width);
+  const loaded: Record<number, Awaited<ReturnType<typeof at>>> = {};
+  for (const width of [390, 844, 1024]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto(path);
+    loaded[width] = await at(width);
+    expect(loaded[width]!.words.length).toBeGreaterThan(20);
+  }
+  expect(loaded[390]!.words, "a phone does not show what a wider screen does").not.toEqual(loaded[844]!.words);
+  // The page stands as it was loaded at 1024px; then it is loaded on a phone.
+  for (const from of [1024, 390]) {
+    if (from === 390) { await page.setViewportSize({ width: from, height: 700 }); await page.goto(path); await settled(page); }
+    for (const width of [390, 844, 390, 1024, 844, 390]) {
+      const way = `loaded at ${from}px, then turned to ${width}px`;
+      await expect.soft.poll(() => at(width), { message: way, timeout: 2000 }).toEqual(loaded[width]);
+      if (heads) expect.soft(await page.locator("table.days thead th").evaluateAll((all) => all.filter((h) => h.checkVisibility()).length), way).toBe(heads[width as 390]);
+    }
+  }
+});
+
+// A look and no more: it never fails. The same turns with the cure switched off (no CSSStyleSheet, and lib/turned.ts does
+// nothing). Its one line in the job's log says whether this build of Safari's engine has the fault at all, so whether the test
+// above guards the cure or would be green without it.
+test("a look, without the cure: how many views of a turned page differ from the same page loaded that way", async ({ page }) => {
+  test.setTimeout(120_000); // a slow runner must not turn a look red
+  let differ = 0, looks = 0, note = "";
+  try {
+    await page.addInitScript(() => { Object.defineProperty(window, "CSSStyleSheet", { value: undefined }); });
+    for (const path of ["/days", "http://localhost:3115/industries?driver=oil"]) {
+      const loaded: Record<number, string> = {};
+      for (const width of [390, 844, 1024]) {
+        await page.setViewportSize({ width, height: 700 });
+        await page.goto(path);
+        loaded[width] = JSON.stringify(await turnedTo(page, width));
+      }
+      for (const from of [1024, 390]) {
+        if (from === 390) { await page.setViewportSize({ width: from, height: 700 }); await page.goto(path); await settled(page); }
+        for (const width of [390, 844, 390, 1024, 844, 390]) {
+          await turnedTo(page, width);
+          await page.waitForTimeout(300);
+          looks += 1;
+          if (JSON.stringify(await turnedTo(page, width)) !== loaded[width]) differ += 1;
+        }
+      }
+    }
+    if (await page.evaluate(() => getComputedStyle(document.body).getPropertyValue("--turned").trim())) note = " (the cure was still on: this says nothing)";
+  } catch (e) {
+    note = ` (it stopped early: ${String(e).split("\n")[0]})`;
+  }
+  console.log(`turned without the cure, ${test.info().project.name}: ${differ} of ${looks} looks differ${note}`);
+});
+
+// Between a phone and a desktop: a tablet held upright, or half a window.
+test("on a tablet no column of the list of days is out of sight", async ({ page }) => {
+  await page.setViewportSize({ width: 641, height: 700 });
+  await page.goto("/days");
+  await settled(page);
+  const box = page.getByRole("region", { name: "Trading days", exact: true });
+  await box.evaluate((b, wide) => {
+    for (const [at, words] of Object.entries(wide)) for (const e of b.querySelectorAll(at)) e.textContent = words;
+  }, { ".spy__value": "−12.34%", ".day-link": "Wed, May 15", ".days__chance": "12 by chance", "td:last-child": "about the same" });
+  const wrong: unknown[] = [], columns: Record<number, number> = {};
+  for (let width = 641; width <= 961; width += 5) {
+    await page.setViewportSize({ width, height: 700 });
+    const now = await standing(box);
+    columns[width] = await box.locator("thead th").evaluateAll((all) => all.filter((h) => h.checkVisibility()).length);
+    if (now.blocks || now.scrolls || now.cut.length) wrong.push({ width, ...now });
+  }
+  expect(wrong).toEqual([]);
+  expect([columns[641], columns[961]], "a phone's three columns, then all six").toEqual([3, 6]);
+});
+
+test("a day as a block: every bar on one zero and one scale, every figure at one edge, the scale said once", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/days");
+  await settled(page);
+  const key = page.getByTestId("days-key"), scale = page.locator(".days__scale");
+  await expect(key).toBeHidden();
+  await expect(scale).toBeVisible();
+  await largeText(page, 200);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    await expect(key).toHaveText("S&P 500: each bar runs to ±3%");
+    await expect(key).toBeVisible();
+    await expect(scale, "not in the hidden head as well, where a screen reader would read it").toBeHidden();
+    const rows = await page.getByTestId("day-row").evaluateAll((all) => all.map((r) => {
+      const box = (at: string) => { const b = r.querySelector(at)?.getBoundingClientRect(); return b && { left: Math.round(b.left), right: Math.round(b.right), top: b.top, bottom: b.bottom }; };
+      const row = r.getBoundingClientRect(), bar = box(".spy__bar")!, value = box(".spy__value")!, badge = box(".spy__badge"), flags = box(".days__flags")!;
+      return {
+        bar: [bar.left - Math.round(row.left), Math.round(row.right) - bar.right], under: bar.top >= value.bottom - 1,
+        ends: [value.right, flags.right].map((x) => Math.round(row.right) - x), badge: badge ? [badge.left - Math.round(row.left), badge.top >= bar.bottom - 1] : null,
+      };
+    }));
+    expect(rows.length).toBeGreaterThan(3);
+    for (const r of rows) expect.soft(r, `${width}px`).toEqual({ bar: [0, 0], under: true, ends: [0, 0], badge: r.badge && [0, true] });
+    expect(rows.some((r) => r.badge), "a rare day is among them").toBe(true);
+  }
+  const first = page.getByTestId("day-row").first();
+  await expect(first.locator(".days__flags")).toHaveText(/^\d+, \d+ by chance$/, { useInnerText: true });
+  // Still a table, and still one link to the day.
+  await expect(first).toHaveRole("row");
+  await expect(first.getByRole("rowheader")).toHaveCount(1);
+  await expect(first.getByRole("link")).toHaveCount(1);
+  expect((await new AxeBuilder({ page }).include(".rows").withTags(A11Y_TAGS).analyze()).violations).toEqual([]);
+});
+
+test("By driver as a block: every figure ends at one edge, the row's own", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("http://localhost:3115/industries?driver=oil");
+  await settled(page);
+  await largeText(page, 200);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    const ends = await page.locator(".funds--driver tr[data-ticker]").evaluateAll((all) => all.flatMap((r) => {
+      const words = document.createRange(), edge = r.getBoundingClientRect().right;
+      const day = r.querySelector(".driver__day")!;
+      words.selectNodeContents(day);
+      return [...r.querySelectorAll(".sens__fig, .sens__r2")].map((e) => { const w = document.createRange(); w.selectNodeContents(e); return w; }).concat(words)
+        .map((w) => Math.round(edge - w.getBoundingClientRect().right));
+    }));
+    expect(ends.length).toBeGreaterThan(5);
+    expect(new Set(ends), `${width}px`).toEqual(new Set([0]));
+  }
+});
+
 /** The industries page at 200% from its first drawing on, as a reader's own setting is. */
 async function openIndustriesAt200(page: Page) {
   await page.route("**/industries", async (route) => {
