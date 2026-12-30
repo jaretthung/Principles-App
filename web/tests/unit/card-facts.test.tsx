@@ -5,6 +5,7 @@ import real from "@/fixtures/pack-2026-11-24.real.json";
 import vixSpans from "@/fixtures/briefs-vix-spans-synthetic.json";
 import type { BenchmarkComparison, Card, DataPack } from "@/lib/types";
 import { beside, lately, otherMarkets, todayOf, whatItIs, type FactsPack } from "@/lib/card-facts";
+import { mediumDate } from "@/lib/format";
 import { CardDetail, CardTile } from "@/components/CardView";
 import { DayView } from "@/components/DayView";
 import { getBrief } from "@/lib/briefs";
@@ -22,6 +23,10 @@ const cardOf = (date: string, id: string) => packOf(date).cards.find((c) => c.id
 const text = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 const detail = (date: string, id: string, card = cardOf(date, id), pack: FactsPack = packOf(date)) =>
   renderToStaticMarkup(<CardDetail card={card} rank={1} status="stats_only" date={date} pack={pack} />);
+const chart = (dates: string[], closes: number[]) =>
+  ({ ...cardOf(REAL, "size-txn"), chart: { ...cardOf(REAL, "size-txn").chart, dates, closes } }) as unknown as Card;
+const days = (n: number, end: string) =>
+  Array.from({ length: n }, (_, i) => new Date(Date.parse(end) - (n - 1 - i) * 86_400_000).toISOString().slice(0, 10));
 const part = (html: string, id: string) => {
   const at = html.indexOf(`data-testid="${id}"`);
   return at < 0 ? null : text(html.slice(html.lastIndexOf("<", at), html.indexOf(id === "facts-beside" ? "</dl>" : "</section>", at)));
@@ -36,10 +41,10 @@ describe("a card's facts, one kind of card at a time", () => {
     expect(part(html, "facts-beside")).toBe("TXN −11.25% 5.6 times its usual daily swing S&P 500 SPY −0.49% 0.7 times its usual daily swing Chip stocks SOXX −8.27% 3.5 times its usual daily swing");
     // The split's market and sector figures are shares of TXN's own move, and the closes give −11.26%.
     for (const never of ["−0.96%", "−3.30%", "−11.26%"]) expect(part(html, "facts-beside")).not.toContain(never);
-    expect(windows(REAL, "size-txn")).toEqual({ "5": "-12.7", "21": "-12.9", "63": "-0.8", ytd: "52.2" });
+    expect(windows(REAL, "size-txn")).toEqual({ "5": "-12.7", "21": "-12.9", "63": "-0.8", "252": "65.6", ytd: "52.2" });
     expect(part(html, "facts-lately")).toMatch(/^Up to this day These are approximate, with dividends counted\. 5 days /);
-    expect(part(html, "facts-lately")).toContain("5 days −12.7% 1 month −12.9% 3 months −0.8% Since January 1 +52.2%");
-    expect(part(html, "facts-lately")).toContain("About 21.5% below its highest close of the past year and 65.6% above its lowest.");
+    expect(part(html, "facts-lately")).toContain("5 days −12.7% 1 month −12.9% 3 months −0.8% 1 year +65.6% Since January 1 +52.2%");
+    expect(part(html, "facts-lately")).toContain("With dividends counted, about 21.5% below its highest close of the past year (Jun 22, 2026) and 65.6% above its lowest (Nov 21, 2025).");
     expect(html).toContain('data-testid="card-is">Company in Semiconductors, Information Technology<');
   });
 
@@ -49,7 +54,7 @@ describe("a card's facts, one kind of card at a time", () => {
     expect(html).toContain('data-testid="card-is">Health Care sector fund<');
     expect(html).toContain('data-testid="what-happened"');
     expect(html).not.toContain('data-testid="card-move"');
-    expect(windows(REAL, "own-way-xlv")).toEqual({ "5": "-0.3", "21": "3.0", "63": "6.8", ytd: "20.8" });
+    expect(windows(REAL, "own-way-xlv")).toEqual({ "5": "-0.3", "21": "3.0", "63": "6.8", "252": "21.4", ytd: "20.8" });
   });
 
   it("a volume card and a streak card keep their own figure beside the day's move", () => {
@@ -232,6 +237,21 @@ describe("what is missing is left out", () => {
     }
   });
 
+  it("the year's highest and lowest close carry their dates: a tie takes the latest, and a day that is itself the highest or the lowest says so, with no distance to itself", () => {
+    const at = (date: string, id: string) => { const l = lately(cardOf(date, id), date)!; return [l.highOn, l.lowOn]; };
+    // Two closes of the year's highest, on June 26 and 27.
+    expect(at("2023-12-19", "own-way-xlv")).toEqual(["2023-06-27", "2023-01-18"]);
+    expect(at("2024-12-03", "volume-ktos")).toEqual(["2023-12-26", "2024-11-29"]);
+    expect(part(detail("2024-10-11", "size-acn"), "facts-lately")).toMatch(/ With dividends counted, this day’s close is its highest of the past year, about 74\.3% above its lowest \(Dec 5, 2023\)\.$/);
+    expect(part(detail("2024-07-16", "volume-jnj"), "facts-lately")).toMatch(/ With dividends counted, this day’s close is its lowest of the past year, about 29\.5% below its highest \(Sep 8, 2023\)\.$/);
+    // A distance that rounds to nothing, to another day's close, is "level with" it and keeps that day's date.
+    const near = (last: number) => part(detail(REAL, "size-txn", chart(days(253, REAL), days(253, REAL).map((_, i) => (i === 252 ? last : i === 200 ? 110 : 100 + i / 100)))), "facts-lately");
+    expect(near(109.99)).toMatch(/ With dividends counted, about level with its highest close of the past year \(\w{3} \d+, 2026\) and 10\.0% above its lowest \(\w{3} \d+, 2026\)\.$/);
+    // The closes are stored in four figures. Where another day holds the same one, the page can't tell which was the highest.
+    const tied = part(detail(REAL, "size-txn", chart(days(253, REAL), days(253, REAL).map((_, i) => (i === 100 || i === 252 ? 120 : 100 + i / 100)))), "facts-lately");
+    expect(tied).toContain(`With dividends counted, about level with its highest close of the past year (${mediumDate(days(253, REAL)[100]!)}) and 20.0% above its lowest (`);
+  });
+
   it("a fund whose price is held back today is not shown, whatever figure an older day still carries for it", () => {
     const pack = { ...packOf(REAL), held: new Set(["SPY", "SOXX", "TLT", "VIX"]) };
     expect(beside(cardOf(REAL, "size-txn"), pack).map((r) => r.ticker)).toEqual(["TXN", "XLK"]);
@@ -245,15 +265,20 @@ describe("what is missing is left out", () => {
     expect(part(detail(REAL, "size-txn", undefined, { date: REAL }), "facts-others")).toBeNull();
   });
 
-  const chart = (dates: string[], closes: number[]) =>
-    ({ ...cardOf(REAL, "size-txn"), chart: { ...cardOf(REAL, "size-txn").chart, dates, closes } }) as unknown as Card;
-  const days = (n: number, end: string) =>
-    Array.from({ length: n }, (_, i) => new Date(Date.parse(end) - (n - 1 - i) * 86_400_000).toISOString().slice(0, 10));
-
   it("a window longer than the closes held is not shown, nor the year's range without a year", () => {
     const l = lately(chart(days(30, REAL), days(30, REAL).map((_, i) => 100 + i)), REAL)!;
     expect(l.windows.map((w) => w.key)).toEqual(["5", "21"]);
-    expect([l.fromHigh, l.fromLow, l.line.length]).toEqual([null, null, 0]);
+    expect([l.fromHigh, l.fromLow, l.highOn, l.lowOn, l.line.length]).toEqual([null, null, null, null, 0]);
+  });
+
+  it("the year's row and its two dates need 252 sessions, so 253 closes, and never look further back", () => {
+    const year = (n: number) => lately(chart(days(n, REAL), days(n, REAL).map((_, i) => 100 + i)), REAL)!;
+    expect(year(252).windows.map((w) => w.key)).not.toContain("252");
+    expect([year(252).highOn, year(252).lowOn]).toEqual([null, null]);
+    expect(year(253).windows.find((w) => w.key === "252")).toEqual({ key: "252", name: "1 year", value: 352 / 100 - 1 });
+    expect([year(253).highOn, year(253).lowOn]).toEqual([REAL, days(253, REAL)[0]]);
+    // 300 closes: the lowest is the first of the last 253, not the first held.
+    expect(year(300).lowOn).toBe(days(253, REAL)[0]);
   });
 
   it("closes that do not end on the pack's day, or hold a gap, give nothing", () => {

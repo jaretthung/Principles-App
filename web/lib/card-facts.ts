@@ -160,7 +160,7 @@ export function breadthOf(card: Card, pack: FactsPack): string | null {
   return `${BREADTH.label}: ${BREADTH.fmt(v)}${n ? `, counted on ${num(n.stocks, 0)} of ${num(n.members, 0)} stocks` : ""}.`;
 }
 
-export interface Lately { windows: { key: string; name: string; value: number }[]; fromHigh: number | null; fromLow: number | null; line: { date: string; value: number }[] }
+export interface Lately { windows: { key: string; name: string; value: number }[]; fromHigh: number | null; fromLow: number | null; highOn: string | null; lowOn: string | null; line: { date: string; value: number }[] }
 /** YEAR is today and the 252 closes before it, as the day page's own list of the year's highest closes counts it (decompose.py, edges). */
 const QUARTER = 63, YEAR = 253;
 
@@ -180,15 +180,25 @@ export function lately(card: Card, packDate: string): Lately | null {
   add("5", "5 days", n - 1 - 5);
   add("21", "1 month", n - 1 - 21);
   add("63", "3 months", n - 1 - QUARTER);
+  add("252", "1 year", n - YEAR);
   let y = n - 1;
   while (y >= 0 && c.dates[y]!.slice(0, 4) === packDate.slice(0, 4)) y--;
   add("ytd", "Since January 1", y);
-  const year = n >= YEAR ? c.closes.slice(-YEAR) : null;
+  const year = n >= YEAR ? c.closes.slice(-YEAR) : null, high = year && Math.max(...year), low = year && Math.min(...year);
+  // Closes are stored in four figures, so two days can hold the same one: the later is named. This day is named only when it
+  // alone holds it, since the page can't tell which of two like closes was the higher.
+  const on = (v: number | null) => {
+    if (v === null || !year) return null;
+    const i = year.lastIndexOf(v), before = year.lastIndexOf(v, -2);
+    return c.dates[n - YEAR + (i === YEAR - 1 && before >= 0 ? before : i)]!;
+  };
   const from = n - 1 - QUARTER;
   return {
     windows,
-    fromHigh: year ? last / Math.max(...year) - 1 : null,
-    fromLow: year ? last / Math.min(...year) - 1 : null,
+    fromHigh: high === null ? null : last / high - 1,
+    fromLow: low === null ? null : last / low - 1,
+    highOn: on(high),
+    lowOn: on(low),
     line: from >= 0 ? c.closes.slice(from).map((v, i) => ({ date: c.dates[from + i]!, value: v / c.closes[from]! - 1 })) : [],
   };
 }
