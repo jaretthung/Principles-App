@@ -815,13 +815,19 @@ test("where a table shows one column, its links pick which: the reader stays whe
   const order = () => table.locator("tbody tr[data-ticker]").evaluateAll((all) => all.map((r) => r.getAttribute("data-ticker")));
   const before = await order(), five = links.getByRole("link", { name: "5 days" });
   await five.focus();
+  // Safari's engine scrolls to what has the focus a moment later: the place is read once the link stands on the screen.
+  await expect(five).toBeInViewport({ ratio: 0.99 });
   const top = await five.evaluate((a) => a.getBoundingClientRect().top);
   await page.keyboard.press("Enter");
   await expect(links.getByText("Showing 5 days, column 2 of 4.")).toBeVisible();
   await expect(page).toHaveURL(/\?sort=d20&fund=XLK&column=d5#returns-title$/);
   await expect(five).toBeFocused();
   await expect(five).toHaveAttribute("aria-current", "true");
-  expect(Math.abs((await five.evaluate((a) => a.getBoundingClientRect().top)) - top)).toBeLessThanOrEqual(1);
+  const moved = async () => Math.abs((await five.evaluate((a) => a.getBoundingClientRect().top)) - top);
+  await expect.poll(moved).toBeLessThanOrEqual(1);
+  // And once more two frames on: a scroll that comes after the focus could still have been on its way.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await moved()).toBeLessThanOrEqual(1);
   // Another column in the same order, which is still said.
   expect(await order()).toEqual(before);
   await expect(page.getByTestId("returns").getByText("Sorted by 20 days, largest first, within each group.")).toBeVisible();
@@ -1046,7 +1052,8 @@ for (const percent of [150, 200]) {
     for (const key of ["Tab", "Shift+Tab"]) {
       for (const word of key === "Tab" ? ["Today", "Days", "Principles", "Industries"] : ["Principles", "Days", "Today", "Morning"]) {
         await page.keyboard.press(key);
-        expect(await row(), `${key} to ${word}`).toMatchObject({ focus: [word], down });
+        // Safari's engine moves the focus first and scrolls the menu a moment later.
+        await expect.poll(row, `${key} to ${word}`).toMatchObject({ focus: [word], down });
       }
     }
   });

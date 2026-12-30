@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { tablesMeasured } from "./card-bar";
 import { settled as settle } from "./settled";
 import packs from "../../fixtures/briefs.json" with { type: "json" };
 import { cardId } from "../../lib/describe";
@@ -63,25 +64,28 @@ test.describe("the gate's bar in a card's sheet", () => {
     await page.goto(`/days/${DAY}?card=${ids[3]}`);
     await settle(page);
     await expect(page.locator("#panel-title")).toBeFocused();
+    await tablesMeasured(page);
     const seen = new Set<string>();
     let reachedBar = false;
+    const read = () => page.evaluate(() => {
+      const a = document.activeElement as HTMLElement | null;
+      const d = document.querySelector('[data-testid="detail-panel"]')!;
+      const bar = d.querySelector('[data-testid="why-bar"]')!;
+      if (!a || !d.contains(a)) return { key: "outside", inBar: false, overlap: 0, onScreen: false };
+      const key = a.outerHTML.slice(0, 160) + [...d.querySelectorAll("*")].indexOf(a);
+      if (bar.contains(a)) return { key, inBar: true, overlap: 0, onScreen: true };
+      const x = a.getBoundingClientRect(), b = bar.getBoundingClientRect(), s = d.getBoundingClientRect();
+      if (x.width === 0 && x.height === 0) return { key, inBar: false, overlap: 0, onScreen: true };
+      return { key, inBar: false, overlap: Math.max(0, Math.min(x.bottom, b.bottom) - Math.max(x.top, b.top)), onScreen: x.top >= s.top - 1 && x.bottom <= s.bottom + 1 };
+    });
     for (let i = 0; i < 150; i++) {
       await page.keyboard.press("Tab");
-      const r = await page.evaluate(() => {
-        const a = document.activeElement as HTMLElement | null;
-        const d = document.querySelector('[data-testid="detail-panel"]')!;
-        const bar = d.querySelector('[data-testid="why-bar"]')!;
-        if (!a || !d.contains(a)) return { key: "outside", inBar: false, overlap: 0 };
-        const key = a.outerHTML.slice(0, 160) + [...d.querySelectorAll("*")].indexOf(a);
-        if (bar.contains(a)) return { key, inBar: true, overlap: 0 };
-        const x = a.getBoundingClientRect(), b = bar.getBoundingClientRect();
-        if (x.width === 0 && x.height === 0) return { key, inBar: false, overlap: 0 };
-        return { key, inBar: false, overlap: Math.max(0, Math.min(x.bottom, b.bottom) - Math.max(x.top, b.top)) };
-      });
+      const r = await read();
       if (r.key === "outside" || seen.has(r.key)) break;
       seen.add(r.key);
       if (r.inBar) reachedBar = true;
-      else expect(r.overlap, r.key).toBe(0);
+      // On the screen too: what the sheet has yet to scroll to stands below the bar, and clear of it.
+      else await expect.poll(async () => { const { overlap, onScreen } = await read(); return { overlap, onScreen }; }, r.key).toEqual({ overlap: 0, onScreen: true });
     }
     expect(reachedBar).toBe(true);
     expect(seen.size).toBeGreaterThan(3);
