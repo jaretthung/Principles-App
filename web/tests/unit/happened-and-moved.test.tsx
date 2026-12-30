@@ -180,6 +180,17 @@ describe("the closed line, on the tile and under the move", () => {
       expect(tile(withMove, REAL), kind).toBe(`${LABEL} An event, before the open on Nov 24`);
     }
   });
+
+  it("an event's line is marked by the item's stored kind, so it is drawn whole; a move's and an unknown kind's are not", () => {
+    // Its words say nothing of it: the same name and time under every kind.
+    const marked = (kind: string) => {
+      const c = withItems(txn, [built({ kind, name: "An event", return: -0.1 })]);
+      const tileHtml = renderToStaticMarkup(<CardTile card={c} rank={1} status="stats_only" date={REAL.date} pack={{ ...REAL, held: new Set<string>() }} />);
+      return [tileHtml, draw(c, REAL)].map((html) => /<p [^>]*data-testid="cause-line"[^>]*>/.exec(html)![0].includes("data-event"));
+    };
+    for (const kind of ["own_event", "peer_event", "release"]) expect(marked(kind), kind).toEqual([true, true]);
+    for (const kind of ["peer_move", "index_change"]) expect(marked(kind), kind).toEqual([false, false]);
+  });
 });
 
 describe("companies and funds by name, the ticker beside it", () => {

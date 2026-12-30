@@ -959,6 +959,9 @@ td.n { text-align: right; white-space: nowrap; }
 }
 /* One short sentence, whole at any text size: cut, it would lose who wrote the brief. */
 .card .card__cause.card__cause--by_code { -webkit-line-clamp: none; line-clamp: none; }
+/* An event's line, whole too: cut, it would lose the time of day. A plain block, since a -webkit-box without its clamp
+   drops the space between the label and the name. */
+.card .card__cause[data-event] { display: block; }
 .card__cause-label { font-weight: 600; }
 /* Where the tile's cause was reported: publishers in plain text, under the cause. */
 .card__sources {
