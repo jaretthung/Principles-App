@@ -1649,20 +1649,12 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 .days thead th:nth-child(4) { width: 6.8%; }
 .days thead th:nth-child(5) { width: 12.8%; }
 .days thead th:nth-child(6) { width: 15.1%; }
-@container (min-width: 21.61em) {
-  /* And never less than its rows will ask for, or on a tablet they push the headings along. */
-  .days thead th:nth-child(1) { min-width: 6rem; }
-  .days thead th:nth-child(2) { min-width: 6.5rem; }
-  .days thead th:nth-child(3) { min-width: 20.95rem; }
-  .days thead th:nth-child(4) { min-width: 3.5rem; }
-  .days thead th:nth-child(6) { min-width: 7.7rem; }
-}
 .spy__approx { display: none; }
 .days .narrow-only { display: none; }
-/* A phone's three columns, by the width of the list's own box: 38rem, which it has in a window of 40rem. By the window's
-   width, Safari kept the old columns when the phone was turned. The em is a tenth of ROOM (app/days/page.tsx, 17.6rem):
-   21.6em, and the 21.61em above, change with it. */
-@container (max-width: 21.6em) {
+/* With less than this the six columns push each other along or run out of their box, so the list takes a phone's three:
+   on a tablet held upright too. By its own box, not the window: by the window's width, Safari kept the old columns when
+   the phone was turned. */
+@container (max-width: 56rem) {
   .roomy-only { display: none; }
   .days .narrow-only { display: block; margin-top: 2px; }
   .days th[scope="row"] { font-weight: 400; }
@@ -1675,7 +1667,7 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
   .days .spy { display: flex; }
   .days .spy__line { flex-direction: column; align-items: stretch; gap: 2px; width: 100%; }
   .days .spy__value { min-width: 0; text-align: left; }
-  .days .spy__bar { width: 100%; max-width: 9rem; }
+  .days .spy__bar { width: 100%; max-width: 14rem; }
   /* Off screen but still read: the same rule as .visually-hidden. */
   .days .spy__about { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .days .spy__approx { display: inline; }

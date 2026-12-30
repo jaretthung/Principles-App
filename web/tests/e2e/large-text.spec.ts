@@ -412,7 +412,7 @@ test("at the usual text size the longest badge takes a second line on a small ph
 // days loaded at 844px kept all six columns at 390px). So a page that was turned has to show what the same page loaded that
 // way shows: the menu, the strip, the tiles, the list and the tables each stand in such a box or hold one.
 for (const { path, heads } of [
-  { path: "/days", heads: { 390: 3, 844: 6, 1024: 6 } },
+  { path: "/days", heads: { 390: 3, 844: 3, 1024: 6 } },
   { path: "http://localhost:3115/industries?driver=oil", heads: null },
   { path: "/days/2024-10-11", heads: null },
   ...["card=size-intc", "ref=sectors", "ref=drivers", "ref=movers"].map((open) => ({ path: `/days/2024-10-11?${open}`, heads: null })),
@@ -441,6 +441,26 @@ for (const { path, heads } of [
       if (heads) expect.soft(await page.locator("table.days thead th").evaluateAll((all) => all.filter((h) => h.checkVisibility()).length), way).toBe(heads[width as 390]);
     }
   }
+});
+
+// Between a phone and a desktop: a tablet held upright, or half a window.
+test("on a tablet no column of the list of days is out of sight", async ({ page }) => {
+  await page.setViewportSize({ width: 641, height: 700 });
+  await page.goto("/days");
+  await settled(page);
+  const box = page.getByRole("region", { name: "Trading days", exact: true });
+  await box.evaluate((b, wide) => {
+    for (const [at, words] of Object.entries(wide)) for (const e of b.querySelectorAll(at)) e.textContent = words;
+  }, { ".spy__value": "−12.34%", ".day-link": "Wed, May 15", ".days__chance": "12 by chance", "td:last-child": "about the same" });
+  const wrong: unknown[] = [], columns: Record<number, number> = {};
+  for (let width = 641; width <= 961; width += 5) {
+    await page.setViewportSize({ width, height: 700 });
+    const now = await standing(box);
+    columns[width] = await box.locator("thead th").evaluateAll((all) => all.filter((h) => h.checkVisibility()).length);
+    if (now.blocks || now.scrolls || now.cut.length) wrong.push({ width, ...now });
+  }
+  expect(wrong).toEqual([]);
+  expect([columns[641], columns[961]], "a phone's three columns, then all six").toEqual([3, 6]);
 });
 
 test("a day as a block: every bar on one zero and one scale, every figure at one edge, the scale said once", async ({ page }) => {

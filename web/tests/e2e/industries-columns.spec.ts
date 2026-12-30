@@ -14,7 +14,8 @@ const heads = (page: Page, table: string) => page.locator(table).first().locator
 const ARRIVING = [
   { path: "/industries", table: "table.funds", width: null },
   { path: "/days", table: "table.days", width: null },
-  { path: "/days", table: "table.days", width: 768 }, // a tablet, where the list is as narrow as it can be
+  { path: "/days", table: "table.days", width: 768 }, // a tablet
+  { path: "/days", table: "table.days", width: 930 }, // the least room its six columns get
 ] as const;
 // After the third row under the headings, or inside the heading row, after so many of its headings: those are not seen before the
 // row is whole, for each new one moves the others (a <colgroup> keeps them still in Chromium only).
