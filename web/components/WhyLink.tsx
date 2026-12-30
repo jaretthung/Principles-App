@@ -6,7 +6,7 @@
  * the page behind the panel. Until the page's code runs the head script answers it the same way (lib/hide-why.ts);
  * without JavaScript it is an ordinary #fragment link.
  */
-export function WhyLink({ to }: { to: string }) {
+export function WhyLink({ to, children = "Read why it moved" }: { to: string; children?: string }) {
   return (
     <a
       href={`#${to}`} data-why-jump={to} data-testid="why-jump"
@@ -20,7 +20,7 @@ export function WhyLink({ to }: { to: string }) {
         h.scrollIntoView({ block: "start" });
       }}
     >
-      Read why it moved
+      {children}
     </a>
   );
 }

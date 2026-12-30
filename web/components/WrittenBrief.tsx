@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { WhyGate } from "./WhyGate";
 import { DAY_KEY } from "@/lib/hide-why";
 import {
-  CAUSE_TYPE_TEXT, FIT_WARNINGS, relationLabel, sourceDate, sourcesCited, writtenByCode,
+  CAUSE_TYPE_TEXT, FIT_WARNINGS, noCause, relationLabel, sourceDate, sourcesCited, writtenByCode,
   type Basis, type Cause, type Relation, type Rendered, type WrittenCard,
 } from "@/lib/written";
 import { mediumDate } from "@/lib/format";
@@ -18,7 +18,7 @@ import { Term } from "@/components/Term";
  * after new export rules"). It opens on its own Show, or once every card of the day (`dayCards`) is open. Two
  * exceptions, both keyed on stored facts, never on how the text reads:
  *  - written_by "code": code writes the headline and summary from pack facts only (pinned by the analyst's
- *    tests/test_code_written_text.py), so they stay in view and only the day's cause waits;
+ *    tests/test_code_written_text.py) and stores no cause, so nothing waits;
  *  - a day with no cards has nothing to practise on, so nothing waits.
  * The region is named "The day's story", never by its headline, so a hidden headline is not read out as its name.
  */
@@ -30,6 +30,7 @@ export function BriefTop({ brief, jump, date, canCall = true, dayCards = [] }: {
   dayCards?: readonly string[];
 }) {
   const byCode = writtenByCode(brief);
+  const none = noCause(brief);
   const headline = (
     <h2 id="brief-headline" className="brief__headline" tabIndex={-1}><Segments segs={brief.headline} sources={brief.sources} /></h2>
   );
@@ -40,24 +41,17 @@ export function BriefTop({ brief, jump, date, canCall = true, dayCards = [] }: {
     <section className="day-cause" aria-labelledby="day-cause-title" data-testid="day-cause" data-basis={brief.day_cause.basis}>
       <h3 id="day-cause-title" className="day-cause__head">{brief.day_cause.label}</h3>
       {/* No timing line: the day's cause is never timed against one instrument, so it would show every day. */}
-      <CauseBody cause={brief.day_cause} sources={brief.sources} timed={false} />
+      <CauseBody cause={brief.day_cause} sources={brief.sources} timed={false} none={none} />
     </section>
   );
-  const factsOnly = brief.written_by === "code";
   return (
     <section className="brief" id="brief" aria-label="The day’s story" data-testid="brief">
       {byCode && <p className="brief__by-code" data-testid="written-by-code">{byCode}</p>}
-      {dayCards.length === 0 ? (
+      {dayCards.length === 0 || none ? (
         <>{headline}{summary}{cause}</>
-      ) : factsOnly ? (
-        <>
-          {headline}
-          {summary}
-          <WhyGate date={date} revealKey={DAY_KEY} bar="day" holds="cause" canCall={canCall} dayCards={dayCards}>{cause}</WhyGate>
-        </>
       ) : (
         // The gate takes no box of its own (CSS), so with practice mode off the story lays out exactly as before.
-        <WhyGate date={date} revealKey={DAY_KEY} bar="day" holds="story" canCall={canCall} dayCards={dayCards}
+        <WhyGate date={date} revealKey={DAY_KEY} bar="day" canCall={canCall} dayCards={dayCards}
           focusId="brief-headline" className="why-gate--story">
           {headline}
           {summary}
@@ -149,10 +143,12 @@ const has = (segs: unknown[]) => segs.length > 0;
  * sourced cause. The channel (how the cause reached the price) goes with the
  * reported block only when a source states it. A card says when its cause's
  * timing was not confirmed; the day's cause (`timed` false) never does.
+ * In a brief written by code there is none to tell: one sentence says so (`none`), under neither "found" nor "our reading".
  */
 function CauseBody({
-  cause, sources, relation, timed = true,
-}: { cause: Cause; sources: Rendered["sources"]; relation?: Relation; timed?: boolean }) {
+  cause, sources, relation, timed = true, none = null,
+}: { cause: Cause; sources: Rendered["sources"]; relation?: Relation; timed?: boolean; none?: string | null }) {
+  if (none) return <p data-testid="no-cause">{none}</p>;
   const type = CAUSE_TYPE_TEXT[cause.cause_type];
   const rel = relationLabel(relation);
   const channelReported = cause.channel_sourced && has(cause.channel);
@@ -231,10 +227,12 @@ export function CitedSources({ cited, label, held }: {
 }
 
 /** The "why" on a card with a written brief: its basis in words, then the cause. */
-export function WrittenWhy({ card, sources, headingId, heading = true }: {
+export function WrittenWhy({ card, sources, headingId, heading = true, none = null }: {
   card: WrittenCard; sources: Rendered["sources"]; headingId: string;
   /** false: the card's panel gives the section its own visible "Why it moved" heading. */
   heading?: boolean;
+  /** What stands in place of a cause in a brief written by code (lib/written.ts noCause). */
+  none?: string | null;
 }) {
   return (
     <div className="why" data-basis={card.basis} data-testid="written-why">
@@ -247,7 +245,7 @@ export function WrittenWhy({ card, sources, headingId, heading = true }: {
           <span className="visually-hidden">{`Why: ${card.title.map((s) => s.text).join("")}`}</span>
         </h3>
       )}
-      <CauseBody cause={card} sources={sources} relation={card.relation_to_day} />
+      <CauseBody cause={card} sources={sources} relation={card.relation_to_day} none={none} />
     </div>
   );
 }

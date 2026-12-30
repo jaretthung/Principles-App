@@ -10,7 +10,7 @@ import "server-only";
  * outside this file.
  */
 import type { Brief, BriefSummary, Verdict } from "./types";
-import type { WrittenRow } from "./written";
+import { writtenByCode, type Rendered, type WrittenRow } from "./written";
 import { spyOf } from "./day-list";
 import { readConfig } from "./config";
 import { requireReader } from "./auth";
@@ -27,12 +27,18 @@ export function isSynthetic(): boolean {
   return dataSource() === "fixtures";
 }
 
+/** Whether code wrote this brief, and if so in the model's place, by the rule the day's own page uses (lib/written.ts). */
+function byCode({ written_by, fallback_reason }: Partial<Pick<Rendered, "written_by" | "fallback_reason">>): BriefSummary["byCode"] {
+  if (written_by !== "code") return null;
+  return writtenByCode({ written_by, fallback_reason }) !== null ? "in_place" : "by_design";
+}
+
 function summarise(b: Brief): BriefSummary {
   const c = b.data_pack.chance;
   return {
     date: b.date, status: b.status, verdict: c.verdict, flags: c.flags,
     expected: c.expected, tests: c.tests,
-    spy: spyOf(b.data_pack.glance),
+    spy: spyOf(b.data_pack.glance), byCode: byCode(b.written?.rendered ?? {}),
   };
 }
 
@@ -160,10 +166,13 @@ const SUMMARY_SELECT = [
   "expected:data_pack->chance->expected",
   "tests:data_pack->chance->tests",
   "glance:data_pack->glance",
+  // Who wrote the brief: two short fields of the written brief, never its text.
+  "written_by:rendered->>written_by",
+  "fallback_reason:rendered->>fallback_reason",
 ].join(",");
 
 /** The list's row as PostgREST returns it. */
-type SummaryRow = Omit<BriefSummary, "spy"> & { glance?: unknown };
+type SummaryRow = Omit<BriefSummary, "spy" | "byCode"> & { glance?: unknown } & Partial<Pick<Rendered, "written_by" | "fallback_reason">>;
 
 /** The days the list reads at most: it is paged by month before this is raised. */
 export const LIST_LIMIT = 250;
@@ -178,7 +187,7 @@ async function liveSummaries(verdict?: Verdict): Promise<BriefSummary[]> {
   return (data as unknown as SummaryRow[]).map((r) => ({
     date: r.date, status: r.status, verdict: r.verdict,
     flags: Number(r.flags), expected: Number(r.expected), tests: Number(r.tests),
-    spy: spyOf(r.glance),
+    spy: spyOf(r.glance), byCode: byCode(r),
   }));
 }
 

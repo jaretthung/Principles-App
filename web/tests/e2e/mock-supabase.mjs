@@ -267,7 +267,8 @@ function summary(b) {
   if (b.date === RECORD_DAY && glance) {
     glance = glance.map((g) => (g.ticker === "SPY" ? { ...g, n_as_extreme: 0, percentile: 1 } : g));
   }
-  return { date: b.date, status: b.status, verdict: c.verdict, flags: c.flags, expected: c.expected, tests: c.tests, glance };
+  return { date: b.date, status: b.status, verdict: c.verdict, flags: c.flags, expected: c.expected, tests: c.tests, glance,
+    written_by: b.rendered?.written_by ?? null, fallback_reason: b.rendered?.fallback_reason ?? null };
 }
 
 // Every request this instance gets for a tutor table or function (chat_*, quiz_*), so a test can count them:

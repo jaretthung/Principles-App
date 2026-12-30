@@ -35,12 +35,16 @@ export function PracticeSwitch() {
  * At the top of the day's cards: the switch, and while practice mode is on one
  * line saying what it does. It mentions a call only to a reader who can record one. The tiles then simply leave their cause line out.
  */
-export function PracticeLine({ canCall }: { canCall: boolean }) {
+export function PracticeLine({ canCall, noCause = false }: {
+  canCall: boolean;
+  /** The day's brief was written by code: it stores no cause, so the line promises none. */
+  noCause?: boolean;
+}) {
   return (
     <div className="practice" data-testid="practice">
       <p className="practice__on" data-testid="practice-on">
-        <Term id="practice-mode">Practice mode</Term> is on: causes stay hidden until you{canCall ? " make a call or" : ""} choose to
-        show them.
+        <Term id="practice-mode">Practice mode</Term> is on: {noCause ? "what else happened that day stays" : "causes stay"} hidden until you
+        {canCall ? " make a call or" : ""} choose to show {noCause ? "it" : "them"}.
       </p>
       <PracticeSwitch />
     </div>

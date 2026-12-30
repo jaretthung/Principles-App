@@ -202,6 +202,8 @@ export interface PastCases {
   items: PastCase[];
   today: CaseWindow;
   note: string | null;
+  /** The step failed that night: stored with no items and none of the fields above but the label. Never shown. */
+  error?: string | null;
 }
 
 /** One same-day candidate: an event or a peer's move. Never an explanation. */
@@ -231,8 +233,10 @@ export interface CardCandidates {
   peers_by: string | null;
   peer_group: string | null;
   peers: number;
-  /** Funds only: the peers stand in for holdings that are not stored. */
+  /** Funds only: the peers stand in for holdings that are not stored. Half a sentence; the page says it whole. */
   peer_note?: string;
+  /** The step failed that night: stored with no items and no peers. Never shown. */
+  error?: string | null;
 }
 
 /** One day's return split into market + sector + leftover (analyst stats/decompose.py). The parts add to the return. */
@@ -722,4 +726,6 @@ export interface BriefSummary {
   tests: number;
   /** SPY's row of the day's glance (lib/day-list.ts); null when the pack has none. */
   spy: GlanceRow | null;
+  /** Code wrote the day's brief: in the model's place, or by design (a day with no cards). Null when the model did, or none is stored. */
+  byCode: "in_place" | "by_design" | null;
 }

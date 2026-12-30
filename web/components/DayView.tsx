@@ -12,8 +12,8 @@ import { readingsOf, writtenOf } from "@/lib/day-events";
 import { notOffered } from "@/lib/step-practice";
 import { BriefEnd, BriefTop, BriefWithheld } from "@/components/WrittenBrief";
 import { longDate, mediumDate, monthDay, num } from "@/lib/format";
-import { STATUS_TEXT, VERDICT, aboutExpected } from "@/lib/verdict";
-import { writtenByCode } from "@/lib/written";
+import { STATUS_TEXT, VERDICT, WRITTEN_BY_CODE, WRITTEN_CHECKED, aboutExpected } from "@/lib/verdict";
+import { noCause, writtenByCode } from "@/lib/written";
 import { CardDetail, CardTile, cardHref } from "@/components/CardView";
 import { BenchmarkNotice } from "@/components/BenchmarkNotice";
 import { ChancePanel } from "@/components/ChancePanel";
@@ -112,8 +112,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   // story. A day code writes by design (no reason stored) keeps the ordinary line, as it has no such notice.
   const statusText =
     written.state === "shown" ? (writtenByCode(written.brief) !== null
-      ? <a href="#brief">Brief written by code, without the model</a>
-      : "Written brief, checked against the numbers")
+      ? <a href="#brief">{WRITTEN_BY_CODE}</a>
+      : WRITTEN_CHECKED)
     : written.state === "withheld" ? "Statistics only"
     : STATUS_TEXT[brief.status];
 
@@ -133,7 +133,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const facts = { ...pack, date, held: held.tickers };
   const cardProps = (c: Card, i: number) => ({
     card: c, rank: i + 1, status: brief.status, date, at,
-    written: shown ? { card: written.byCard.get(cardId(c))!, sources: written.brief.sources } : undefined,
+    written: shown ? { card: written.byCard.get(cardId(c))!, sources: written.brief.sources, none: noCause(written.brief) } : undefined,
     withheld: written.state === "withheld",
     news: pack.news,
   });
@@ -230,6 +230,13 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       {/* What was released today and how it came out: the news a reader has before a call, so never held back. One
           closed line of names, the band inside it; on a day with none, the band's one quiet line saying so. */}
       {explainers && <ReleasesLine section={explainers} date={date} at={at} readings={readings} surprises={surprises} links={links} held={held.tickers} called={called} />}
+      {/* Their explanations failed that night, the events themselves did not: said, or the day would read as one without any. */}
+      {pack.event_explainers?.error && (pack.events_today ?? []).length > 0 && (
+        <p className="quiet-line events-none" data-testid="events-unexplained">
+          This day’s scheduled events could not be explained. They are listed under{" "}
+          <Link href={`${dayHref}?ref=events`} scroll={false} data-panel-link="">Events</Link>.
+        </p>
+      )}
 
       <section aria-labelledby="cards-title" data-testid="cards" className="day-cards">
         <div className="cards-head">
@@ -241,7 +248,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
               Flags that moved together share a card, and the rarest {num(pack.cards.length, 0)} are shown.
             </p>
           )}
-          {hasCards && <PracticeLine canCall={canCall} />}
+          {hasCards && <PracticeLine canCall={canCall} noCause={shown && noCause(written.brief) !== null} />}
         </div>
         {/* The notices change what the cards mean, so they come before them, under their heading: heading, caveat,
             cards. One closed line naming each kind; below the heading, it never pushes the cards off the first screen. */}
@@ -312,6 +319,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
           day={mediumDate(date)} label={`Event ${explainers.items.indexOf(openEvent) + 1} of ${explainers.items.length}`}>
           <EventDetail e={openEvent} section={explainers} reading={readings.get(openEvent.id)}
             sources={shown ? written.brief.sources : []} date={date} dayCards={ids} canCall={canCall} cards={pack.cards} at={at} called={called}
+            noCause={shown && noCause(written.brief) !== null}
             practise={notOffered(openEvent, readings.get(openEvent.id)!, pack) ? undefined : practiseHref(date, openEvent)} />
         </DetailPanel>
       )}

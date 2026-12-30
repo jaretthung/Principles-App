@@ -206,9 +206,9 @@ describe("the gate (lib/auth.ts)", () => {
     const spy = { ticker: "SPY", return: -0.0215, z: -2.4, percentile: 0.96, n_history: 2520, n_as_extreme: 104 };
     const rows = [
       { date: "2023-12-19", status: "complete", verdict: "unusual", flags: "29", expected: "5", tests: "100",
-        glance: [{ ticker: "QQQ", return: 0.01 }, spy] },
+        glance: [{ ticker: "QQQ", return: 0.01 }, spy], written_by: "code", fallback_reason: "unreachable" },
       { date: "2023-12-18", status: "stats_only", verdict: "quiet", flags: "2", expected: "5", tests: "100",
-        glance: [{ ticker: "QQQ", return: 0.01 }] },
+        glance: [{ ticker: "QQQ", return: 0.01 }], written_by: "code", fallback_reason: null },
       { date: "2023-12-15", status: "stats_only", verdict: "quiet", flags: "2", expected: "5", tests: "100", glance: null },
     ];
     let selected = "";
@@ -224,10 +224,11 @@ describe("the gate (lib/auth.ts)", () => {
       "date", "status",
       "verdict:data_pack->chance->>verdict", "flags:data_pack->chance->flags", "expected:data_pack->chance->expected",
       "tests:data_pack->chance->tests", "glance:data_pack->glance",
+      "written_by:rendered->>written_by", "fallback_reason:rendered->>fallback_reason",
     ]);
-    expect(out[0]).toEqual({ date: "2023-12-19", status: "complete", verdict: "unusual", flags: 29, expected: 5, tests: 100, spy });
-    expect(out[1]).toMatchObject({ spy: null });
-    expect(out[2]).toMatchObject({ spy: null });
+    expect(out[0]).toEqual({ date: "2023-12-19", status: "complete", verdict: "unusual", flags: 29, expected: 5, tests: 100, spy, byCode: "in_place" });
+    expect(out[1]).toMatchObject({ spy: null, byCode: "by_design" });
+    expect(out[2]).toMatchObject({ spy: null, byCode: null });
   });
 
   it("with a broken setting, reads nothing and falls back to nothing", async () => {

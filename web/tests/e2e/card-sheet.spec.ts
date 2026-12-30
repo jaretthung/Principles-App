@@ -39,8 +39,9 @@ test.describe("the gate's bar in a card's sheet", () => {
       // Stuck to the foot (or sitting in its own place above it, never below).
       expect(barBottom, at).toBeLessThanOrEqual(sheetBottom + 1);
     }
-    // One bar, the same one: one way to show the explanation in the accessibility tree.
-    await expect(sheet(page).getByRole("button", { name: "Show the explanation" })).toHaveCount(1);
+    // One bar, the same one: one way to show what is held back in the accessibility tree. Code wrote this day's brief,
+    // so the button promises no explanation.
+    await expect(sheet(page).getByRole("button", { name: "Show the rest" })).toHaveCount(1);
     await expectNoA11yViolations(page);
     await sheet(page).getByTestId("why-show").click();
     await expect(bar).toBeHidden();
