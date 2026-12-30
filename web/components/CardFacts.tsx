@@ -65,6 +65,7 @@ export function LatelyFacts({ card, date, name, id }: { card: Card; date: string
   if (!l || l.windows.length === 0) return null;
   // A distance that prints as 0.0% is level with it: the closes are too coarse to say more.
   const away = (v: number, side: string) => (pctSign(v, 1) === 0 ? "level with" : `${pct(Math.abs(v), { digits: 1, sign: false })} ${side}`);
+  const high = l.fromHigh !== null && l.highOn && `${away(l.fromHigh, "below")} its highest`, low = l.fromLow !== null && l.lowOn && `${away(l.fromLow, "above")} its lowest`;
   return (
     <section className="card__numbers" aria-labelledby={`${id}-lately`} data-testid="facts-lately">
       <h3 id={`${id}-lately`}>Up to this day</h3>
@@ -73,8 +74,14 @@ export function LatelyFacts({ card, date, name, id }: { card: Card; date: string
         {l.windows.map((w) => <div key={w.key}><dt>{w.name}</dt><dd>{about(w.value)}</dd></div>)}
       </dl>
       {l.line.length > 1 && <Line line={l.line} name={name} id={`${id}-line`} />}
-      {l.fromHigh !== null && l.fromLow !== null && (
-        <p className="footnote">About {away(l.fromHigh, "below")} its highest close of the past year and {away(l.fromLow, "above")} its lowest.</p>
+      {high && low && (
+        <p className="footnote">
+          {/* Said here again: counting dividends lowers older closes, so the price itself can have been higher on another day. */}
+          With dividends counted,{" "}
+          {l.highOn === date ? `this day’s close is its highest of the past year, about ${low} (${mediumDate(l.lowOn!)}).`
+            : l.lowOn === date ? `this day’s close is its lowest of the past year, about ${high} (${mediumDate(l.highOn!)}).`
+            : `about ${high} close of the past year (${mediumDate(l.highOn!)}) and ${low} (${mediumDate(l.lowOn!)}).`}
+        </p>
       )}
     </section>
   );
