@@ -6,7 +6,11 @@
  * worked out from those closes, which is why they are given to one place and as "about". The closes are adjusted for
  * dividends and splits, so nothing here is a price in dollars.
  */
-import type { Benchmark, CalendarEvent, Card, DataPack } from "./types";
+import type { Benchmark, CalendarEvent, Card, Completeness, DataPack } from "./types";
+import { spyGapText } from "./benchmark";
+import { FEATURES } from "./context";
+import { num } from "./format";
+import { countedOn } from "./provenance";
 import { glanceRow, spansOf, type Spans } from "./spans";
 
 const fin = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -16,6 +20,8 @@ const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? 
 export interface FactsPack {
   date: string; glance?: unknown; sector_table?: unknown; display?: unknown; macro_glance?: unknown; movers_by_rarity?: unknown; index_drivers?: unknown;
   benchmark?: Benchmark | null;
+  /** The day's measures, for how many stocks rose, and how many were counted (breadthOf). */
+  features?: unknown; completeness?: Completeness | null;
   /** Tickers whose price is held back today (lib/events.ts, heldToday). A day stored before the pack left them out can still carry their figures. */
   held?: ReadonlySet<string>;
   /** The day's two closes and its events, for when in the day the move came (lib/when-moved.ts). */
@@ -84,7 +90,26 @@ export function whatItIs(card: Card, pack: FactsPack): string | null {
   return name && name !== t ? name : null;
 }
 
-export interface Fact { key: string; name: string; ticker: string | null; value: number }
+/** `z`: the move in the instrument's own usual daily swings, null where the day does not hold it or it is not to be shown. */
+export interface Fact { key: string; name: string; ticker: string | null; value: number; z: number | null }
+
+/** A fund's or a stock's size for the day in the pack's own tables: one score, stored in each table the ticker is in. */
+const tableZ = (pack: FactsPack, t: string): number | null =>
+  [pack.glance, pack.sector_table, pack.movers_by_rarity].map((rows) => fin(rowOf(rows, t)?.z)).find((v) => v !== null) ?? null;
+
+/**
+ * The card's own move in its usual daily swings. A size card's flag is that very figure (lead.z), so it takes no other.
+ * On every other kind lead.z is about something else, its volume, its streak, the part its driver leaves over: the
+ * move's is in the day's tables, or, for a ticker in none of them, with the past cases. Those divide by the same swing,
+ * the prior year's, but leave its median day in, up to about 0.1 apart (ACN on 2024-10-11: 4.66 against 4.61), so they
+ * come last: a page never gives two figures for one move. A change over more than one session has none.
+ */
+function ownZ(card: Card, pack: FactsPack): number | null {
+  if (card.ticker === "VIX" || cardSpans(card, pack)) return null;
+  if (card.check === "size") return card.lead.subject === card.ticker ? fin(card.lead.z) : null;
+  const t = card.past_cases?.today, at = t ? t.offsets.indexOf(0) : -1;
+  return tableZ(pack, card.ticker!) ?? (at >= 0 ? fin(t!.swings[at]) : null);
+}
 
 /** Plain names for funds the sector table does not name. */
 const FUND_NAMES: Record<string, string> = { SOXX: "Chip stocks", SPY: "S&P 500", TLT: "Long Treasuries" };
@@ -93,31 +118,46 @@ const FUND_NAMES: Record<string, string> = { SOXX: "Chip stocks", SPY: "S&P 500"
  * The card's own move, the S&P 500 fund's and its sector fund's, on the day: a pair card gives both its legs, a card
  * about the whole market the S&P 500 alone. Never from `split`, whose market and sector figures are shares of the
  * stock's own move, not what those funds did. Without its own move a card has no row: the others would read as its.
+ * Each has its size in its own usual swings, but on two cards: the VIX's, whose other figure is in points, and a pair's.
+ * Nor has the S&P 500 fund's on a day it parted from its index: that size is the fund's own price's, not the market's.
  */
 export function beside(card: Card, pack: FactsPack): Fact[] {
   const out: Fact[] = [];
+  const sized = (t: string) => (card.ticker === "VIX" ? null : tableZ(pack, t));
   const get = (t: string) => (pack.held?.has(t) ? null : fin(rowOf(pack.glance, t)?.return) ?? fin(rowOf(pack.sector_table, t)?.return));
   if (card.ticker) {
     const v = card.ticker === "VIX" && overSessions(vixRow(pack)) ? null : todayOf(card);
     if (v === null) return [];
-    out.push({ key: "own", name: "This day", ticker: card.ticker, value: v });
+    out.push({ key: "own", name: "This day", ticker: card.ticker, value: v, z: ownZ(card, pack) });
   } else if (card.check === "broken_pair") {
     const d = rec(card.lead.detail);
     for (const k of ["a", "b"] as const) {
       const t = str(d[k]), v = fin(d[`return_${k}`]);
-      if (t && v !== null) out.push({ key: k, name: FUND_NAMES[t] ?? t, ticker: t, value: v });
+      if (t && v !== null) out.push({ key: k, name: FUND_NAMES[t] ?? t, ticker: t, value: v, z: null });
     }
     return out;
   }
   const spy = card.ticker === "SPY" ? null : get("SPY");
-  if (spy !== null) out.push({ key: "SPY", name: "S&P 500", ticker: "SPY", value: spy });
+  if (spy !== null) out.push({ key: "SPY", name: "S&P 500", ticker: "SPY", value: spy, z: spyGapText(pack.benchmark, pack.date) ? null : sized("SPY") });
   // Its own fund, or, when the pack holds no return for that one (IGV, for the software stocks), its sector's.
   const own = card.split?.sector_fund, sector = own ? sectorOf(card, pack) : null;
   const f = own && get(own) !== null ? own
     : str((Array.isArray(pack.sector_table) ? pack.sector_table : []).map(rec).find((r) => sector !== null && r.sector === sector)?.ticker);
   const v = f && f !== card.ticker ? get(f) : null;
-  if (f && v !== null) out.push({ key: f, name: str(rowOf(pack.sector_table, f)?.sector) ?? FUND_NAMES[f] ?? f, ticker: f, value: v });
+  if (f && v !== null) out.push({ key: f, name: str(rowOf(pack.sector_table, f)?.sector) ?? FUND_NAMES[f] ?? f, ticker: f, value: v, z: sized(f) });
   return out;
+}
+
+const BREADTH = FEATURES.find((f) => f.key === "breadth_1d")!;
+/**
+ * How broad the day was: the day page's own measure, by its own name, and on a day some stocks had no close, of how
+ * many. Not on a card that is itself about how many stocks rose, whose flag has its own figure for it.
+ */
+export function breadthOf(card: Card, pack: FactsPack): string | null {
+  const v = fin(rec(pack.features)[BREADTH.key]);
+  if (v === null || card.check === "under_surface") return null;
+  const n = countedOn(pack.completeness);
+  return `${BREADTH.label}: ${BREADTH.fmt(v)}${n ? `, counted on ${num(n.stocks, 0)} of ${num(n.members, 0)} stocks` : ""}.`;
 }
 
 export interface Lately { windows: { key: string; name: string; value: number }[]; fromHigh: number | null; fromLow: number | null; line: { date: string; value: number }[] }

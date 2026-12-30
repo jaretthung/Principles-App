@@ -105,6 +105,50 @@ test("an open card in large text: the split's bars go under their names, and no 
   }
 });
 
+// "The move" with the widest it can hold: a sector fund's longest name, two digits before the point, the longest size.
+for (const own of [true, false]) {
+  test(`a card's moves stand whole and on one line at any width, ${own ? "by the browser's own text size" : "with the page's text enlarged"}`, own ? { tag: "@cdp" } : {}, async ({ page }) => {
+    const cdp = own ? await page.context().newCDPSession(page) : null;
+    await page.goto("/days/2024-10-11?card=size-acn");
+    await settled(page);
+    const row = page.getByTestId("facts-beside");
+    await row.evaluate((dl) => {
+      for (const [i, name] of ["GOOGL", "S&P 500", "Communication Services"].entries()) {
+        const [dt, dd] = [...dl.children[i]!.children];
+        dt!.firstChild!.textContent = name;
+        dd!.innerHTML = '\u221212.34%<span class="facts__usual">under 0.1 times its usual daily swing</span>';
+      }
+    });
+    for (const px of [16, 18, 20, 24, 32]) {
+      if (cdp) await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } });
+      else await largeText(page, (px / 16) * 100);
+      for (let width = 320; width <= 640; width += 16) {
+        await page.setViewportSize({ width, height: 700 });
+        // The new width has reached the page before it is read: the browser takes it a moment later.
+        await page.waitForFunction((w) => innerWidth === w, width);
+        expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), "the text size").toBe(`${px}px`);
+        // At the usual size the three stand side by side on any phone: a second row would push the cause below it down.
+        await expect.soft.poll(() => row.evaluate((dl, px) => {
+          const words = document.createRange(), cells = [...dl.children], over: string[] = [];
+          const inRow = new Map<number, Set<number>>();
+          for (const c of cells) {
+            const box = c.getBoundingClientRect(), top = Math.round(box.top), figure = c.querySelector("dd")!;
+            inRow.set(top, (inRow.get(top) ?? new Set()).add(Math.round(figure.getBoundingClientRect().top)));
+            // A word may lean into the space beside it, never as far as half of it.
+            const gap = parseFloat(getComputedStyle(dl).columnGap) / 2;
+            for (const n of [c.querySelector("dt")!.firstChild!, figure.firstChild!, figure.querySelector(".facts__usual")!.firstChild!]) {
+              words.selectNodeContents(n);
+              if ([...words.getClientRects()].some((r) => r.right > box.right + gap)) over.push(n.textContent!);
+            }
+          }
+          return { over, uneven: [...inRow.values()].some((tops) => tops.size > 1), rows: px > 16 ? null : inRow.size };
+        }, px), { message: `${px}px text, ${width}px wide` }).toEqual({ over: [], uneven: false, rows: px > 16 ? null : 1 });
+      }
+      expect.soft(await panelOver(page), `the panel at ${px}px text`).toBe(0);
+    }
+  });
+}
+
 // The build session's day of releases, on its own server (as in practice-answer.spec.ts). The jobs report has the longest
 // words in its cells, "178.3 thousand, revised to 180.5 thousand".
 const RELEASES = "http://localhost:3109/days/2023-12-19";

@@ -3,19 +3,24 @@ import { delta, mediumDate, monthDay, num, pct, pctSign } from "@/lib/format";
 import { timesText } from "@/lib/swings";
 import { lately, otherMarkets, type Fact, type FactsPack, type Lately } from "@/lib/card-facts";
 
+/** What a usual daily swing is: once on a card, under the first figures that use it. */
+const SWING_IS = "worked out from its own past year; about half of its days are under 0.7.";
 const about = (v: number) => pct(v, { digits: 1 });
 
 /** The move beside the market's and its sector's, on the day (lib/card-facts.ts, beside). */
 export function Beside({ rows }: { rows: Fact[] }) {
   return (
-    <dl className="facts" data-testid="facts-beside">
-      {rows.map((r) => (
-        <div key={r.key} data-own={r.key === "own" ? "" : undefined}>
-          <dt>{r.key === "own" ? r.ticker : r.name}{r.key !== "own" && r.ticker && r.ticker !== r.name && <span className="facts__tag"> {r.ticker}</span>}</dt>
-          <dd>{pct(r.value)}</dd>
-        </div>
-      ))}
-    </dl>
+    <>
+      <dl className="facts facts--move" data-testid="facts-beside">
+        {rows.map((r) => (
+          <div key={r.key} data-own={r.key === "own" ? "" : undefined}>
+            <dt>{r.key === "own" ? r.ticker : r.name}{r.key !== "own" && r.ticker && r.ticker !== r.name && <span className="facts__tag"> {r.ticker}</span>}</dt>
+            <dd>{pct(r.value)}{r.z !== null && <span className="facts__usual">{timesText(r.z)}</span>}</dd>
+          </div>
+        ))}
+      </dl>
+      {rows.some((r) => r.z !== null) && <p className="footnote">Each one’s usual daily swing is {SWING_IS}</p>}
+    </>
   );
 }
 
@@ -75,13 +80,14 @@ export function LatelyFacts({ card, date, name, id }: { card: Card; date: string
   );
 }
 
-/** The same few markets on every card: what else moved, and how far for each of them. */
-export function OtherMarkets({ pack, id }: { pack: FactsPack; id: string }) {
+/** The same few markets on every card: how many stocks rose, what else moved, and how far for each. `told`: the card has said what a usual daily swing is. */
+export function OtherMarkets({ pack, id, breadth, told }: { pack: FactsPack; id: string; breadth: string | null; told: boolean }) {
   const rows = otherMarkets(pack);
   if (rows.length === 0) return null;
   return (
     <section className="card__numbers" aria-labelledby={`${id}-others`} data-testid="facts-others">
       <h3 id={`${id}-others`}>Other markets that day</h3>
+      {breadth && <p className="card__is" data-testid="facts-breadth">{breadth}</p>}
       <dl className="facts facts--small">
         {rows.map((r) => (
           <div key={r.id}>
@@ -93,7 +99,7 @@ export function OtherMarkets({ pack, id }: { pack: FactsPack; id: string }) {
       </dl>
       <p className="footnote">
         They moved on the same day. That alone doesn’t show that one moved the other.
-        {rows.some((r) => r.z !== null) && <> Each market’s usual daily swing is worked out from its own past year; about half of its days are under 0.7.</>}
+        {!told && rows.some((r) => r.z !== null) && <> Each market’s usual daily swing is {SWING_IS}</>}
       </p>
     </section>
   );

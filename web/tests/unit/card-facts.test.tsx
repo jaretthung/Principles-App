@@ -33,7 +33,7 @@ const windows = (date: string, id: string) =>
 describe("a card's facts, one kind of card at a time", () => {
   it("a stock's size card: its stored move, the S&P 500's and its sector fund's, none of them a share from the split", () => {
     const html = detail(REAL, "size-txn");
-    expect(part(html, "facts-beside")).toBe("TXN −11.25% S&P 500 SPY −0.49% Chip stocks SOXX −8.27%");
+    expect(part(html, "facts-beside")).toBe("TXN −11.25% 5.6 times its usual daily swing S&P 500 SPY −0.49% 0.7 times its usual daily swing Chip stocks SOXX −8.27% 3.5 times its usual daily swing");
     // The split's market and sector figures are shares of TXN's own move, and the closes give −11.26%.
     for (const never of ["−0.96%", "−3.30%", "−11.26%"]) expect(part(html, "facts-beside")).not.toContain(never);
     expect(windows(REAL, "size-txn")).toEqual({ "5": "-12.7", "21": "-12.9", "63": "-0.8", ytd: "52.2" });
@@ -45,7 +45,7 @@ describe("a card's facts, one kind of card at a time", () => {
 
   it("a fund that went its own way: its move and the S&P 500's, and the sentence stays, since it says more than the figure", () => {
     const html = detail(REAL, "own-way-xlv");
-    expect(part(html, "facts-beside")).toBe("XLV +2.95% S&P 500 SPY −0.49%");
+    expect(part(html, "facts-beside")).toBe("XLV +2.95% 3.1 times its usual daily swing S&P 500 SPY −0.49% 0.7 times its usual daily swing");
     expect(html).toContain('data-testid="card-is">Health Care sector fund<');
     expect(html).toContain('data-testid="what-happened"');
     expect(html).not.toContain('data-testid="card-move"');
@@ -54,13 +54,13 @@ describe("a card's facts, one kind of card at a time", () => {
 
   it("a volume card and a streak card keep their own figure beside the day's move", () => {
     const ktos = detail("2024-12-03", "volume-ktos");
-    expect(part(ktos, "facts-beside")).toBe("KTOS +0.01% S&P 500 SPY −0.58% Industrials XLI −0.12%");
+    expect(part(ktos, "facts-beside")).toBe("KTOS +0.01% under 0.1 times its usual daily swing S&P 500 SPY −0.58% 0.6 times its usual daily swing Industrials XLI −0.12% 0.2 times its usual daily swing");
     expect(ktos).toMatch(/data-testid="card-move">[\d.]+× usual volume</);
     const jnj = detail("2024-12-03", "streak-jnj-200d");
-    expect(part(jnj, "facts-beside")).toBe("JNJ +0.17% S&P 500 SPY −0.58% Health Care XLV −2.14%");
+    expect(part(jnj, "facts-beside")).toBe("JNJ +0.17% 0.1 times its usual daily swing S&P 500 SPY −0.58% 0.6 times its usual daily swing Health Care XLV −2.14% 3.1 times its usual daily swing");
     expect(jnj).toMatch(/data-testid="card-move">[+−][\d.]+% vs 200-day</);
     // A fund without a split takes the day's move stored with its past cases.
-    expect(part(detail("2024-12-03", "volume-xlre"), "facts-beside")).toBe("XLRE −0.28% S&P 500 SPY −0.58%");
+    expect(part(detail("2024-12-03", "volume-xlre"), "facts-beside")).toBe("XLRE −0.28% 0.4 times its usual daily swing S&P 500 SPY −0.58% 0.6 times its usual daily swing");
   });
 
   it("a pair card: both legs, the S&P 500 not said twice, and no longer windows", () => {
@@ -85,7 +85,9 @@ describe("a card's facts, one kind of card at a time", () => {
       lead: { ...base.lead, check: "under_surface", subject: "market:breadth", detail: { share_up: 0.7, expected_share_up: 0.4, spy_return: -0.0049 } },
     } as unknown as Card;
     const html = detail(REAL, "", card);
-    expect(part(html, "facts-beside")).toBe("S&P 500 SPY −0.49%");
+    expect(part(html, "facts-beside")).toBe("S&P 500 SPY −0.49% 0.7 times its usual daily swing");
+    // Its own figure is the share of stocks that rose: not said a second time.
+    expect(html).not.toContain("facts-breadth");
     expect(html).toContain("70% of stocks up");
     expect(part(html, "facts-lately")).toBeNull();
   });
@@ -93,6 +95,111 @@ describe("a card's facts, one kind of card at a time", () => {
   it("names a company's class only from the pack, and never a name it does not hold", () => {
     expect(whatItIs(cardOf("2024-12-03", "volume-ktos"), packOf("2024-12-03"))).toBe("Company in Industrials");
     expect(whatItIs({ ...cardOf(REAL, "size-txn"), cause_candidates: undefined, split: undefined } as unknown as Card, { date: REAL })).toBeNull();
+  });
+});
+
+describe("each move in its own usual daily swings", () => {
+  const LQD = "2024-07-16", SMH = "2023-12-19";
+  // The line without the glossary's pop-up inside it.
+  const rare = (html: string) => text(/<p class="card__rarity">(.*?)<\/p>/s.exec(html)![1]!).replace(/Robust z .* Close (?=[+−])/, "Robust z ");
+
+  it("a move that looks small and was not: LQD's 2.16% was 7.2 of its usual swings, its volume another figure under its own name", () => {
+    const html = detail(LQD, "volume-lqd");
+    expect(part(html, "facts-beside")).toBe("LQD −2.16% 7.2 times its usual daily swing S&P 500 SPY −4.42% 5.1 times its usual daily swing");
+    expect(rare(html)).toMatch(/^Its trading volume: the most extreme of the 2,520 days on record \(since 2014\)\. Robust z \+4\.3\./);
+  });
+
+  it("a fund that went its own way: its move in its swings, and the part its link leaves over under its own name, never one for the other", () => {
+    const html = detail(SMH, "own-way-smh");
+    expect(part(html, "facts-beside")).toBe("SMH −7.76% 7.1 times its usual daily swing S&P 500 SPY −2.15% 2.4 times its usual daily swing");
+    expect(part(html, "facts-beside")).not.toContain("11.1");
+    // The badge is that part's, so it stands after the sentence that names it, not under the move.
+    const order = ["facts-beside", "what-happened", "rarity-badge", "card__rarity"].map((id) => html.indexOf(id));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    const lqd = detail(LQD, "volume-lqd");
+    expect(lqd.indexOf("rarity-badge")).toBeLessThan(lqd.indexOf("what-happened"));
+    expect(rare(html)).toMatch(/^The part its usual link to QQQ leaves unexplained: as extreme on 1 of the past 2,520 days \(since 2014\)\. Robust z −11\.1\./);
+  });
+
+  it("a streak's rarity is the run's, or the distance's, and a size card's is the move's own, with no name before it", () => {
+    expect(rare(detail("2024-10-11", "streak-tmo"))).toMatch(/^Its run of days: as extreme on 16 of the past 2,520 days/);
+    expect(rare(detail("2024-12-03", "streak-jnj-200d"))).toMatch(/^Its distance from its 200-day average: as extreme on 11 of the past 2,520 days/);
+    expect(rare(detail(REAL, "size-txn"))).toMatch(/^As extreme on 5 of the past 2,520 days/);
+  });
+
+  it("a size card's is the flag's own z, never the past cases' figure, which leaves the median in: 4.6 and not 4.7", () => {
+    const c = cardOf("2024-10-11", "size-acn"), pack = packOf("2024-10-11");
+    expect(c.past_cases!.today.swings.at(-1)).toBe(4.66);
+    expect(beside(c, pack)[0]!.z!.toFixed(2)).toBe("4.61");
+    // Without it nothing is printed: the other figure does not stand in.
+    expect(beside({ ...c, lead: { ...c.lead, z: null } } as unknown as Card, pack)[0]!.z).toBeNull();
+  });
+
+  it("another card's is the one the day's own tables print for that fund, before the past cases' figure", () => {
+    const xlv = cardOf(REAL, "own-way-xlv");
+    expect(xlv.past_cases!.today.swings.at(-1)).toBe(2.99);
+    expect(beside(xlv, packOf(REAL))[0]!.z!.toFixed(2)).toBe("3.06");
+    expect(beside(xlv, { ...packOf(REAL), sector_table: [] })[0]!.z).toBe(2.99);
+  });
+
+  it("a figure the day does not hold prints nothing: no slot, no zero, and the percent stays", () => {
+    const c = cardOf(LQD, "volume-lqd"), t = c.past_cases!.today;
+    const card = { ...c, past_cases: { ...c.past_cases!, today: { ...t, swings: t.swings.map(() => null) } } } as unknown as Card;
+    const pack = packOf(LQD);
+    const bare = { ...pack, glance: (pack.glance as { ticker: string }[]).map((r) => (r.ticker === "SPY" ? { ...r, z: null } : r)) } as unknown as FactsPack;
+    const html = detail(LQD, "", card, bare);
+    expect(part(html, "facts-beside")).toBe("LQD −2.16% S&P 500 SPY −4.42%");
+    expect(html.slice(html.indexOf("facts-beside"), html.indexOf("</dl>"))).not.toContain("facts__usual");
+    // A change over more than one session is not set against one day's swing.
+    expect(beside({ ...c, spans: 2, spans_reason: "covers 2 sessions" } as unknown as Card, pack)[0]!.z).toBeNull();
+  });
+
+  it("on a day the S&P 500 fund parted from its index the row has no size: that would be the fund's own price's, and the line says what the index did", () => {
+    const day = "2024-10-11", c = cardOf(day, "size-acn"), pack = packOf(day);
+    const html = detail(day, "size-acn");
+    expect(part(html, "facts-beside")).toBe("ACN +7.73% 4.6 times its usual daily swing S&P 500 SPY +2.58% Information Technology XLK +4.74% 5.1 times its usual daily swing");
+    expect(html).toContain("SPY parted from its index this day: the S&amp;P 500 itself rose 3.19%.");
+    // On a day it did not part, the size is there.
+    expect(beside(c, { ...pack, benchmark: null }).map((r) => r.z?.toFixed(1))).toEqual(["4.6", "2.9", "5.1"]);
+  });
+
+  it("what a usual daily swing is, once on a card, under the first figures that use it", () => {
+    const said = "about half of its days are under 0.7";
+    for (const [date, id, where] of [[LQD, "volume-lqd", "card-numbers"], [REAL, "size-txn", "card-numbers"], [LQD, "size-vix", "facts-others"], [LQD, "broken-pair-spy-tlt", "facts-others"]] as const) {
+      const html = detail(date, id);
+      expect(html.split(said).length - 1, id).toBe(1);
+      expect(part(html, where), id).toContain(said);
+    }
+    expect(text(detail(LQD, "volume-lqd"))).toContain("Each one’s usual daily swing is worked out from its own past year; about half of its days are under 0.7.");
+  });
+
+  it("the pair card and the VIX's stand as they were", () => {
+    for (const id of ["broken-pair-spy-tlt", "size-vix"]) {
+      const html = detail(LQD, id);
+      expect(part(html, "facts-beside")).not.toContain("times");
+      expect(rare(html)).toMatch(/^(The most extreme|As extreme)/);
+    }
+  });
+
+  it("how broad the day was, with the other markets below the cause, in the day page's own words, and of how many stocks where the day says so", () => {
+    const at = (html: string) => ["card-answer", "facts-lately", "facts-others", "facts-breadth"].map((id) => html.indexOf(`data-testid="${id}"`));
+    for (const id of ["size-txn", "own-way-xlv"]) expect(at(detail(REAL, id)), id).toEqual(at(detail(REAL, id)).toSorted((a, b) => a - b));
+    const line = (pack: FactsPack, date = REAL, id = "size-txn") => part(detail(date, id, undefined, pack).replace(/(data-testid="facts-breadth".*?<\/p>)/, "$1</section>"), "facts-breadth");
+    const pack = packOf(REAL);
+    expect(line(pack)).toBe("Share of S&P 500 stocks rising on this day: 69%.");
+    expect(line(packOf(LQD), LQD, "volume-lqd")).toBe("Share of S&P 500 stocks rising on this day: 0%.");
+    const counted = (breadth: unknown) => ({ ...pack, completeness: { complete: true, held_back: { names: ["HLT"], breadth } } }) as unknown as FactsPack;
+    expect(line(counted({ stocks: 499, members: 500 }))).toBe("Share of S&P 500 stocks rising on this day: 69%, counted on 499 of 500 stocks.");
+    for (const odd of [null, { stocks: 501, members: 500 }, { stocks: 1.5, members: 500 }]) expect(line(counted(odd))).toBe("Share of S&P 500 stocks rising on this day: 69%.");
+    for (const none of [undefined, {}, { breadth_1d: null }]) expect(line({ ...pack, features: none } as unknown as FactsPack)).toBeNull();
+  });
+
+  it("they are facts: they stand before the call and wait behind no gate", () => {
+    const html = detail(SMH, "own-way-smh");
+    for (const id of ["facts-beside", "card__rarity", "facts-breadth"]) {
+      expect(html.indexOf(id), id).toBeGreaterThan(0);
+      expect(html.indexOf(id), id).toBeLessThan(html.indexOf('data-testid="why-gate"'));
+    }
   });
 });
 
@@ -164,7 +271,9 @@ describe("what is missing is left out", () => {
 describe("other markets that day", () => {
   it("are the same rows in the same order on every card, with one sentence and no word of cause", () => {
     for (const date of [REAL, "2024-07-16", "2024-12-03"]) {
-      const all = packOf(date).cards.map((c) => part(detail(date, c.id!), "facts-others")!.replace(/^.*?Other markets/, "Other markets"));
+      const all = packOf(date).cards.map((c) => part(detail(date, c.id!), "facts-others")!.replace(/^.*?Other markets/, "Other markets")
+        // What a usual swing is, said here only on a card that has not said it above.
+        .replace(/ Each market’s usual daily swing is .*$/, ""));
       expect(new Set(all).size, date).toBe(1);
       expect(otherMarkets(packOf(date)).map((r) => r.id)).toEqual(["TLT", "UUP", "USO", "VIX"]);
       expect(all[0]).toContain("They moved on the same day. That alone doesn’t show that one moved the other.");
@@ -177,7 +286,7 @@ describe("other markets that day", () => {
       "Long Treasuries TLT −0.24% 0.4 times its usual daily swing Dollar UUP −0.50% 1.7 times its usual daily swing Oil USO +1.55% 0.4 times its usual daily swing VIX −0.26 points They");
     expect(part(detail("2024-12-03", "volume-ktos"), "facts-others")).toContain("VIX +2.82 points 2.6 times its usual daily swing");
     // An ordinary day is under 1: half of a market's days are, since a usual daily swing is worked out from its middle day.
-    expect(part(detail(REAL, "size-txn"), "facts-others")).toMatch(/Each market’s usual daily swing is worked out from its own past year; about half of its days are under 0\.7\.$/);
+    expect(part(detail("2024-07-16", "size-vix"), "facts-others")).toMatch(/Each market’s usual daily swing is worked out from its own past year; about half of its days are under 0\.7\.$/);
   });
 
   // The build session's day with no VIX close for the session before it: spans 2, a change of 11.87 points.
@@ -223,7 +332,7 @@ describe("the day page hands the card what it needs", () => {
     expect(part(before, "facts-others")).toContain("Long Treasuries TLT");
     expect(part(after, "facts-beside")).toMatch(/^ACN /);
     expect(part(after, "facts-beside")).not.toContain("SPY");
-    expect(part(after, "facts-others")).toMatch(/^Other markets that day Dollar UUP/);
+    expect(part(after, "facts-others")).toMatch(/^Other markets that day Share of S&P 500 stocks rising on this day: \d+%\. Dollar UUP/);
   });
 
   it("a size card with a written brief doesn't say its figure again in the pack's sentence", async () => {
@@ -310,9 +419,9 @@ describe("no figure said twice, and no price nobody paid", () => {
     }
     // Every kind of badge the fixtures hold, each with the last such card's sentence whole.
     expect(said).toEqual({
-      "Rarest on record": "Rarest on record | The most extreme of the 2,520 days on record (since 2014).",
-      "About n in n days": "About 1 in 100 days | As extreme on 25 of the past 2,520 days (since 2014).",
-      "n of n days": "1 of 2,520 days | As extreme on 1 of the past 2,520 days (since 2014).",
+      "Rarest on record": "Rarest on record | Its trading volume: the most extreme of the 2,520 days on record (since 2014).",
+      "About n in n days": "About 1 in 100 days | The part its usual link to SPY leaves unexplained: as extreme on 25 of the past 2,520 days (since 2014).",
+      "n of n days": "1 of 2,520 days | Its trading volume: as extreme on 1 of the past 2,520 days (since 2014).",
     });
   });
 

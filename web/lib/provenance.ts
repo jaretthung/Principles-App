@@ -65,11 +65,15 @@ export function heldBackText(c: Completeness | null | undefined, names?: Record<
   if (tickers.length === 0) return null;
   const they = tickers.length === 1 ? "it is" : "they are";
   let out = `No close from the provider for ${andList(tickers.map((t) => named(t, names)))}, so ${they} left out of this day’s brief.`;
-  const b = hb?.breadth;
-  if (b && whole(b.stocks) && whole(b.members) && b.members > 0 && b.stocks < b.members) {
-    out += ` Breadth counted on ${num(b.stocks, 0)} of ${num(b.members, 0)} stocks.`;
-  }
+  const n = countedOn(c);
+  if (n) out += ` Breadth counted on ${num(n.stocks, 0)} of ${num(n.members, 0)} stocks.`;
   return out;
+}
+
+/** What breadth was counted on, on a day some stocks had no close; null when it was all of them, or the count is odd. */
+export function countedOn(c: Completeness | null | undefined): { stocks: number; members: number } | null {
+  const b = c?.held_back?.breadth;
+  return b && whole(b.stocks) && whole(b.members) && b.members > 0 && b.stocks < b.members ? { stocks: b.stocks, members: b.members } : null;
 }
 
 /** Closes filled in by a second call: provenance only, one sentence per reason. */

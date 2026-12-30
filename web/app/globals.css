@@ -3342,6 +3342,12 @@ p.day-quiz { font-size: var(--step--1); color: var(--ink-2); max-width: var(--pr
 .facts--small dd { font-size: var(--step-0); }
 .facts__tag { font-size: 0.75rem; }
 .facts:has(.facts__usual) { align-items: start; }
+/* "The move": three stand side by side on a 320px phone. The longest word, "Communication", is 5.9rem wide at any text
+   size, so it runs 0.3rem into the 0.75rem between two columns at the most. A name can take two lines and its
+   neighbour's one: the figures still stand on one line, the names above them. */
+.facts--move { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.6rem), 1fr)); }
+.facts--move > div { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; }
+.facts--move dt { align-self: end; }
 .facts__usual { display: block; white-space: normal; line-height: 1.3; font-size: 0.75rem; font-weight: 400; color: var(--ink-2); }
 .facts-line { margin: var(--space-4) 0 0; }
 .facts-line figcaption { font-size: var(--step--1); color: var(--ink-2); margin-bottom: var(--space-3); }
