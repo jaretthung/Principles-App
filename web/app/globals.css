@@ -759,6 +759,12 @@ td.n { text-align: right; white-space: nowrap; }
   .rows td::before { content: attr(data-label); content: attr(data-label) / ""; flex: 1 1 4rem; color: var(--ink-2); font-size: var(--step--1); }
   .rows th[data-label]::before { content: attr(data-label) ": "; content: attr(data-label) ": " / ""; }
 }
+/* Little more room than its columns need: a named rows' table gives each gap a little less, so they fit whatever the
+   letters. (The days and the funds have gaps of their own.) */
+@container (10em < width <= 12em) {
+  .rows > table:not(.days, .funds) :is(th, td):not(:first-child) { padding-left: 0.25rem; }
+  .rows > table:not(.days, .funds) :is(th, td):not(:last-child) { padding-right: 0.25rem; }
+}
 
 .macro {
   display: flex;
@@ -779,7 +785,9 @@ td.n { text-align: right; white-space: nowrap; }
 
 /* ---------- Day list ---------- */
 
-/* One segmented control: equal parts in one row that never wraps, so a font's arrival can't push it onto two. */
+/* One segmented control: equal parts in one row that never wraps, so a font's arrival can't push it onto two. In large
+   text on a phone, where the last of them was cut off and out of reach, two rows of two. */
+.filters-nav { container-type: inline-size; }
 .filters {
   display: grid;
   grid-auto-flow: column;
@@ -805,6 +813,11 @@ td.n { text-align: right; white-space: nowrap; }
   font-size: var(--text-label);
   font-weight: 600;
   line-height: 1.2;
+}
+@container (max-width: 13.6rem) {
+  .filters { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+  .filters li:nth-child(3) { border-left: 0; }
+  .filters li:nth-child(n + 3) { border-top: 1px solid var(--rule-strong); }
 }
 .filters a:not([aria-current="page"]):hover { background: var(--cell); }
 .filters a[aria-current="page"] {
@@ -2682,7 +2695,7 @@ html[data-hide-why] .claim-detail:not(:has(> section > .why-gate--once[data-why-
   .toggle:has(> :nth-child(3)):not(.toggle--four) { grid-auto-flow: row; }
   .toggle:has(> :nth-child(3)):not(.toggle--four) > * + * { border-left: 0; border-top: 1px solid var(--rule-strong); }
 }
-@media (max-width: 12rem) {
+@media (max-width: 13rem) {
   .toggle:not(.toggle--four) { grid-auto-flow: row; }
   .toggle:not(.toggle--four) > * + * { border-left: 0; border-top: 1px solid var(--rule-strong); }
 }

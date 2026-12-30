@@ -382,6 +382,108 @@ for (const own of [true, false]) {
   });
 }
 
+/** The choices of a set that don't stand whole inside it, or whose words don't inside the choice. */
+const outside = (sets: Locator) => sets.evaluateAll((all) => all.filter((s) => s.checkVisibility()).flatMap((s) => {
+  const box = s.getBoundingClientRect();
+  return [...s.querySelectorAll("a")].filter((a) => {
+    const c = a.getBoundingClientRect(), words = document.createRange();
+    words.selectNodeContents(a);
+    const w = words.getBoundingClientRect();
+    return c.left < box.left - 1 || c.right > box.right + 1 || c.bottom > box.bottom + 1 || w.left < c.left - 1 || w.right > c.right + 1 || box.right > innerWidth;
+  }).map((a) => a.textContent!.trim());
+}));
+for (const own of [true, false]) {
+  const letters = own ? "the site's own letters" : "the stand-in letters";
+  test(`on a phone in large text every choice above the list of days stands whole, ${letters}`, async ({ page }) => {
+    if (!own) await page.route(/\.woff2/, (route) => route.abort());
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto("/days");
+    await settled(page);
+    const filters = page.locator(".filters"), links = filters.getByRole("link");
+    await expect(links).toHaveCount(4);
+    const rows = () => links.evaluateAll((all) => new Set(all.map((a) => Math.round(a.getBoundingClientRect().top))).size);
+    expect(await rows(), "at the usual size, one row").toBe(1);
+    for (const px of [16, 20, 24, 28, 32]) {
+      await largeText(page, (px / 16) * 100);
+      for (const width of [320, 360, 390, 430]) {
+        await page.setViewportSize({ width, height: 700 });
+        await page.waitForFunction((w) => innerWidth === w, width);
+        expect.soft(await outside(filters), `cut or outside at ${width}px, text ${px}px`).toEqual([]);
+      }
+    }
+    await page.setViewportSize({ width: 320, height: 700 });
+    expect(await rows(), "at twice the size, two rows of two").toBe(2);
+    await links.last().click();
+    await expect(page).toHaveURL(/verdict=quiet/);
+  });
+
+  // By the browser's own text size: these go by the window, whose rem it is.
+  test(`on a phone in large text every choice above an industries table stands whole, ${letters}`, { tag: "@cdp" }, async ({ page }) => {
+    if (!own) await page.route(/\.woff2/, (route) => route.abort());
+    const cdp = await page.context().newCDPSession(page);
+    for (const px of [16, 20, 24, 28, 32]) {
+      await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } });
+      await page.goto("http://localhost:3115/industries");
+      await settled(page);
+      expect(await page.locator(".toggle").count()).toBeGreaterThan(1);
+      for (const width of [320, 360, 390, 430]) {
+        await page.setViewportSize({ width, height: 700 });
+        await page.waitForFunction((w) => innerWidth === w, width);
+        expect.soft(await outside(page.locator(".toggle")), `cut or outside at ${width}px, text ${px}px`).toEqual([]);
+      }
+    }
+  });
+
+  test(`the tables with the least room to spare have some, ${letters}`, async ({ page }) => {
+    if (!own) await page.route(/\.woff2/, (route) => route.abort());
+    // The widest each column's figures can be; of the prices after a release, a two-digit move in one column of the three.
+    for (const [path, name, widest] of [
+      ["?ref=sectors", "Sectors", ["−12.34%", "1,449 of 2,519"]],
+      ["?ref=events", /^Prices after /, ["−0.80%", "−12.34%", "−0.80%"]],
+      ["", "Tests and flags by check", ["1,234", "123", "123.4"]],
+    ] as const) for (const px of [16, 18, 20, 24]) {
+      // Text the page enlarges leaves the window's own rem alone: past 480px the sectors have their two wide columns again.
+      if (name === "Sectors" && px === 24) continue;
+      await page.setViewportSize({ width: 320, height: 700 });
+      await page.goto(`http://localhost:3122/days/2026-11-24${path}`);
+      await settled(page);
+      await largeText(page, (px / 16) * 100);
+      await page.evaluate(() => { for (const d of document.querySelectorAll("details")) d.open = true; });
+      const box = page.getByRole("region", { name }).and(page.locator(".rows")).first();
+      const room = (await box.evaluate((b) => parseFloat(getComputedStyle(b).fontSize))) * 10 / px; // a box's own em is a tenth of it
+      // The narrowest window that keeps its columns, and what they need there with the gaps as they are.
+      let from = 320;
+      for (let i = 0; i < 4; i++) {
+        await page.setViewportSize({ width: from, height: 700 });
+        await page.waitForFunction((w) => innerWidth === w, from);
+        from = Math.max(320, from + Math.ceil(room * px + 1 - (await box.evaluate((b) => b.clientWidth))));
+      }
+      const now = await standing(box);
+      expect(now.blocks, `${name} at ${px}px: its columns are looked at`).toBe(false);
+      expect.soft(now, `${name} at ${px}px`).toMatchObject({ scrolls: false, cut: [] });
+      await codeHolds(box);
+      const need = await box.evaluate((b, px) => {
+        for (const c of b.querySelectorAll("tbody td")) if (c.textContent === "n/a") c.textContent = "−0.80%";
+        const table = b.querySelector("table")!;
+        table.style.width = "1px";
+        const need = table.getBoundingClientRect().width / px;
+        table.style.width = "";
+        return need;
+      }, px);
+      expect.soft(room - need, `${name} at ${px}px: needs ${need.toFixed(2)}rem of ${room.toFixed(2)}rem`).toBeGreaterThanOrEqual(own ? 0.2 : 0);
+      const { wide, said } = await box.evaluate((b, widest) => {
+        for (const tr of b.querySelectorAll("tbody tr")) {
+          const cells = [...tr.querySelectorAll("td")].filter((c) => c.checkVisibility());
+          if (cells.length === widest.length) cells.forEach((c, i) => { c.textContent = widest[i]!; });
+        }
+        return { wide: `${b.scrollWidth}px of ${b.clientWidth}`, said: b.textContent };
+      }, widest);
+      expect.soft(await standing(box), `${name} at ${px}px with the widest figures: ${wide}`).toMatchObject({ blocks: false, scrolls: false, cut: [] });
+      await wordsHold(box, said);
+    }
+  });
+}
+
 // A table can also be cut between its two forms: a little too narrow for its columns, not yet narrow enough for rows.
 for (const own of [true, false]) {
   test(`no panel's table can cut a figure between its two forms, ${own ? "the browser's own text size at 24px" : "at 150%"}`, own ? { tag: "@cdp" } : {}, async ({ page }) => {

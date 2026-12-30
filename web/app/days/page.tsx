@@ -53,7 +53,7 @@ export default async function DaysPage({ searchParams }: { searchParams: Promise
         </p>
       </div>
 
-      <nav aria-label="Filter by verdict">
+      <nav aria-label="Filter by verdict" className="filters-nav">
         <ul className="filters">
           {FILTERS.map((f) => (
             <li key={f.label}>
