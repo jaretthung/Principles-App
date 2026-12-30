@@ -412,6 +412,7 @@ for (const own of [true, false]) {
       }
     }
     await page.setViewportSize({ width: 320, height: 700 });
+    await page.waitForFunction(() => innerWidth === 320); // at the width before it they are two rows as well
     expect(await rows(), "at twice the size, two rows of two").toBe(2);
     await links.last().click();
     await expect(page).toHaveURL(/verdict=quiet/);
