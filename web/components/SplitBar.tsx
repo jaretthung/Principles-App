@@ -6,9 +6,11 @@ import { Term } from "@/components/Term";
 const finite = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 
 /**
- * Where one stock's move came from: the market's share, the sector's share,
- * and the leftover that is about the company itself. The parts add up to the
- * return exactly (analyst stats/decompose.py).
+ * One stock's move in parts: how much went with the market, how much with its
+ * sector, and what is left over. Arithmetic on past links, so its words name no
+ * cause: the leftover can be the company, a theme or noise. The stored parts add
+ * up to the return exactly (analyst stats/decompose.py); printed, they can miss
+ * it by a hundredth. The sentence holds for parts of any sign, zero among them.
  *
  * Each part is a bar from a shared zero line, on one linear scale, with its
  * signed value printed beside it. Blue points up and orange points down, but
@@ -32,10 +34,10 @@ export function SplitBar({
   const parts = [
     { key: "market", label: "Market", value: split.market },
     ...(fund ? [{ key: "sector", label: `Sector (${fund})`, value: split.sector }] : []),
-    { key: "company", label: `${t} itself`, value: split.leftover },
+    { key: "left", label: "Left over", value: split.leftover },
   ];
   const total = { key: "total", label: "Total", value: split.return };
-  const heading = <h3 id={headingId}>{context ? "This day’s move, for context" : "Where the move came from"}</h3>;
+  const heading = <h3 id={headingId}>{context ? "This day’s move, for context" : "The move in parts"}</h3>;
 
   // The parts are worked out from each other and add up to the move: without one of them there is no split to show.
   if (![...parts, total].every((p) => finite(p.value))) {
@@ -43,8 +45,8 @@ export function SplitBar({
       <section className="evidence" aria-labelledby={headingId} data-testid="split-missing">
         {heading}
         <p>
-          How much of {t}’s {finite(split.return) ? pct(split.return) : "move"} came with the market
-          {fund ? <>, with its sector ({fund})</> : null} and from {t} itself is not in this day’s data.
+          How much of {t}’s {finite(split.return) ? pct(split.return) : "move"} went with the market
+          {fund ? <> and its sector ({fund})</> : null}, and how much was left over, is not in this day’s data.
         </p>
       </section>
     );
@@ -63,9 +65,10 @@ export function SplitBar({
         </p>
       )}
       <p>
-        Of {t}’s {pct(split.return)}, {pct(split.market)} came with the market
-        {fund ? <>, {pct(split.sector)} with its sector ({fund})</> : null}, and {pct(split.leftover)} was {t}’s own
-        {otherMethodAbove ? <> after the market and the sector, a slightly different method from the line above</> : null}.
+        {t}’s {pct(split.return)} adds up from {pct(split.market)} that went with the market
+        {fund ? <>, {pct(split.sector)} with its sector ({fund})</> : null} and {pct(split.leftover)} left over
+        {otherMethodAbove ? <>, by a slightly different method from the line above</> : null}. This is arithmetic from how {t} moved
+        with {fund ? "them" : "it"} over the past 60 days. It doesn’t say why it moved.
       </p>
       <div className="split" data-testid="split-bar">
         {[...parts, total].map((p) => {
@@ -88,7 +91,7 @@ export function SplitBar({
       <p className="footnote">
         Market: the S&amp;P 500’s move times {t}’s <Term id="beta">beta</Term>{finite(split.beta_market) ? <> of {num(split.beta_market, 2)}</> : null}, fitted on the prior 60
         days.{fund ? <> Sector: {t}’s link to {fund}’s own move, after the market’s share.</> : null} The parts add up
-        to the total.
+        to the total before rounding.
       </p>
     </section>
   );

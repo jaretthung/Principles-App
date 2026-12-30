@@ -168,8 +168,11 @@ Open http://localhost:3000. The front door (`/`) is the newest day itself.
     is in the page from the server): the cases, their charts and causes; the
     range 8 in 10 fell within plus the median, 60 trading days and the days
     themselves. An address with `?case=` opens the first fold.
-  - **Where the move came from:** the market's share, the sector's share and
-    the company's own, as bars from one zero line.
+  - **The move in parts:** how much went with the market, how much with the
+    sector and what is left over, as bars from one zero line. It is
+    arithmetic and names no cause. Where the flag is the day's own move, it
+    stands under the move, before the call and outside the gate (an own-way
+    card's stays here, since its sentence gives a leftover by another method).
 
 ## Your call (Phase 3b): the first write path
 

@@ -83,6 +83,6 @@ describe("the split bar", () => {
     expect(sector).toContain(">0.00%<");
     expect(sector).not.toContain("split__bar ");
     expect(rows.find((r) => r.includes("Market"))!).toContain("split__bar--down");
-    expect(rows.find((r) => r.includes("ACN itself"))!).toContain("split__bar--up");
+    expect(rows.find((r) => r.includes("Left over"))!).toContain("split__bar--up");
   });
 });

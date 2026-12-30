@@ -17,7 +17,7 @@ function Context({ pack, date }: { pack: DataPack; date: string }) {
   return <>{referenceSections(pack, date).map((s) => <section key={s.id} className="ctx-test"><h2>{s.title}</h2><p>{s.hint}</p>{s.body}</section>)}</>;
 }
 import { CardDetail as CardView } from "@/components/CardView";
-import { relationOf } from "@/lib/describe";
+import { cardId, relationOf } from "@/lib/describe";
 import type { Card, DataPack, Outcomes } from "@/lib/types";
 import fixtures from "@/fixtures/briefs.json";
 import real from "@/fixtures/pack-2026-11-24.real.json";
@@ -199,16 +199,32 @@ describe("linear scales", () => {
 
 describe("split bar", () => {
   const split = { ticker: "ACN", return: 0.0773, market: 0.0366, sector: 0.0162, leftover: 0.0245, beta_market: 1.3566, sector_fund: "XLK" };
-  it("says where the move came from, in words and printed values", () => {
+  it("says the move in parts, in words and printed values, and that it is no cause", () => {
     const html = renderToStaticMarkup(<SplitBar split={split} headingId="s" />);
-    expect(html).toContain("Of ACN’s +7.73%, +3.66% came with the market, +1.62% with its sector (XLK), and +2.45% was ACN’s own.");
+    expect(html).toContain("ACN’s +7.73% adds up from +3.66% that went with the market, +1.62% with its sector (XLK) and +2.45% left over.");
+    expect(textOf(html)).toContain("This is arithmetic from how ACN moved with them over the past 60 days. It doesn’t say why it moved.");
+    expect(textOf(html)).toContain("The parts add up to the total before rounding.");
     expect(textOf(html)).toContain("beta of 1.36");
     expect(html).toContain('aria-hidden="true"');
   });
   it("leaves the sector out when there is no sector fund", () => {
     const html = renderToStaticMarkup(<SplitBar split={{ ...split, sector: 0, sector_fund: null }} headingId="s" />);
     expect(html).not.toContain("Sector (");
-    expect(html).toContain("came with the market, and +2.45%");
+    expect(html).toContain("adds up from +3.66% that went with the market and +2.45% left over.");
+    expect(textOf(html)).toContain("This is arithmetic from how ACN moved with it over the past 60 days. It doesn’t say why it moved.");
+  });
+  it("holds for parts of any sign: against the move, exactly nothing, and cancelling each other", () => {
+    const said = (s: Partial<typeof split>) => textOf(renderToStaticMarkup(<SplitBar split={{ ...split, ...s }} headingId="s" />));
+    expect(said({ return: 0.0071, market: 0.03, sector: 0.0115, leftover: -0.0344 }))
+      .toContain(`ACN’s +0.71% adds up from +3.00% that went with the market, +1.15% with its sector (XLK) and ${MINUS}3.44% left over.`);
+    expect(said({ return: 0.0544, market: -0.006, sector: -0.002, leftover: 0.0624 }))
+      .toContain(`ACN’s +5.44% adds up from ${MINUS}0.60% that went with the market, ${MINUS}0.20% with its sector (XLK) and +6.24% left over.`);
+    expect(said({ return: 0.012, market: 0, sector: 0.003, leftover: 0.009 }))
+      .toContain("ACN’s +1.20% adds up from 0.00% that went with the market, +0.30% with its sector (XLK) and +0.90% left over.");
+    expect(said({ return: 0.01, market: 0.02, sector: -0.02, leftover: 0.01 }))
+      .toContain(`ACN’s +1.00% adds up from +2.00% that went with the market, ${MINUS}2.00% with its sector (XLK) and +1.00% left over.`);
+    expect(said({ return: 0, market: 0.005, sector: 0, leftover: -0.005 }))
+      .toContain(`ACN’s 0.00% adds up from +0.50% that went with the market, 0.00% with its sector (XLK) and ${MINUS}0.50% left over.`);
   });
   it("points a falling part the other way", () => {
     const html = renderToStaticMarkup(<SplitBar split={{ ...split, market: -0.01 }} headingId="s" />);
@@ -387,11 +403,11 @@ describe("evidence says whether it explains the flag", () => {
     const html = renderToStaticMarkup(<CardView card={card("streak-jnj-200d")} rank={1} status="stats_only" date="2024-07-16" />);
     expect(html).toContain("This day’s move, for context");
     expect(html).toContain("What was flagged: distance from 200-day average. This splits this day’s one-day move, which is not what was flagged.");
-    expect(html).not.toContain("Where the move came from");
+    expect(html).not.toContain("The move in parts");
   });
   it("shows a size card's split and trigger as explaining the flag", () => {
     const html = renderToStaticMarkup(<CardView card={card("size-acn")} rank={1} status="stats_only" date="2024-07-16" />);
-    expect(html).toContain("Where the move came from");
+    expect(html).toContain("The move in parts");
     expect(html).toContain("What usually followed days like this");
     expect(html).not.toContain("for context");
   });
@@ -403,8 +419,27 @@ describe("evidence says whether it explains the flag", () => {
   it("names the split's different method once on a went-its-own-way card", () => {
     const html = renderToStaticMarkup(<CardView card={card("own-way-hd")} rank={1} status="stats_only" date="2024-07-16" />);
     expect(html).toContain("% beyond it.");
-    expect(html).toContain("after the market and the sector, a slightly different method from the line above.");
+    expect(html).toContain("left over, by a slightly different method from the line above.");
     expect(html.match(/slightly different method/g)).toHaveLength(1);
+  });
+  it("stands once on every card: before the call where the flag is the day's move, behind the gate elsewhere", () => {
+    const seen = { before: 0, behind: 0 };
+    for (const b of fixtures.briefs) {
+      for (const c of b.data_pack.cards as unknown as Card[]) {
+        const html = renderToStaticMarkup(<CardView card={c} rank={1} status="stats_only" date={b.data_pack.date} />);
+        const at = [...html.matchAll(/data-testid="split-(?:bar|missing)"/g)].map((m) => m.index);
+        expect(at.length, cardId(c)).toBe(c.split ? 1 : 0);
+        if (!c.split) continue;
+        const first = relationOf(c, c.split) === "explains_flag" && c.check !== "own_way";
+        expect(at[0]! < html.indexOf('data-testid="card-why"'), cardId(c)).toBe(first);
+        // What the day's other moves were can name its story: behind the gate on every card.
+        const members = html.indexOf('class="members"');
+        if (members >= 0) expect(members, cardId(c)).toBeGreaterThan(html.indexOf('data-testid="card-why"'));
+        seen[first ? "before" : "behind"]++;
+      }
+    }
+    expect(seen.before).toBeGreaterThan(3);
+    expect(seen.behind).toBeGreaterThan(3);
   });
   it("falls back to the check type for packs without a relation", () => {
     const old = { ...card("streak-tmo") };
