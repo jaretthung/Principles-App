@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { BriefStatus, Card, EventExplainer, NewsCoverage } from "@/lib/types";
 import { eventOfCandidate } from "@/lib/day-links";
 import { eventHref } from "@/lib/events";
-import { COUNTED_DAYS, cardAnchor, cardId, cardName, describe, relationOf, subjectName, typeset } from "@/lib/describe";
+import { COUNTED_DAYS, cardAnchor, cardId, cardName, describe, flagIsOf, relationOf, subjectName, typeset } from "@/lib/describe";
 import { num, rarity, z, type Rarity } from "@/lib/format";
 import { CANDIDATE_LABEL, candidateSentence, candidatesOf, causeLine, moveText, plainText, rarityBadge, type CauseLine } from "@/lib/summary";
 import { explanationFor } from "@/lib/explanation";
@@ -24,7 +24,7 @@ import { Term } from "@/components/Term";
 import { WhyLink } from "@/components/WhyLink";
 import { caveatOf } from "@/lib/glossary";
 import { Beside, LatelyFacts, OtherMarkets } from "@/components/CardFacts";
-import { beside, cardSpans, type FactsPack } from "@/lib/card-facts";
+import { beside, breadthOf, cardSpans, type FactsPack } from "@/lib/card-facts";
 import { CLOCK_ONLY, FIVE_MINUTES, cameOut, movedAt } from "@/lib/when-moved";
 import { spyGapText } from "@/lib/benchmark";
 import { cardIs } from "@/lib/names";
@@ -234,6 +234,12 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   const spyGap = pack && rows.some((r) => r.ticker === "SPY") ? spyGapText(pack.benchmark, pack.date) : null;
   // The row of moves already prints these checks' own figure; a volume or streak card's figure is another number.
   const inRow = rows.length > 0 && ["size", "own_way", "broken_pair"].includes(card.check);
+  // Under the move's own size, how rare the flag was is said of what the flag is about.
+  const of = rows.length > 0 ? flagIsOf(lead) : null;
+  const rarity = of ? `${of}: ${r.text.charAt(0).toLowerCase()}${r.text.slice(1)}` : r.text;
+  // An own-way card's badge is about the part its link leaves over, not the move in the row above: it waits for the sentence that says so.
+  const badgeAfter = inRow && card.check === "own_way";
+  const figures = <Figures card={card} r={r} rarityOnly={inRow} />;
   const said = figureSaysIt(card);
   const whyId = `${id}-why`;
   const callId = `${id}-call`;
@@ -257,7 +263,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         <h3 id={`${id}-move`}>The move</h3>
         {rows.length > 0 && <Beside rows={rows} />}
         {spyGap && <p className="card__is" data-testid="spy-gap">{spyGap}</p>}
-        <Figures card={card} r={r} rarityOnly={inRow} />
+        {!badgeAfter && figures}
         {written ? (
           <>
             <p className="card__what card__what--written" data-testid="what-happened">
@@ -267,8 +273,9 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
                 open, the pack's own sentence and rarity stand in, as on the tile (CSS: article[data-card-id]). */}
             {!said && <p className="card__what card__what--pack" data-testid="what-happened-pack">{describe(lead, name)}</p>}
             {spansChange}
+            {badgeAfter && figures}
             <p className="card__rarity">
-              <span className="card__rarity--pack" data-testid="rarity-pack">{r.text}. </span>
+              <span className="card__rarity--pack" data-testid="rarity-pack">{rarity}. </span>
               <span className="card__z">{robustZ} {z(lead.z)}.</span>{" "}
               {flagCaveat}
             </p>
@@ -277,8 +284,9 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
           <>
             {!said && <p className="card__what" data-testid="what-happened">{describe(lead, name)}</p>}
             {spansChange}
+            {badgeAfter && figures}
             <p className="card__rarity">
-              {r.text}.{" "}
+              {rarity}.{" "}
               <span className="card__z">{robustZ} {z(lead.z)}.</span>{" "}
               {flagCaveat}
             </p>
@@ -304,7 +312,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
       </section>
 
       {pack && <LatelyFacts card={card} date={pack.date} name={name} id={id} />}
-      {pack && <OtherMarkets pack={pack} id={id} />}
+      {pack && <OtherMarkets pack={pack} id={id} breadth={breadthOf(card, pack)} told={rows.some((r) => r.z !== null)} />}
 
       {/*
         History: the closest past days one by one, then what followed every

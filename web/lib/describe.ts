@@ -133,6 +133,20 @@ export function describe(r: CheckResult, name: string = subjectName(r.subject)):
   }
 }
 
+/**
+ * What a flag's rarity is of, where that is not the move itself: the open card gives the move's own size above it, and
+ * without its name one would be read for the other. Null for the kinds whose sentence already is about the one thing.
+ */
+export function flagIsOf(r: CheckResult): string | null {
+  const d = r.detail ?? {};
+  switch (r.check) {
+    case "own_way": return `The part its usual link${s(d.driver) ? ` to ${s(d.driver)}` : ""} leaves unexplained`;
+    case "volume": return "Its trading volume";
+    case "streak": return s(d.measure) === "run length" ? "Its run of days" : "Its distance from its 200-day average";
+    default: return null;
+  }
+}
+
 /** Analyst-supplied phrases in the UI's typography: straight apostrophes become ’. */
 export function typeset(s: string | undefined): string | undefined {
   return s?.replace(/'/g, "’");

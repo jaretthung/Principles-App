@@ -133,7 +133,7 @@ test("an open card gives its figures before any cause: beside the market, up to 
     await expect(panel.getByTestId("card-is")).toHaveText("Company in IT Consulting & Other Services, Information Technology");
     // Practice mode is on and nothing has been shown: the figures are the day's facts, so they never wait.
     await expect(panel.getByTestId("why-gate").first()).toBeVisible();
-    await expect(panel.getByTestId("facts-beside").getByRole("definition")).toHaveText(["+7.73%", "+2.58%", "+4.74%"]);
+    await expect(panel.getByTestId("facts-beside").getByRole("definition")).toHaveText(["+7.73%4.6 times its usual daily swing", "+2.58%", "+4.74%5.1 times its usual daily swing"]);
     await expect(panel.getByTestId("facts-lately").getByRole("definition")).toHaveText(["+9.4%", "+7.4%", "+13.1%", "+51.7%"]);
     await expect(panel.getByTestId("facts-lately").getByRole("img", { name: /^The last 3 months, each day’s close against Jul 16, 2024/ })).toBeVisible();
     await expect(panel.getByTestId("facts-others")).toContainText("That alone doesn’t show that one moved the other.");

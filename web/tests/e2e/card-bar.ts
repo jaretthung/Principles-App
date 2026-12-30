@@ -38,22 +38,31 @@ export const closeFree = (page: Page) => page.locator(PANEL).evaluate((d) => [0,
   return [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]].every(([x, y]) => close.contains(document.elementFromPoint(r.left + r.width * x!, r.top + r.height * y!)));
 }));
 
-/** Tab through the whole panel and back: whatever takes the focus is never under the bar. */
+/**
+ * Tab through the whole panel and back: whatever takes the focus is wholly in view, and never under the bar. Safari's engine
+ * queues the scroll that follows a focus, so the place a control ends at is waited for; one that never comes clear fails.
+ */
 export async function focusClearOfBar(page: Page, label: string) {
+  const read = () => page.evaluate((sel) => {
+    const d = document.querySelector(sel)!, a = document.activeElement, bar = d.querySelector('[data-testid="why-bar"]')!;
+    if (!a || !d.contains(a)) return null;
+    const x = a.getBoundingClientRect(), b = bar.getBoundingClientRect(), s = d.getBoundingClientRect();
+    const free = bar.contains(a) || a.contains(bar) || x.height === 0;
+    return {
+      i: [...d.querySelectorAll("*")].indexOf(a), what: a.outerHTML.slice(0, 120),
+      covered: free ? 0 : Math.max(0, Math.min(x.bottom, b.bottom) - Math.max(x.top, b.top)),
+      seen: free || (x.top >= s.top - 1 && x.bottom <= s.bottom + 1),
+    };
+  }, PANEL);
   for (const key of ["Tab", "Shift+Tab"]) {
     const seen = new Set<number>();
     for (let i = 0; i < 200; i++) {
       await page.keyboard.press(key);
-      const at = await page.evaluate((sel) => {
-        const d = document.querySelector(sel)!, a = document.activeElement, bar = d.querySelector('[data-testid="why-bar"]')!;
-        if (!a || !d.contains(a)) return null;
-        const x = a.getBoundingClientRect(), b = bar.getBoundingClientRect();
-        const covered = bar.contains(a) || a.contains(bar) || x.height === 0 ? 0 : Math.max(0, Math.min(x.bottom, b.bottom) - Math.max(x.top, b.top));
-        return { i: [...d.querySelectorAll("*")].indexOf(a), what: a.outerHTML.slice(0, 120), covered };
-      }, PANEL);
+      const at = await read();
       if (!at || seen.has(at.i)) break;
       seen.add(at.i);
-      expect(at.covered, `${label}, ${key}: ${at.what}`).toBe(0);
+      await expect.poll(async () => { const now = await read(); return { covered: now?.covered, seen: now?.seen }; }, { message: `${label}, ${key}: ${at.what}`, timeout: 2000 })
+        .toEqual({ covered: 0, seen: true });
     }
     expect(seen.size, `${label}, ${key}`).toBeGreaterThan(3);
   }
