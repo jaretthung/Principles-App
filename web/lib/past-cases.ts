@@ -21,12 +21,34 @@ export function selectedIndex(items: PastCase[], param: string | null | undefine
 
 export function relationText(c: Pick<PastCase, "relation" | "group">): string {
   switch (c.relation) {
-    case "own": return "same stock";
+    case "own": return "its own past day";
     case "industry_peer": return c.group ? `industry peer, ${c.group}` : "industry peer";
     case "sector_peer": return c.group ? `sector peer, ${c.group}` : "sector peer";
     case "fund_stand_in": return c.group ? `a large holding of the ${c.group} fund` : "a large holding of the fund";
     default: return c.relation;
   }
+}
+
+/**
+ * How many cases, and whose days they are. The list with their names is folded, so the line says it: without that,
+ * six cases of which three are other companies' read as six of the card's own.
+ */
+export function casesLine(items: Pick<PastCase, "relation">[], ticker: string | null | undefined, date: string): string {
+  const n = items.length;
+  const own = items.filter((c) => c.relation === "own").length;
+  const theirs = n - own;
+  const itself = ticker ? `${ticker}’s own` : "its own";
+  const head = `${n} past ${n === 1 ? "day" : "days"}`;
+  const like = `with a move like the one on ${mediumDate(date)}`;
+  if (theirs === 0) return `${head} of ${itself} ${like}.`;
+  const held = items.every((c) => c.relation === "own" || c.relation === "fund_stand_in");
+  if (own === 0) {
+    const fund = ticker ? `the ${ticker} fund` : "the fund";
+    const whose = held ? (n === 1 ? `a large holding of ${fund}` : `large holdings of ${fund}`) : n === 1 ? "another stock" : "other stocks";
+    return `${head} of ${whose} ${like}.`;
+  }
+  const others = held ? `its large ${theirs === 1 ? "holding" : "holdings"}` : theirs === 1 ? "another stock" : "other stocks";
+  return `${head} ${like}: ${own} of ${itself} and ${theirs} of ${others}.`;
 }
 
 /** How far back the event data reaches: an older case with no event is "not known", never "none". */

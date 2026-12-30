@@ -138,7 +138,7 @@ describe("increment 2 formatters", () => {
     expect(bpOfFraction(null)).toBe("n/a");
   });
   it("prints ranges with signs on both ends", () => {
-    expect(pctRange(-0.0375, 0.0641)).toBe(`${MINUS}3.75% to +6.41%`);
+    expect(pctRange(-0.0375, 0.0641)).toBe(`${MINUS}3.75% and +6.41%`);
     expect(pctRange(-0.01, null)).toBe("n/a");
   });
   it("counts small groups and shares large ones", () => {
@@ -222,7 +222,7 @@ describe("similar trigger and range rows", () => {
   it("orders horizons and prints every row's numbers", () => {
     const html = renderToStaticMarkup(<RangeRows outcomes={outcomes} analogsLabel="Similar days" />);
     expect(html.indexOf("After 1 trading day")).toBeLessThan(html.indexOf("After 5 trading days"));
-    expect(html).toContain(`Median +0.10%; 8 in 10 between ${MINUS}2.00% to +2.00%; rose on 5 of 9.`);
+    expect(html).toContain(`Median +0.10%; 8 in 10 between ${MINUS}2.00% and +2.00%; rose on 5 of 9.`);
     expect(html).toContain("rose on 50% of days");
   });
   const nine = ["2011-04-20", "2014-07-21", "2014-09-01", "2014-10-14", "2014-12-05", "2020-06-26", "2020-11-23", "2023-04-14", "2023-11-14"];

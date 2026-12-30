@@ -137,7 +137,9 @@ test("the base rate by the form follows the horizon picked, moves nothing, and i
   const height = () => call.getByTestId("call-base").evaluate((e) => e.getBoundingClientRect().height);
   // The default horizon, 5 trading days.
   await expect(call.getByRole("radio", { name: "5 trading days" })).toBeChecked();
-  expect(await visible()).toEqual([{ h: "5", text: expect.stringMatching(/^After 5 trading days, days like this rose on \d+ of \d+; all days rose on/) }]);
+  expect(await visible()).toEqual([{ h: "5", text: expect.stringMatching(/^After 5 trading days, higher in \d+ of \d+ cases like this; over all days, \d+% of the time\.$/) }]);
+  // The card's short form, just above, says the same words.
+  await expect(page.getByTestId("trigger-short").getByRole("listitem").nth(1)).toHaveText((await visible())[0]!.text!);
   const h0 = await height();
   expect(h0).toBeGreaterThan(0);
   await call.getByRole("radio", { name: "20 trading days" }).check();

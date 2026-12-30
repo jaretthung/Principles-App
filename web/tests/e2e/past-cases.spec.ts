@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import { settled } from "./settled";
+import { openCases } from "./folds";
 import packs from "../../fixtures/briefs.json" with { type: "json" };
 
 // Similar past days (phase 6): the aligned chart and the list that drives it.
@@ -22,6 +23,7 @@ const chosen = (page: Page) => page.getByTestId("past-cases").getByTestId("case-
 
 test("the list chooses the case: the chart, the detail and the URL follow, by keyboard too", async ({ page }) => {
   await page.goto("/days/2024-05-07?card=size-cper");
+  await openCases(page);
   const cases = page.getByTestId("past-cases");
   await expect(cases.getByRole("heading", { name: "Similar past days" })).toBeVisible();
   await expect(cases.getByRole("img", { name: /each past case’s path/ })).toBeVisible();
@@ -51,6 +53,7 @@ test("the list chooses the case: the chart, the detail and the URL follow, by ke
 
 test("a click on a case's line chooses it", async ({ page }) => {
   await page.goto("/days/2024-05-07?card=size-cper");
+  await openCases(page);
   const cases = page.getByTestId("past-cases");
   // The pointer shortcut needs the page's script: wait until it is attached.
   await expect(cases).toHaveAttribute("data-live", "");
@@ -65,6 +68,7 @@ test("a case chosen, the next card, then Back: the case the address names is the
   await page.goto("/days/2024-05-07?card=size-cper");
   const cases = page.getByTestId("past-cases");
   await expect(cases).toHaveAttribute("data-live", "");
+  await openCases(page);
   const radio = cases.getByRole("radio", { name: /CPER Apr 26, 2024/ });
   await expect(radio).not.toBeChecked();
   await radio.click();
@@ -76,6 +80,8 @@ test("a case chosen, the next card, then Back: the case the address names is the
   await expect(page).toHaveURL(/\?card=size-cper&case=CPER-2024-04-26$/);
   await expect(radio).toBeChecked();
   await expect(page.getByTestId("case-detail").filter({ visible: true })).toHaveAttribute("data-case", "CPER-2024-04-26");
+  // Its fold is opened for the reader, who stays where Back put them: at the card's top.
+  expect(await page.locator("dialog.detail").evaluate((d) => d.scrollTop)).toBe(0);
 });
 
 test("an address naming a case that isn't in the list shows the first choice, and is left as it is", async ({ page }) => {
@@ -91,6 +97,7 @@ test("an address naming a case that isn't in the list shows the first choice, an
 test("the whole history marks every similar day; a case's marker, clicked, chooses that case", async ({ page }) => {
   await page.goto("/days/2024-05-07?card=size-cper");
   const cases = page.getByTestId("past-cases");
+  await openCases(page);
   const history = cases.getByTestId("price-history");
   await expect(history.getByRole("img", { name: /CPER since 2010, each week’s close as a percent of the latest, with dividends and splits counted, on a log scale/ })).toBeVisible();
   await expect(history.locator(".pc-hit--mark")).toHaveCount(6);
@@ -155,6 +162,23 @@ test("a card with no similar past days says why, in words", async ({ page }) => 
   const cases = page.getByTestId("past-cases");
   await expect(cases.getByTestId("past-cases-note")).toHaveText(/under 2 usual daily swings: no similar-move base\.$/);
   await expect(cases.getByRole("img")).toHaveCount(0);
+});
+
+test("the past cases wait behind one line that says how many; it opens by keyboard and without the page's code", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto("/days/2024-05-07?card=size-cper");
+  const cases = page.getByTestId("past-cases");
+  await expect(cases.getByText("6 past days of CPER’s own with a move like the one on May 7, 2024. Each is one case: not a rate and not a forecast.")).toBeVisible();
+  await expect(cases.getByTestId("price-history")).toBeHidden();
+  await expect(chosen(page)).toHaveCount(0);
+  const line = cases.getByText("See the 6 cases: any event on those days, their paths, and what came next");
+  expect((await line.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await line.focus();
+  await page.keyboard.press("Enter");
+  await expect(cases.getByTestId("price-history")).toBeVisible();
+  await expect(chosen(page)).toHaveCount(1);
+  await context.close();
 });
 
 test("without script, the list still chooses the case", async ({ browser }) => {

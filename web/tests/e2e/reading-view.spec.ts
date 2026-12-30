@@ -132,6 +132,12 @@ test("a stock card shows where its move came from and what followed similar days
   // The chart above marks every such day; this block counts those well apart, and says both numbers.
   await expect(card.getByTestId("price-history")).toContainText("All 23 similar days on this chart");
   await expect(card.getByTestId("trigger-count")).toHaveText(/: 23 past days since \d{4}\. 17 are counted here, the latest of them on .+: a day less than 20 trading days after one already counted is left out, because days that close together are not separate cases\.$/);
+  // The short form in the open; the ranges, and 60 trading days, behind one line.
+  await expect(card.getByTestId("trigger-short").getByRole("listitem")).toHaveText([/^After 1 trading day, /, /^After 5 trading days, /, /^After 20 trading days, /]);
+  await expect(card.getByTestId("chance-line")).toBeVisible();
+  await expect(card.getByTestId("range-rows")).toBeHidden();
+  await card.getByText("See the usual range, 60 trading days and the days themselves").click();
+  await expect(card.getByTestId("range-rows")).toBeVisible();
   await expect(card.getByTestId("range-rows")).toContainText("After 60 trading days");
   await expect(card.getByTestId("small-n")).toHaveCount(0);
 });
@@ -142,6 +148,10 @@ test("a volume card's price trigger is labelled, and few past cases carry a warn
   await expect(card.getByRole("heading", { name: "What usually followed days the price also moved sharply" })).toBeVisible();
   await expect(card.getByTestId("small-n")).toHaveText("Only 9 past cases. Too few to lean on, so no range is drawn.", { useInnerText: true });
   await expect(card.getByTestId("range-rows")).toHaveCount(0);
+  await expect(card.getByTestId("trigger-short")).toHaveCount(0);
+  await expect(card.getByTestId("trigger-cases")).toBeHidden();
+  await card.getByText("See each of them, and what came next").click();
+  await expect(card.getByTestId("trigger-cases")).toBeVisible();
   await expect(card.getByTestId("trigger-cases").locator("li")).toHaveCount(9);
   await expect(card.getByTestId("trigger-all-days")).toContainText("For comparison, all days rose");
 });

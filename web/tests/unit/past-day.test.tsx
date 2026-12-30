@@ -32,7 +32,7 @@ describe("a past day", () => {
   it("marks its own path among the past cases by its date", async () => {
     const card = brief.data_pack.cards.find((c) => c.past_cases?.items.length)!;
     const html = await page({ card: cardId(card) });
-    expect(html).toContain("Past days with a move like the one on May 7, 2024.");
+    expect(html).toContain("past days of CPER’s own with a move like the one on May 7, 2024.");
     expect(html).toContain("May 7, 2024, this card’s day</span>");
   });
 });

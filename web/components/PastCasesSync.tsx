@@ -38,6 +38,8 @@ export function PastCasesSync({ rootId }: { rootId: string }) {
       const named = new URL(window.location.href).searchParams.get("case");
       const input = Array.from(root.querySelectorAll<HTMLInputElement>('input[name="case"]')).find((i) => i.value === named);
       if (input && !input.checked) input.checked = true;
+      // The server opens the fold for a named case; a card brought back as first drawn has it closed.
+      input?.closest("details")?.setAttribute("open", "");
     }
     root.addEventListener("change", onChange);
     root.addEventListener("click", onClick);

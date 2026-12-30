@@ -109,9 +109,9 @@ export function bpOfFraction(x: Maybe, digits = 1): string {
   return finite(x) ? bp(x * 1e4, digits) : NA;
 }
 
-/** A range of returns: "−3.75% to +6.41%". */
+/** The two ends of a range of returns, after "between": "−3.75% and +6.41%". */
 export function pctRange(lo: Maybe, hi: Maybe): string {
-  return finite(lo) && finite(hi) ? `${pct(lo)} to ${pct(hi)}` : NA;
+  return finite(lo) && finite(hi) ? `${pct(lo)} and ${pct(hi)}` : NA;
 }
 
 /**

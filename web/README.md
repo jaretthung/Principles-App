@@ -158,9 +158,16 @@ Open http://localhost:3000. The front door (`/`) is the newest day itself.
     the summary of the same idea. The chart marks every day that matched the
     rule; this block leaves out a day less than 20 trading days after one
     already counted, and prints both counts when they differ. What followed
-    the days counted is shown as the range 8 in 10 fell within plus the median,
-    beside all days, on one shared scale. Fewer than 10 past cases draws no
-    range and carries a plain warning.
+    the days counted is first a sentence each for 1, 5 and 20 trading days:
+    in how many cases it was higher, beside all days, the same sentence as by
+    the call. Fewer than 10 past cases gives no such sentence, draws no range
+    and carries a plain warning.
+  - **The two folds:** each of these blocks keeps its count, its short form
+    and every warning about the whole in the open, and folds the rest under
+    one line (a `details`, so it opens without the page's code and its content
+    is in the page from the server): the cases, their charts and causes; the
+    range 8 in 10 fell within plus the median, 60 trading days and the days
+    themselves. An address with `?case=` opens the first fold.
   - **Where the move came from:** the market's share, the sector's share and
     the company's own, as bars from one zero line.
 
@@ -204,7 +211,7 @@ sent.
   shows "Explanation hidden until you record a call." with a "Show it"
   button. Recording a call opens that card's explanation and the day's, and
   the reveal is remembered for that day. Without JavaScript nothing is hidden.
-  History (similar past days and what followed every matching day) stays in
+  History (similar past days, and what followed those counted) stays in
   view: it is a base rate, which is what a call should lean on.
   It is a choice in this browser, not proof: "Your record so far" says the
   record doesn't show whether an explanation was read before a call.
