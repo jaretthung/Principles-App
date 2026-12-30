@@ -83,7 +83,7 @@ export function asMatched(key: string, pack: { date?: unknown; features?: unknow
 export const CHECK_HELP: Record<string, string> = {
   size: "A price move far bigger than usual for that ticker, up or down.",
   volume: "Trading volume far above its own 20-day average.",
-  own_way: "A move that the ticker’s usual driver (its sector fund, or the S&P 500) does not explain.",
+  own_way: "A move beyond the ticker’s usual link to its driver (its sector fund, or the S&P 500).",
   broken_pair: "Two assets that usually move together, or in opposite directions, broke the pattern.",
   under_surface: "On a calm day for the index, the stocks inside it were not calm: breadth, the equal-weight gap or the sector spread.",
   fear_gauge: "The VIX moved differently from what the S&P 500’s move usually brings.",

@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import { largeText } from "./card-bar";
 import { settled } from "./settled";
+import { glossaryEntries } from "@/lib/glossary";
 
 test.beforeEach(({}, info) => {
   test.skip(!["desktop", "webkit"].includes(info.project.name), "sets its own width, 320");
@@ -949,4 +950,104 @@ test("a bottom menu the reader has moved before the page's code arrives stays wh
   await expect.poll(() => list.evaluate((ul) => Object.keys(ul).some((k) => k.startsWith("__reactFiber")))).toBe(true);
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   expect(await list.evaluate((ul) => ul.scrollLeft)).toBe(200);
+});
+
+// A term's pop-up may need more room than the screen has. What it is about, all it says and its Close stay in reach.
+const PAIR = "/days/2024-07-16?card=broken-pair-spy-tlt";
+/** Opens a term standing at a share of the screen's height, with other words in its pop-up if given: they are there before it opens, as a reader has it. */
+const openTermAt = async (page: Page, id: string, share: number, words?: readonly string[]) => {
+  const panel = page.getByTestId("detail-panel");
+  await expect(page.locator("dialog.detail:modal")).toHaveCount(1); // the page's code opens the card anew, and a pop-up open by then closes
+  const term = panel.locator(`[data-term-id="${id}"]`).first();
+  if (words) await term.evaluate((b, [short, read]) => {
+    const p = document.getElementById(b.getAttribute("popovertarget")!)!;
+    p.querySelector(".gloss-pop__short")!.textContent = short!;
+    p.querySelector(".gloss-pop__read")!.textContent = read!;
+  }, words);
+  await term.evaluate((b, y) => {
+    let s = b.parentElement!;
+    while (!(s.scrollHeight > s.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement!;
+    s.scrollTop += b.getBoundingClientRect().top - y * innerHeight;
+  }, share);
+  await term.click();
+  const pop = panel.getByTestId(`gloss-${id}`).filter({ visible: true });
+  await expect(pop).toHaveCount(1);
+  return { term, pop };
+};
+/** What of an open pop-up is on screen, and what can be reached. */
+const inPop = (pop: Locator) => pop.evaluate((p) => {
+  const inside = (e: Element) => { const r = e.getBoundingClientRect(); return r.top >= -0.5 && r.bottom <= innerHeight + 0.5; };
+  const name = inside(p.querySelector(".gloss-pop__name")!), close = inside(p.querySelector(".gloss-pop__links button")!);
+  p.scrollTop = p.scrollHeight;
+  // At its end the last words stand clear of the row with Close.
+  const read = p.querySelector(".gloss-pop__read")!.getBoundingClientRect().bottom <= p.querySelector(".gloss-pop__links")!.getBoundingClientRect().top + 0.5;
+  // Nothing of the words shows under that row either: it reaches the pop-up's own foot.
+  const foot = p.getBoundingClientRect().bottom - p.querySelector(".gloss-pop__links")!.getBoundingClientRect().bottom <= 1.5;
+  const closeAtEnd = inside(p.querySelector(".gloss-pop__links button")!);
+  p.scrollTop = 0;
+  return { name, close, read, foot, closeAtEnd, tall: p.getBoundingClientRect().height <= innerHeight };
+});
+const IN_REACH = { name: true, close: true, read: true, foot: true, closeAtEnd: true, tall: true };
+const TERMS = ["robust-z", "correlation", "usual-daily-swing"];
+const LONGEST = glossaryEntries().map((e) => [e.short, e.read ?? ""]).sort((a, b) => b.join("").length - a.join("").length)[0]!;
+
+for (const own of [true, false]) {
+  test(`in large text a term's pop-up starts at its name, scrolls, and keeps Close on screen, ${own ? "by the browser's own text size" : "with the page's text enlarged"}`, own ? { tag: "@cdp" } : {}, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    if (own) await (await page.context().newCDPSession(page)).send("Page.setFontSizes", { fontSizes: { standard: 32, fixed: 32 } });
+    await page.goto(PAIR);
+    await settled(page);
+    if (!own) await largeText(page, 200);
+    for (const id of TERMS) {
+      const { term, pop } = await openTermAt(page, id, 0.4);
+      expect.soft(await inPop(pop), id).toEqual(IN_REACH);
+      await pop.getByRole("button", { name: "Close" }).click();
+      await expect(pop).toHaveCount(0);
+      await expect(term).toBeFocused();
+    }
+    // What is behind it stays where it was, also when the pop-up is scrolled past its end.
+    const { pop } = await openTermAt(page, "robust-z", 0.4);
+    const behind = () => page.getByTestId("detail-panel").locator('[data-term-id="robust-z"]').first().evaluate((b) => b.getBoundingClientRect().top);
+    const before = await behind();
+    await page.mouse.move(100, 200);
+    for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 400);
+    await expect.poll(() => pop.evaluate((p) => p.scrollHeight - p.clientHeight - p.scrollTop)).toBeLessThanOrEqual(1);
+    expect(await pop.evaluate((p) => p.scrollTop), "it scrolls").toBeGreaterThan(0);
+    expect(await behind()).toBe(before);
+  });
+}
+
+// Wide enough for a pop-up beside its term, too low for one above it or below it: a large phone on its side, a small window.
+for (const [width, height] of [[667, 375], [844, 390], [932, 430], [1280, 600]] as const) {
+  test(`at ${width} by ${height} a term's pop-up stands whole on the screen wherever its term is`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(PAIR);
+    await settled(page);
+    for (const id of TERMS) for (const share of [0.3, 0.5, 0.7]) {
+      // The longest entry there is, whichever term is opened.
+      const { term, pop } = await openTermAt(page, id, share, LONGEST);
+      expect.soft(await inPop(pop), `${id} at ${share}`).toEqual(IN_REACH);
+      await page.keyboard.press("Escape");
+      await expect(pop).toHaveCount(0);
+      await expect(term).toBeFocused();
+    }
+  });
+}
+
+// By keyboard a pop-up is the next stop after its term, not something down the page; a tap beside it closes it.
+test("Tab goes from a term into its open pop-up, and a tap outside closes it", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto(PAIR);
+  await settled(page);
+  for (const id of TERMS) {
+    const { term, pop } = await openTermAt(page, id, 0.5);
+    await term.focus();
+    // Safari leaves links out of Tab's way unless its reader asks for them: there the first stop is Close.
+    await page.keyboard.press("Tab");
+    expect(await pop.evaluate((p) => p.contains(document.activeElement)), id).toBe(true);
+    // On the card's own head, clear of the pop-up: the card stays open.
+    await page.getByTestId("panel-day").click();
+    await expect(pop).toHaveCount(0);
+    await expect(page.getByTestId("detail-panel")).toBeVisible();
+  }
 });
