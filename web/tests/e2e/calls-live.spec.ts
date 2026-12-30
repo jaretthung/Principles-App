@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
-import { barOf, closeFree, focusClearOfBar, largeText } from "./card-bar";
+import { barOf, belowClose, closeFree, focusClearOfBar, largeText, largeTextAsSet } from "./card-bar";
 import { settled } from "./settled";
 import { holdScripts } from "./hold-scripts";
 import { accessToken, auth } from "./live-reads";
@@ -166,6 +166,8 @@ test("the pinned bar: Record your call takes the reader to the form, and while t
   const before = await callTop();
   await sheet.getByTestId("why-record").click();
   await expect(sheet.getByTestId("your-call").locator("input:focus")).toHaveCount(1);
+  // The form from its title down: it once stood with the title behind the row with Close.
+  await expect.poll(() => belowClose(page, ".card__call")).toBeGreaterThanOrEqual(0);
   expect(await position()).toBe("static");
   expect(await callTop()).toBe(before);
   await sheet.getByLabel("Reason, in a line").fill("A line");
@@ -195,7 +197,10 @@ test("on a phone the pinned bar holds both ways forward, whole, in one row, and 
     await settled(page);
     await largeText(page);
     expect(await barOf(page), `${width}px, large text`).toEqual({ height: expect.any(Number), rows: expect.any(Number), buttons: buttons.map((b) => ({ ...b, px: 28 })), sideways: 0 });
-    if (width === 320) await focusClearOfBar(page, "320, large text");
+    if (width === 320) {
+      await largeTextAsSet(page);
+      await focusClearOfBar(page, "320, large text");
+    }
   }
   // Held sideways the screen is short: two buttons one under the other reached Close at the head of the sheet.
   for (const [width, height] of [[844, 390], [667, 375], [568, 320]] as const) {

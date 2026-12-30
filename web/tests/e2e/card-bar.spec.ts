@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { barOf, closeFree, focusClearOfBar, largeText } from "./card-bar";
+import { barOf, belowClose, closeFree, focusClearOfBar, largeText, largeTextAsSet } from "./card-bar";
 import { practiceOff } from "./practice";
 import { settled } from "./settled";
 
@@ -7,6 +7,8 @@ import { settled } from "./settled";
 // the sentence that asks the reader to decide stands in its place in the card. In both engines, at its own widths.
 const PHONES = [[320, 568], [390, 844]] as const;
 const CARD = "/days/2024-10-11?card=size-acn";
+// A release's panel (3109) and one under "More about the day" (3122, playwright.config.ts): the same sheet, with no bar at the foot.
+const OTHERS = ["http://localhost:3109/days/2023-12-19?event=cpi-2026-02-25", "http://localhost:3122/days/2026-11-24?ref=sectors"];
 const sheet = (page: Page) => page.getByTestId("detail-panel");
 const LEAD = "Decide what you think happens next, then show the explanation.";
 
@@ -35,8 +37,43 @@ test("nothing that takes the focus is under the bar, forwards or backwards, in l
   await open(page, PHONES[0]);
   await focusClearOfBar(page, "320");
   await open(page, PHONES[0]);
-  await largeText(page);
+  await largeTextAsSet(page);
   await focusClearOfBar(page, "320, large text");
+});
+
+// Held sideways there is little between the two rows, and in large text less.
+test("on a phone held sideways, in large text too, and on a wide window nothing that takes the focus is under either row", async ({ page }) => {
+  for (const size of [[844, 390], [1280, 800]] as const) {
+    await open(page, size);
+    await focusClearOfBar(page, `${size}`);
+    await largeTextAsSet(page);
+    await focusClearOfBar(page, `${size}, large text`);
+  }
+});
+
+test("nothing that takes the focus is under the row with Close in the other panels", async ({ page }) => {
+  for (const url of OTHERS) for (const [width, height] of [[320, 568], [844, 390]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(url);
+    await settled(page);
+    await focusClearOfBar(page, `${url}, ${width} by ${height}`);
+    await largeTextAsSet(page);
+    await focusClearOfBar(page, `${url}, ${width} by ${height}, large text`);
+  }
+});
+
+test("the row with Close hides nothing the reader is taken to, and the card stays where it is when Close takes the focus", async ({ page }) => {
+  for (const size of [...PHONES, [1280, 800]] as const) {
+    await open(page, size);
+    const at = await sheet(page).evaluate((d) => (d.scrollTop = 300, d.scrollTop));
+    await sheet(page).getByTestId("detail-close").focus();
+    await page.waitForTimeout(100); // Safari's engine scrolls just after the focus
+    expect(await sheet(page).evaluate((d) => d.scrollTop), `${size}, Close`).toBe(at);
+    await sheet(page).getByTestId("why-bar").getByRole("button", { name: "Show the explanation" }).click();
+    await expect(sheet(page).getByTestId("card-why").getByRole("heading", { name: "Why it moved" })).toBeFocused();
+    await expect.poll(() => belowClose(page, '[data-testid="card-why"] h3, [data-testid="card-why"] h2'), { message: `${size}, Why it moved` }).toBeGreaterThanOrEqual(0);
+    await page.evaluate(() => { sessionStorage.clear(); localStorage.clear(); });
+  }
 });
 
 // Close stays at the head of the sheet while the card scrolls, and in large text it stands lower: a bar grown too high

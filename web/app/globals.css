@@ -1986,11 +1986,16 @@ html[data-hide-why] .detail-card > .why-gate:not([data-open]):not([data-shown]) 
   border-style: solid;
   box-shadow: 0 -6px 16px rgb(15 23 42 / 0.10);
 }
-/* Whatever the reader moves to is scrolled clear of the pinned bar: the sheet's scrolling leaves room for it. */
+/* Whatever the reader moves to is scrolled clear of the sheet's two pinned rows. For the bar at its foot the sheet's
+   scrolling leaves room. For the row with Close at its head what is moved to asks for the room itself: room on the sheet
+   would move the card each time Close or Next takes the focus. */
 html[data-hide-why] dialog.detail:has(.detail-card > .why-gate:not([data-open]):not([data-shown])) { scroll-padding-bottom: var(--gate-bar-room); }
-dialog.detail { --gate-bar-room: 6rem; }
-/* Two buttons, one under the other, in text at twice the size. */
-@media (max-width: 40rem), (max-height: 30rem) { dialog.detail { --gate-bar-room: 7rem; } }
+.detail__body :is(a, button, summary, input, select, textarea, [tabindex], [id]) { scroll-margin-top: var(--head-room); }
+dialog.detail { --gate-bar-room: 4.9rem; --head-room: 4.1rem; }
+/* On a phone held upright the bar's words take up to four lines in larger text, and there is the room for it. */
+@media (orientation: portrait) and (max-width: 26em) { dialog.detail { --gate-bar-room: 7rem; } }
+/* The row at the head scrolls away there (above). */
+@media (max-width: 19em) { dialog.detail { --head-room: 0.5rem; } }
 /* While the reader types the call, the bar is not pinned: on a phone it would sit on the keyboard. */
 html[data-hide-why] dialog.detail:has(.call__form :is(input, select, textarea):focus) .detail-card > .why-gate > .why-gate__bar {
   position: static;
