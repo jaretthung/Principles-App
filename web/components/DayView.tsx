@@ -13,6 +13,7 @@ import { notOffered } from "@/lib/step-practice";
 import { BriefEnd, BriefTop, BriefWithheld } from "@/components/WrittenBrief";
 import { longDate, mediumDate, monthDay, num } from "@/lib/format";
 import { STATUS_TEXT, VERDICT, aboutExpected } from "@/lib/verdict";
+import { writtenByCode } from "@/lib/written";
 import { CardDetail, CardTile, cardHref } from "@/components/CardView";
 import { BenchmarkNotice } from "@/components/BenchmarkNotice";
 import { ChancePanel } from "@/components/ChancePanel";
@@ -107,8 +108,12 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
     : null;
   const nav_ = await navRead;
   const v = VERDICT[chance.verdict];
+  // When code wrote the brief in the model's place, the line at the top says so and leads to the reason above the
+  // story. A day code writes by design (no reason stored) keeps the ordinary line, as it has no such notice.
   const statusText =
-    written.state === "shown" ? "Written brief, checked against the numbers"
+    written.state === "shown" ? (writtenByCode(written.brief) !== null
+      ? <a href="#brief">Brief written by code, without the model</a>
+      : "Written brief, checked against the numbers")
     : written.state === "withheld" ? "Statistics only"
     : STATUS_TEXT[brief.status];
 

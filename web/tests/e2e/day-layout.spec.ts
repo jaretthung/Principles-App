@@ -423,6 +423,26 @@ test("the count against chance, the story and the markets are never behind a cli
   }
 });
 
+test("a brief written by code says so at the top, and the line leads to the reason, clear of the bar", async ({ page }) => {
+  await page.goto("/days/2024-12-03");
+  const line = page.getByTestId("brief-status");
+  await expect(line).toHaveText("Brief written by code, without the model");
+  await expect(line).toBeInViewport({ ratio: 1 });
+  await line.getByRole("link").click();
+  await expect(page).toHaveURL(/\/days\/2024-12-03#brief$/);
+  // Where the reason stands against the bar that stays at the top: below it, and on the screen.
+  const place = () => page.evaluate(() => {
+    const at = document.querySelector("[data-testid=written-by-code]")!.getBoundingClientRect();
+    return at.top >= document.querySelector(".section-nav")!.getBoundingClientRect().bottom - 1 && at.bottom <= window.innerHeight
+      && window.scrollY > 0;
+  });
+  // The jump, then a place that holds: a poll alone is content with the first good moment of a scroll.
+  await expect.poll(place).toBe(true);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await place()).toBe(true);
+  await expectNoA11yViolations(page);
+});
+
 test("the section nav links only sections the day has, stays in reach, and opens reference sections", async ({ page }) => {
   await page.goto("/days/2023-12-19");
   const nav = page.getByRole("navigation", { name: "Sections of this day" });
