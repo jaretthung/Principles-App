@@ -81,7 +81,11 @@ test("a case chosen, the next card, then Back: the case the address names is the
   await expect(radio).toBeChecked();
   await expect(page.getByTestId("case-detail").filter({ visible: true })).toHaveAttribute("data-case", "CPER-2024-04-26");
   // Its fold is opened for the reader, who stays where Back put them: at the card's top.
-  expect(await page.locator("dialog.detail").evaluate((d) => d.scrollTop)).toBe(0);
+  const down = () => page.locator("dialog.detail").evaluate((d) => d.scrollTop);
+  expect(await down()).toBe(0);
+  // And two frames on: a scroll that follows the opening could still have been on its way.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await down()).toBe(0);
 });
 
 test("an address naming a case that isn't in the list shows the first choice, and is left as it is", async ({ page }) => {
