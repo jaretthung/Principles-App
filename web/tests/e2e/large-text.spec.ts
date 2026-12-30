@@ -367,10 +367,35 @@ for (const own of [true, false]) {
   });
 }
 
+/** The list's own badges: on how many lines they stand, and what the widest wants on one line and has. */
+const ownBadges = (box: Locator, sign = "") => box.locator(".spy__badge").evaluateAll((all, sign) => {
+  const read = all.map((b) => {
+    const mark = b.querySelector<HTMLElement>(".spy__approx"), css = getComputedStyle(b);
+    if (sign && mark) { mark.style.display = "inline-block"; mark.style.width = sign; }
+    const lines = Math.round((b.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom)) / parseFloat(css.lineHeight));
+    b.style.whiteSpace = "nowrap";
+    const wants = b.getBoundingClientRect().width;
+    b.style.whiteSpace = "";
+    mark?.removeAttribute("style");
+    return { lines, wants, has: b.closest(".spy")!.getBoundingClientRect().width };
+  });
+  const widest = read.reduce((a, b) => (b.wants > a.wants ? b : a));
+  return { count: read.length, lines: [...new Set(read.map((b) => b.lines))].sort(), widest: `the widest wants ${widest.wants.toFixed(1)}px and has ${widest.has.toFixed(1)}px` };
+}, sign);
 // The site's own letters may come too late for a first visit, which is then drawn in the stand-in ones (app/fonts.ts).
 // They are a little wider: the narrowest windows that keep the columns are looked at in them too.
-test("a first visit drawn in the stand-in letters: no list's columns run out of their box", async ({ page }) => {
+test("a first visit drawn in the stand-in letters: no list's columns run out of their box, and a badge keeps its line", async ({ page }) => {
   await page.route(/\.woff2/, (route) => route.abort());
+  // The list's own badges on a small phone, a line each. Where a machine has none of the bold faces the stand-in is made
+  // from, the page is in that machine's own letters, of any width: the log then says so, and what they want.
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/days");
+  await settled(page);
+  const own = await ownBadges(page.getByRole("region", { name: "Trading days", exact: true }));
+  const bold = await page.evaluate(() => [...document.fonts].find((f) => f.family.includes("Source Sans Fallback") && f.weight.startsWith("550"))?.status);
+  console.log(`the stand-in's bold face, ${test.info().project.name}: ${bold}; at 320px ${own.widest}, lines ${own.lines.join(" and ")}`);
+  expect(own.count).toBeGreaterThan(1);
+  if (bold !== "error") expect.soft(own.lines, `the page's own badges in the stand-in letters, a line each, at 320px: ${own.widest}`).toEqual([1]);
   for (const { path, box: name, room, wide } of LISTS) for (const px of [18, 20, 24]) {
     await page.setViewportSize({ width: 320, height: 700 });
     await page.goto(path);
@@ -406,13 +431,13 @@ test("at the usual text size the longest badge takes a second line on a small ph
     await settled(page);
     const box = page.getByRole("region", { name: "Trading days", exact: true });
     const at = `${words} at ${width}px`;
-    // As the page is, a short one stays on its one line.
-    const lines = await box.locator(".spy__badge").evaluateAll((all) => all.map((b) => {
-      const css = getComputedStyle(b);
-      return Math.round((b.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom)) / parseFloat(css.lineHeight));
-    }));
-    expect(lines.length).toBeGreaterThan(1);
-    expect(new Set(lines), "the page's own badges, a line each").toEqual(new Set([1]));
+    // As the page is, a short one stays on its one line. So it does where "≈", which the site's font lacks, comes from a
+    // font that draws it wide: DejaVu Sans, one of the widest, gives it and its space 1.19em.
+    for (const sign of ["", "1.2em"]) {
+      const own = await ownBadges(box, sign);
+      expect(own.count).toBeGreaterThan(1);
+      expect(own.lines, `the page's own badges, a line each${sign && ', the "≈" wide'}, at ${width}px: ${own.widest}`).toEqual([1]);
+    }
     await box.evaluate((b, [part, words]) => {
       for (const e of b.querySelectorAll(part)) e.textContent = words;
       for (const e of b.querySelectorAll(".spy__value")) e.textContent = "−12.34%";

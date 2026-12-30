@@ -1683,6 +1683,8 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
   .days :is(th, td) { padding-inline: 0.3rem; }
   .days :is(th, td):first-child { padding-left: 0; }
   .days :is(th, td):last-child { padding-right: 0; }
+  /* The site's font has no "≈": it comes from another, on some devices a much wider one. */
+  .days .spy__badge { padding-inline: 0.25rem; }
 }
 /* A day as a block, in large text: the date and its verdict, the move over its bar, then the flags. Every bar has the
    whole width of its own line, so all of them share one zero and one scale. */
