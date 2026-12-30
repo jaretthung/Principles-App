@@ -47,8 +47,6 @@ export async function largeTextAsSet(page: Page, percent = 200) {
     };
     for (const sheet of document.styleSheets) walk(sheet.cssRules);
   }, percent);
-  // A table is a tab stop only while it is wider than its box, which the page works out again just after the text grows.
-  await expect.poll(() => page.locator(".table-scroll").evaluateAll((all) => all.filter((b) => (b.scrollWidth > b.clientWidth + 1) !== b.hasAttribute("tabindex")).length)).toBe(0);
 }
 
 /** Close stays at the head of the sheet while the card scrolls. At the card's top, middle and foot: is its centre, and a point near each corner, free of the bar? */
@@ -64,6 +62,9 @@ export const closeFree = (page: Page) => page.locator(PANEL).evaluate((d) => [0,
  * the place a control ends at is waited for; one that never comes clear fails.
  */
 export async function focusClearOfBar(page: Page, label: string) {
+  // A table is a tab stop as the server sends it, and then only while it is wider than its box: the page works that out once
+  // its code has arrived, and again after the text or the window changes. Until then the focus can be on a stop that goes.
+  await expect.poll(() => page.locator(".table-scroll").evaluateAll((all) => all.filter((b) => (b.scrollWidth > b.clientWidth + 1) !== b.hasAttribute("tabindex")).length), `${label}: tables not measured yet`).toBe(0);
   const read = () => page.evaluate((sel) => {
     const d = document.querySelector(sel)!, a = document.activeElement;
     if (!a || !d.contains(a)) return null;
