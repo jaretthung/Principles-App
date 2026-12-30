@@ -23,8 +23,9 @@ const FILTERS: { value: Verdict | undefined; label: string }[] = [
   { value: "quiet", label: VERDICT.quiet.label },
 ];
 
-/** With less than this the list's columns don't fit, on a phone's own layout of them. */
-const ROOM = "17.6rem";
+/** With less than this the list's columns don't fit, on a phone's own layout of them. They need up to 17.4rem: more where a
+    browser rounds each letter to whole pixels, or draws a first visit in the stand-in letters. */
+const ROOM = "17.9rem";
 
 const isVerdict = (v: unknown): v is Verdict => v === "quiet" || v === "busy" || v === "unusual";
 

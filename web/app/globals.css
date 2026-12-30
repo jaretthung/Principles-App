@@ -1680,7 +1680,7 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 .days__key, .days__comma { display: none; }
 /* Little more room than the columns need: a phone's gaps between them, whatever makes the text large. */
 @container (max-width: 12em) {
-  .days :is(th, td) { padding-inline: 0.4rem; }
+  .days :is(th, td) { padding-inline: 0.3rem; }
   .days :is(th, td):first-child { padding-left: 0; }
   .days :is(th, td):last-child { padding-right: 0; }
 }

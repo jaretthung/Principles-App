@@ -329,7 +329,7 @@ for (const own of [true, false]) {
 // The list of days and the industries page's By driver table (3115: the build session's board with that view), and the
 // room each needs for its columns, in rem: a phone of 320px gives them 288px.
 const LISTS = [
-  { path: "/days", box: "Trading days", room: 17.6, wide: { ".spy__value": "−12.34%", ".spy__count": "1 in 4,200", ".days__chance": "12 by chance", ".day-link": "Wed, May 15" } },
+  { path: "/days", box: "Trading days", room: 17.9, wide: { ".spy__value": "−12.34%", ".spy__count": "1 in 4,200", ".days__chance": "12 by chance", ".day-link": "Wed, May 15" } },
   { path: "http://localhost:3115/industries?driver=oil", box: "By driver", room: 17.2, wide: { ".fund__label": "Semiconductors", ".fund__ticker": "SOXX", ".sens__fig": "−12.345%", ".sens__r2": "−12.34, r² 0.99, n = 120", ".driver__day": "−12.34%" } },
 ] as const;
 for (const own of [true, false]) {
@@ -354,7 +354,10 @@ for (const own of [true, false]) {
           await page.setViewportSize({ width, height: 700 });
           const now = await standing(box);
           seen.add(now.blocks);
-          if (now.scrolls || now.cut.length || now.hidden.length) wrong.push({ width, ...now });
+          if (now.scrolls || now.cut.length || now.hidden.length) {
+            // Said in the red line: how much room this browser's letters ask for, against what the list is given.
+            wrong.push({ width, needs: `${(await box.evaluate((b) => b.scrollWidth) / px).toFixed(2)}rem, room ${room}rem`, ...now });
+          }
           if (width === 320) expect.soft(now.blocks, `${name} on a 320px phone at ${px}px`).toBe(288 / px < room);
         }
         expect.soft(wrong, `${name} at ${px}px`).toEqual([]);
