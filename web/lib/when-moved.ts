@@ -6,7 +6,7 @@
  * The timing is the pack's (analyst stats/timing.py) or, where a later run timed the card again, that one (lib/retime.ts):
  * one set of words for both. `reached.p50` is the end of the first five-minute bar at which half of the move was in
  * place, or "overnight"; the move can have gone back since, so it is "first in place". An own-way card times what its
- * usual link to its driver leaves unexplained, not the whole move.
+ * usual link to its driver does not account for, not the whole move.
  *
  * Everything else says nothing: a check that is not timed by design, a change over more than one session, a price held
  * back, a timing this page can't read. Keyed on the stored status and check, never on a reason's words.
@@ -50,7 +50,7 @@ export function movedAt(card: Card, timing: CardTiming | null | undefined, pack?
   const driver = own ? text(card.lead.detail?.driver) : null;
   if (own && !driver) return null;
   if (cardSpans(card, pack)?.change || pack?.held?.has(name) || (driver && pack?.held?.has(driver))) return null;
-  const rest = `The part of ${name}’s move that its usual link to ${driver} leaves unexplained`;
+  const rest = `The part of ${name}’s move beyond its usual link to ${driver}`;
   if (timing.status === "small_move") {
     return { timed: false, text: own
       ? `${rest} ended the day too close to zero to say when it came.`
@@ -101,7 +101,7 @@ export function movedSoFar(card: Card, timing: CardTiming | null | undefined, pa
   const at = ["At the open", `At ${clock(open + 30)}`, "At noon", `At ${clock(close - 30)}`, "At the close"];
   const cells = reached.map((v, i) => ({ at: at[i]!, text: own ? `about ${pct(v, { digits: 1 })}` : pct(v) }));
   return own ? {
-    heading: `What ${card.ticker}’s usual link to ${text(card.lead.detail?.driver)} left unexplained, during the day:`,
+    heading: "The size of that part during the day:", // the sentence above it names the part
     cells: cells.slice(0, 4),
     note: `Up to ${clock(close - 30)} only. The whole day’s figure is worked out slightly differently, so the gap between the two is not what the last half hour did.`,
   } : { heading: `How far ${card.ticker} had moved since the last close:`, cells, note: null };

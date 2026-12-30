@@ -24,7 +24,7 @@ const KINDS: { kind: string; check: string; subject: string; detail: Record<stri
   {
     kind: "went its own way", check: "own_way", subject: "HD",
     detail: { driver: "XLY", actual: 0.0544, expected: -0.0063, residual: 0.0607 },
-    whole: `HD rose 5.44% when its usual link to XLY implied ${MINUS}0.63%, leaving +6.07% unexplained.`,
+    whole: `HD rose 5.44% when its usual link to XLY implied ${MINUS}0.63%, leaving +6.07% beyond it.`,
     without: {
       actual: `How much HD moved ${GONE}`,
       driver: "HD rose 5.44%.",

@@ -130,7 +130,7 @@ test("a stock card shows where its move came from and what followed similar days
   await expect(card.getByTestId("split-bar")).toContainText("ACN itself");
   await expect(card.getByRole("heading", { name: "What usually followed days like this (all matching days)" })).toBeVisible();
   // It sits under the past-case chart, and says how the two differ.
-  await expect(card.getByTestId("trigger-link")).toHaveText("The chart shows the closest individual days; this shows the average and range across every day that matched.");
+  await expect(card.getByTestId("trigger-link")).toHaveText("The chart shows a few individual days; this shows the average and range across every day that matched.");
   await expect(card.getByTestId("range-rows")).toContainText("After 60 trading days");
   await expect(card.getByTestId("small-n")).toHaveCount(0);
 });

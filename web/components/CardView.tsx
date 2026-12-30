@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { BriefStatus, Card, EventExplainer, NewsCoverage } from "@/lib/types";
 import { eventOfCandidate } from "@/lib/day-links";
 import { eventHref } from "@/lib/events";
-import { COUNTED_DAYS, cardAnchor, cardId, cardName, describe, flagIsOf, relationOf, subjectName, typeset } from "@/lib/describe";
+import { COUNTED_DAYS, DRIVER_FIT_DAYS, cardAnchor, cardId, cardName, describe, flagIsOf, relationOf, subjectName, typeset } from "@/lib/describe";
 import { num, rarity, z, type Rarity } from "@/lib/format";
 import { CANDIDATE_LABEL, candidateSentence, candidatesOf, causeLine, moveText, plainText, rarityBadge, type CauseLine } from "@/lib/summary";
 import { explanationFor } from "@/lib/explanation";
@@ -228,7 +228,6 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   const name = cardName(card);
   const others = card.members.filter((m) => m !== lead.subject);
   const cands = candidatesOf(card);
-  const robustZ = <Term id="robust-z">Robust z</Term>;
   // The card is a view of its own, without the day's verdict line: how far one flag can be trusted is said here, in
   // the glossary entry's own words.
   const flagCaveat = <span data-testid="flag-caveat">{caveatOf("flag")}</span>;
@@ -240,6 +239,20 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   // Under the sentence for the move; what its size was measured against goes under how rare it was.
   const spansChange = spans?.change ? <p className="card__spans" data-testid="card-spans">{spans.change}</p> : null;
   const rows = pack ? beside(card, pack) : [];
+  // One figure, one name: a size card's row may already print the flag's own z, as usual daily swings.
+  const inSwings = card.check === "size" && rows.some((r) => r.key === "own" && r.z !== null && r.z === lead.z);
+  const robustZ = inSwings ? null : <><span className="card__z"><Term id="robust-z">Robust z</Term> {z(lead.z)}.</span>{" "}</>;
+  // The pair's sentence, its one hard word opening the glossary.
+  const told = describe(lead, name), hard = card.check === "broken_pair" ? told.indexOf("correlation") : -1;
+  const sentence = hard < 0 ? told : <>{told.slice(0, hard)}<Term id="correlation">correlation</Term>{told.slice(hard + "correlation".length)}</>;
+  // What an own-way card's usual link is, once: after the cause, for the reason given there, and right above the time that uses the words.
+  const linkedTo = card.check === "own_way" && typeof lead.detail?.driver === "string" ? lead.detail.driver : null;
+  const usualLink = linkedTo ? (
+    <p className="footnote" data-testid="card-link">
+      Its <Term id="usual-link">usual link</Term> to {linkedTo} is worked out from how the two moved together over the {num(DRIVER_FIT_DAYS, 0)} trading
+      days before.
+    </p>
+  ) : null;
   // The row gives the fund's return, tagged SPY; where the index itself did something else, it says so.
   const spyGap = pack && rows.some((r) => r.ticker === "SPY") ? spyGapText(pack.benchmark, pack.date) : null;
   // The row of moves already prints these checks' own figure; a volume or streak card's figure is another number.
@@ -281,24 +294,22 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
             </p>
             {/* The writer's words can say why ("…after new export rules"), so in practice mode, until this card is
                 open, the pack's own sentence and rarity stand in, as on the tile (CSS: article[data-card-id]). */}
-            {!said && <p className="card__what card__what--pack" data-testid="what-happened-pack">{describe(lead, name)}</p>}
+            {!said && <p className="card__what card__what--pack" data-testid="what-happened-pack">{sentence}</p>}
             {spansChange}
             {badgeAfter && figures}
             <p className="card__rarity">
               <span className="card__rarity--pack" data-testid="rarity-pack">{rarity}. </span>
-              <span className="card__z">{robustZ} {z(lead.z)}.</span>{" "}
-              {flagCaveat}
+              {robustZ}{flagCaveat}
             </p>
           </>
         ) : (
           <>
-            {!said && <p className="card__what" data-testid="what-happened">{describe(lead, name)}</p>}
+            {!said && <p className="card__what" data-testid="what-happened">{sentence}</p>}
             {spansChange}
             {badgeAfter && figures}
             <p className="card__rarity">
               {rarity}.{" "}
-              <span className="card__z">{robustZ} {z(lead.z)}.</span>{" "}
-              {flagCaveat}
+              {robustZ}{flagCaveat}
             </p>
           </>
         )}
@@ -318,6 +329,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
           </div>
         )}
         {/* After the cause, which stays on a small phone's first screen: when the move came is what to hold the cause against. */}
+        {usualLink}
         <WhenMoved card={card} pack={pack} retime={retime} at={at} />
       </section>
 
@@ -325,7 +337,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
       {pack && <OtherMarkets pack={pack} id={id} breadth={breadthOf(card, pack)} told={rows.some((r) => r.z !== null)} />}
 
       {/*
-        History: the closest past days one by one, then what followed every
+        History: a few past days one by one, then what followed every
         matching day. These are base rates, what a forecaster should use, so
         they come before the call and are never held back.
       */}

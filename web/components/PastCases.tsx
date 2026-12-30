@@ -79,12 +79,16 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
       <p>
         Past days with a move like the one on {mediumDate(date)}. Each is one case: not a rate and not a forecast.
       </p>
+      <p>
+        {items.length === 1 ? "It is" : "They are"} not picked for being closest in size: days with a known event are preferred, then the
+        largest moves.
+      </p>
       {history && ticker && history.dates.length > 1 && (
         <PriceHistory history={history} ticker={ticker} items={items} headingId={`${headingId}-history`} />
       )}
       {ruleBlock}
       <p className="pc-sub">
-        {items.length === 1 ? "The closest case" : `The ${items.length} closest cases`}, lined up on their own day from 5
+        {items.length === 1 ? "The one case shown, lined up on its own day" : `The ${items.length} cases shown, lined up on their own day`} from 5
         trading days before to 20 after, with the path up to {mediumDate(date)} on the same axes:
       </p>
 
