@@ -2947,7 +2947,8 @@ summary { min-height: 24px; }
   max-height: 100dvh;
   overscroll-behavior: contain;
 }
-.gloss-pop:popover-open { display: grid; gap: var(--space-2); }
+/* Its rows start at the top: one engine of Safari's family stretched them to the height of the window, words far apart. */
+.gloss-pop:popover-open { display: grid; gap: var(--space-2); align-content: start; }
 .gloss-pop__name { font-weight: 700; }
 .gloss-pop__read { color: var(--ink-2); }
 /* Close stays on screen while the words scroll under it: a sheet as tall as the screen leaves no outside to tap. */
