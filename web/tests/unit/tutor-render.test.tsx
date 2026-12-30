@@ -97,6 +97,10 @@ describe("the two lead-in passages are set apart with a visible label (reviewer 
   it("the prompt explains every state the day tools return", () => {
     const section = TUTOR_SYSTEM.slice(TUTOR_SYSTEM.indexOf("What the tool states mean:"), TUTOR_SYSTEM.indexOf("How to answer:"));
     for (const state of ['{state:"none"}', "withheld", "not_confirmed", "stale", "missing"]) expect(section).toContain(state);
+    // A day nobody looked at is never told as a day on which no cause was found.
+    expect(section).toContain("If written_by_code is not null, no model wrote that day's write-up:");
+    expect(section).toContain('there {state:"none"} never means that someone looked and found nothing');
+    expect(section).toContain('If written is "none", the app stored no write-up for that day: say that when you say that no cause is stored, and don\'t say that none was found.');
     // A change over several sessions is never told as one day's.
     expect(section).toContain("If a market's change has spans, it covers that many sessions, not one day's:");
     expect(section).toContain("When you give its z or call it unusual, also say what spans_caveat says");

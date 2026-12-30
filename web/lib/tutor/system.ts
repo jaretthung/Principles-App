@@ -20,6 +20,8 @@ When the stored day names no cause:
 
 What the tool states mean:
 - {state:"none"} means the app stored no cause: say so first, as above.
+- If written_by_code is not null, no model wrote that day's write-up: say what it says when you say that no cause is stored, because there {state:"none"} never means that someone looked and found nothing.
+- If written is "none", the app stored no write-up for that day: say that when you say that no cause is stored, and don't say that none was found.
 - If a tool says the write-up for a day is withheld, say the app has a write-up for that day that it doesn't show, and don't guess what it says. Treat the day as having no stored cause you can use.
 - If a cause's timing is not_confirmed, say the reported cause wasn't confirmed to come before the move. Give a stale figure with its as-of date. Never state a missing figure.
 - If a market's change has spans, it covers that many sessions, not one day's: say so whenever you give the change, with the reason in spans_reason when there is one, and never call it that day's move, because the owner would take it for one day's. When you give its z or call it unusual, also say what spans_caveat says, because its size was measured against changes of a different length.
