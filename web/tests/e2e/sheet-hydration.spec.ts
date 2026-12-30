@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { recordFrames } from "./frame-record";
 import { openCases } from "./folds";
 import { holdScripts } from "./hold-scripts";
+import { settled } from "./settled";
 
 // A card's sheet drawn by the server is open before the page's code runs; once it runs, the sheet becomes a modal
 // dialog (components/DetailPanel.tsx). On a slow phone the reader is already in the sheet by then, so that step must not
@@ -138,6 +139,65 @@ async function choseBeforeCode(page: Page) {
   await expect(modal(page)).toHaveCount(1);
   return radio;
 }
+
+/** A term's explanation opened in the sheet before the page's code runs. */
+async function explainedBeforeCode(page: Page) {
+  const release = await holdScripts(page);
+  await page.goto("/days/2024-05-07?card=size-cper", { waitUntil: "commit" });
+  const word = sheet(page).getByRole("button", { name: "usual daily swing" }).first();
+  await word.click();
+  const pop = sheet(page).locator(`[id="${await word.getAttribute("popovertarget")}"]`);
+  await expect(pop).toBeVisible();
+  await expect(modal(page)).toHaveCount(0); // the page's code has not run
+  return { release, word, pop };
+}
+
+test("a term's explanation opened before the page's code runs is still open, in its place, once it runs", async ({ page }) => {
+  const { release, word, pop } = await explainedBeforeCode(page);
+  await settled(page); // it stands beside its word, which is still sliding in with the sheet
+  const before = await pop.boundingBox();
+  await release();
+  await expect(modal(page)).toHaveCount(1);
+  await expect(pop).toBeVisible();
+  await settled(page);
+  expect(await pop.boundingBox()).toEqual(before);
+  // It is the word's own still: a press on the word closes it and doesn't open it again.
+  await word.press("Enter");
+  await expect(pop).toBeHidden();
+  // Opened again, Escape closes it alone: the sheet stays.
+  await word.press("Enter");
+  await expect(pop).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(pop).toBeHidden();
+  await expect(modal(page)).toHaveCount(1);
+});
+
+test("a term's explanation closed again before the page's code runs stays closed", async ({ page }) => {
+  const { release, word, pop } = await explainedBeforeCode(page);
+  await word.press("Enter");
+  await expect(pop).toBeHidden();
+  await release();
+  await expect(modal(page)).toHaveCount(1);
+  await expect(word).toBeFocused();
+  await expect(pop).toBeHidden();
+});
+
+test("a table the reader is on when the page's code arrives keeps the focus, and stops being a tab stop once they leave", async ({ page }) => {
+  const release = await holdScripts(page);
+  await page.goto("/days/2023-12-19?ref=glance", { waitUntil: "commit" });
+  const box = page.getByRole("region", { name: "The day at a glance" });
+  await box.focus();
+  await expect(box).toBeFocused();
+  await release();
+  // The code has run and the tables are measured: the one on the page behind, which fits too, is no tab stop any more.
+  await expect(modal(page)).toHaveCount(1);
+  await expect(page.locator(".table-scroll:not(dialog *)").first()).not.toHaveAttribute("tabindex");
+  expect(await box.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0); // it fits, so nothing but the reader keeps it one
+  await expect(box).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(box).not.toBeFocused();
+  await expect(box).not.toHaveAttribute("tabindex");
+});
 
 test("a past case chosen before the page's code runs is in the address once it runs", async ({ page }) => {
   const radio = await choseBeforeCode(page);

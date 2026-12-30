@@ -43,6 +43,9 @@ export function DetailPanel({
     const slide = d.getAnimations()[0]?.currentTime;
     // Where the sheet is scrolled to now. Closing and reopening it keeps that (sheet-hydration.spec.ts checks it).
     const at = d.scrollTop;
+    // A term's explanation the reader has open in the sheet (components/Term.tsx): the next two lines close it. One open
+    // on the page behind stays closed: over a modal sheet it could be seen but not used.
+    const reading = d.querySelector<HTMLElement>(".gloss-pop:popover-open");
     if (d.open) d.close();
     d.showModal();
     for (const s of d.getAnimations()) if (slide === undefined) s.finish(); else if (slide !== null) s.currentTime = slide;
@@ -68,6 +71,8 @@ export function DetailPanel({
       const given = document.activeElement;
       later = setTimeout(() => { if (document.activeElement === given) focus(); }, 0);
     }
+    // Open again, by the word it belongs to: that is what it stands beside, and what a second press on the word closes.
+    if (reading) reading.showPopover({ source: d.querySelector<HTMLElement>(`.term-pop[popovertarget="${reading.id}"]`) ?? undefined });
     return () => {
       clearTimeout(later);
       // Back to the tile that opened it, once the page shows without the panel.
