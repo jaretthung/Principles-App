@@ -185,11 +185,13 @@ test("on a phone the pinned bar holds both ways forward, whole, in one row, and 
   const card = "/days/2024-10-11?card=size-acn";
   await signIn(page, card);
   await expect(page.getByTestId("detail-panel")).toBeVisible();
-  for (const [width, height] of [[320, 568], [390, 844]] as const) {
+  // The second day's brief was written by code, so its buttons promise no explanation, in words of their own.
+  const words = [[card, "Record your call to see why", "Show the explanation"], ["/days/2024-12-03?card=volume-ktos", "Record your call to see more", "Show the rest"]] as const;
+  for (const [[card, ...names], [width, height]] of words.flatMap((w) => ([[320, 568], [390, 844]] as const).map((size) => [w, size] as const))) {
     await page.setViewportSize({ width, height });
     await page.goto(card);
     await settled(page);
-    const buttons = ["Record your call to see why", "Show the explanation"].map((name) => ({ name, whole: true, thumb: true, px: 14 }));
+    const buttons = names.map((name) => ({ name, whole: true, thumb: true, px: 14 }));
     expect(await barOf(page), `${width}px`).toEqual({ height: expect.any(Number), rows: 1, buttons, sideways: 0 });
     expect((await barOf(page)).height, `${width}px`).toBeLessThanOrEqual(64);
     // No sentence of its own here: the first button says it.

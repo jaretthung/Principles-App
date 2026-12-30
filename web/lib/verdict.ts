@@ -19,6 +19,11 @@ export const VERDICT: Record<Verdict, { label: string; meaning: string; cardsTit
   },
 };
 
+/** A day whose brief code wrote in the model's place: under its date, and in the list of days. */
+export const WRITTEN_BY_CODE = "Brief written by code, without the model";
+/** Any other day with a written brief, in the same two places when code wrote it by design. */
+export const WRITTEN_CHECKED = "Written brief, checked against the numbers";
+
 export const STATUS_TEXT: Record<string, string> = {
   stats_only: "Statistics only, no explanation yet",
   drafted: "Explanation drafted, not yet checked",

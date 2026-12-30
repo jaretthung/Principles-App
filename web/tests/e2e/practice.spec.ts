@@ -28,7 +28,9 @@ for (const path of ["/", DAY]) {
     await expect(tile.getByTestId("cause-line")).toBeHidden();
     await expect(tile.getByTestId("card-takeaway-pack")).toBeVisible();
     await expect(page.getByTestId("practice-on")).toBeVisible();
-    await expect(page.getByTestId("day-cause")).toBeHidden();
+    // The newest day's brief was written by code: there is no cause of the day to hold back, and the page says so.
+    if (path === DAY) await expect(page.getByTestId("day-cause")).toBeHidden();
+    else await expect(page.getByTestId("no-cause").first()).toHaveText("No cause is given: this brief was written by code.");
   });
 
   test(`at ${path}, the head script alone shows the causes for a reader who switched practice off`, async ({ page }) => {

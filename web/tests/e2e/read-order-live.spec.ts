@@ -60,7 +60,7 @@ const PAIRS = `or=(${stored.map((b) => `and(date.eq.${b.date},pack_hash.eq."${b.
 const board = (table: string) => `GET ${table}?select=date,pack_hash,version,board,computed_at&${PAIRS}&order=date.desc&limit=1`;
 const INDUSTRY_BOARD = board("industry_board");
 const LIBRARY_BOARD = board("library_board");
-const LIST = "GET briefs?select=date,status,verdict:data_pack->chance->>verdict,flags:data_pack->chance->flags,expected:data_pack->chance->expected,tests:data_pack->chance->tests,glance:data_pack->glance&order=date.desc&limit=250";
+const LIST = "GET briefs?select=date,status,verdict:data_pack->chance->>verdict,flags:data_pack->chance->flags,expected:data_pack->chance->expected,tests:data_pack->chance->tests,glance:data_pack->glance,written_by:rendered->>written_by,fallback_reason:rendered->>fallback_reason&order=date.desc&limit=250";
 const VERSIONS = "GET library_versions?select=id,version,kind,theme,target_label,statement,fails_when,chain,display,spec_text,units,regimes,added,note,history,history_error,superseded_by,test_spec&superseded_by=is.null&order=id.asc,version.asc";
 
 type Case = { name: string; from: string; link: string; scenario?: "no-strip"; before: string[]; tripsBefore: number; tripsAfter: number };

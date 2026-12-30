@@ -8,12 +8,13 @@ import { CALL_RECORDED, DAY_KEY, MARKED, REVEALED, cardsLeft, dayOpenOn, markLiv
  *  - "record": a call can be saved here, so both ways forward are equal buttons;
  *  - "decide": it can't (synthetic copy, an invited reader, a card with no single fund or stock),
  *    so the reader decides in their head, then shows it;
- *  - "day": the day's own story (or only its cause, when code wrote the rest from pack facts), at the top of the day;
+ *  - "day": the day's own story, at the top of the day (none when code wrote it: it holds no cause);
  *  - "event": in an event's panel, why it mattered and how today's moves fit its chain, which wait with the day's story.
  */
 export type GateBar = "record" | "decide" | "day" | "event";
 
 const SHOW = "Show the explanation";
+const SHOW_REST = "Show the rest";
 
 /**
  * Holds an explanation back while practice mode is on (html[data-hide-why];
@@ -27,18 +28,17 @@ const SHOW = "Show the explanation";
  * When the reader opens it, focus moves to `focusId` (the "Why it moved"
  * heading), so they land on the answer they asked for.
  */
-export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true, dayCards = [], holds = "story", practise, className, children }: {
+export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true, dayCards = [], holds = "why", practise, noCause = false, className, children }: {
   date: string;
   revealKey: string;
   /** The day's card ids, for the day's own story (DAY_KEY): it opens once all of them are open. */
   dayCards?: readonly string[];
-  /**
-   * What the bar says it holds back. The day bar: the whole story, or (code wrote the rest from pack facts) only its
-   * cause. The event bar: why it mattered and the chain, or (no written words on it) only the chain.
-   */
-  holds?: "story" | "cause" | "why" | "chain";
+  /** What the event bar says it holds back: why it mattered and the chain, or (no written words on it) only the chain. */
+  holds?: "why" | "chain";
   /** The event bar: the page that asks the reader first (app/days/[date]/practice), beside Show. */
   practise?: string;
+  /** Code wrote the brief: a card's bar promises the rest of the card, not an explanation, and an event's names no story that waits with it. */
+  noCause?: boolean;
   className?: string;
   /** Which bar to show; none for a later part of the same explanation, hidden quietly with the first. */
   bar?: GateBar;
@@ -91,7 +91,7 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
   // data-why-*: the head script answers these before (or without) the page's code.
   const show = (
     <button type="button" className="button button--outline" data-testid="why-show" data-why-show="" data-why-focus={focusId}
-      onClick={() => { asked.current = true; reveal(date, [revealKey]); }}>{SHOW}</button>
+      onClick={() => { asked.current = true; reveal(date, [revealKey]); }}>{noCause && bar !== "event" ? SHOW_REST : SHOW}</button>
   );
   const toCall = () => {
     const call = callId ? document.getElementById(callId) : null;
@@ -107,25 +107,26 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
       to {canCall ? "call or show" : "show"}.
     </p>
   ) : null;
+  const withStory = noCause ? "" : " with the day’s story";
   const until = canCall ? "until you have called or shown every card, or choose to show it" : "until you have shown every card, or choose to show it";
 
   return (
     <div className={className ? `why-gate ${className}` : "why-gate"} data-open={open ? "" : undefined} data-why-date={date} data-why-key={revealKey}
       data-testid={bar ? "why-gate" : "why-gate-more"}>
       {/* In its own place in the card, not in the pinned bar: pinned, it would cover two more lines of the card's facts. */}
-      {bar === "decide" && <p className="why-gate__lead" data-testid="why-lead">Decide what you think happens next, then show the explanation.</p>}
+      {bar === "decide" && <p className="why-gate__lead" data-testid="why-lead">Decide what you think happens next, then show {noCause ? "the rest" : "the explanation"}.</p>}
       {bar && (
         <div className="why-gate__bar" data-bar={bar} data-testid="why-bar">
           {bar === "record" && (
             <>
-              <button type="button" className="button button--outline" data-testid="why-record" data-why-call={callId} onClick={toCall}>Record your call to see why</button>
+              <button type="button" className="button button--outline" data-testid="why-record" data-why-call={callId} onClick={toCall}>Record your call to see {noCause ? "more" : "why"}</button>
               {show}
             </>
           )}
           {bar === "decide" && show}
           {bar === "day" && (
             <>
-              <p>Practice mode: the day’s {holds === "cause" ? "cause" : "story"} stays hidden {until}.</p>
+              <p>Practice mode: the day’s story stays hidden {until}.</p>
               {count}
               {show}
             </>
@@ -134,8 +135,8 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
             <>
               <p>
                 {holds === "why"
-                  ? <>Practice mode: why it mattered, and how this day’s moves fit its usual chain, stay hidden with the day’s story {until}.</>
-                  : <>Practice mode: how this day’s moves fit its usual chain stays hidden with the day’s story {until}.</>}
+                  ? <>Practice mode: why it mattered, and how this day’s moves fit its usual chain, stay hidden{withStory} {until}.</>
+                  : <>Practice mode: how this day’s moves fit its usual chain stays hidden{withStory} {until}.</>}
               </p>
               {count}
               {practise && <Link className="button button--outline" href={practise} prefetch={false} data-testid="practise-link">Name the usual moves first</Link>}

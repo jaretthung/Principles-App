@@ -189,6 +189,7 @@ export const FALLBACK_TEXT: Record<string, string> = {
   guard: "a spending or safety limit stopped the model",
   failed: "the model’s draft failed the checks",
   unreachable: "the model could not be reached",
+  guard_unread: "the month’s spending could not be read",
 };
 
 export interface Rendered {
@@ -541,6 +542,18 @@ export const RELATION_TEXT: Record<Relation, string | null> = {
 /** The label for a card's stored place in the day, or null: no driver that day, or a value missing or not known. */
 export const relationLabel = (r: unknown): string | null =>
   typeof r === "string" && Object.hasOwn(RELATION_TEXT, r) ? RELATION_TEXT[r as Relation] : null;
+
+/**
+ * What a brief written by code says in place of a cause, or null for the model's. It keeps to what is known for each
+ * stored reason (analyst nightly.py): nobody looked when the model was never asked, which is so on a day code writes
+ * by design (no reason), on incomplete data and when the month's spend could not be read. Any other reason can come
+ * after the model had searched, so there the page says only that none is given.
+ */
+export function noCause(r: Pick<Rendered, "written_by" | "fallback_reason">): string | null {
+  if (r.written_by !== "code") return null;
+  const looked = r.fallback_reason && !["incomplete", "guard_unread"].includes(r.fallback_reason);
+  return `${looked ? "No cause is given" : "No cause was looked for"}: this brief was written by code.`;
+}
 
 /** "Written by code, without the model, because …", for a brief the nightly writer wrote without the model. */
 export function writtenByCode(r: Pick<Rendered, "written_by" | "fallback_reason">): string | null {

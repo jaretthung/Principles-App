@@ -6,6 +6,7 @@ import {
   type CaseStudy, type Scale, type Unit,
 } from "@/lib/past-cases";
 import { ADDS_UP_TEXT } from "@/lib/swings";
+import { PAST_CASES_FAILED, failed } from "@/lib/summary";
 import { PastCasesSync } from "./PastCasesSync";
 import { PriceHistory } from "./PriceHistory";
 import { RowsTable } from "./RowsTable";
@@ -47,7 +48,7 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
 }) {
   const items = cases.items;
   const rootId = `${headingId}-root`;
-  const ruleBlock = (
+  const ruleBlock = cases.rule && (
     <details className="past-cases__rule">
       <summary>How these were chosen</summary>
       <p>{cases.rule}</p>
@@ -58,7 +59,7 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
     return (
       <section className="evidence past-cases" aria-labelledby={headingId} data-testid="past-cases">
         <h3 id={headingId}>Similar past days</h3>
-        <p className="quiet-line" data-testid="past-cases-note">{sentence(cases.note ?? "No similar past days were found")}</p>
+        <p className="quiet-line" data-testid="past-cases-note">{failed(cases) ? PAST_CASES_FAILED : sentence(cases.note ?? "No similar past days were found")}</p>
         {ruleBlock}
       </section>
     );

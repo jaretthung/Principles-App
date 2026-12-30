@@ -94,11 +94,16 @@ test("in practice mode a card's cause and its place in the day wait, on the tile
 });
 
 test("the cause under the move, and the link down to it, come and go with the practice switch", async ({ page }) => {
-  for (const [path, kind] of [["/days/2023-12-19?card=own-way-smh", "reported"], ["/days/2024-12-03?card=volume-ktos", "reading"]] as const) {
+  // A brief written by code gives no why to go down to: only what else happened, where something is listed.
+  for (const [path, kind, down] of [
+    ["/days/2023-12-19?card=own-way-smh", "reported", "Read why it moved"],
+    ["/days/2024-12-03?card=streak-jnj-200d", "by_code", "See what else happened that day"],
+    ["/days/2024-12-03?card=volume-ktos", "by_code", null],
+  ] as const) {
     await page.goto(path);
     const panel = page.getByTestId("detail-panel");
     const line = panel.getByTestId("cause-line");
-    const link = panel.getByRole("link", { name: "Read why it moved" });
+    const link = panel.getByRole("link", { name: /^(Read why it moved|See what else happened that day)$/ });
     const practice = panel.getByTestId("practice-switch");
     await expect(line).toHaveAttribute("data-kind", kind);
     await expect(practice).toHaveAttribute("aria-checked", "true");
@@ -106,7 +111,9 @@ test("the cause under the move, and the link down to it, come and go with the pr
     await expect(link).toHaveCount(0);
     await practice.click();
     await expect(line).toBeVisible();
-    await expect(link).toBeVisible();
+    if (down) await expect(link).toHaveText(down);
+    await expect(link).toHaveCount(down ? 1 : 0);
+    if (down) await expect(link).toBeVisible();
     await practice.click();
     await expect(line).toBeHidden();
     await expect(link).toHaveCount(0);
@@ -542,7 +549,8 @@ test("same-day candidates sit under their fixed label, and fund cards carry the 
 
   const fund = cards.find((x) => x.c.cause_candidates?.peer_note)!;
   await page.goto(`/days/${fund.date}?card=${fund.c.id}`);
-  await expect(page.getByTestId("detail-panel").getByTestId("peer-note")).toHaveText(fund.c.cause_candidates!.peer_note!);
+  await expect(page.getByTestId("detail-panel").getByTestId("peer-note")).toHaveText(
+    /^Also looked at the \d+ largest S&P 500 members in .+, for events of their own or a move among the day’s rarest\. They stand in for the fund’s own holdings, which aren’t stored\.$/);
 });
 
 test("a gap between SPY and its index today is a compact notice above the cards", async ({ page }) => {

@@ -70,10 +70,11 @@ test("an event opens in the panel by keyboard, with its own URL; Escape closes i
   const panel = page.getByTestId("detail-panel");
   await expect(panel).toBeVisible();
   await expect(page.locator("#panel-title")).toBeFocused();
-  // Practice mode is on: the chain waits with the day's story. The owner can record calls, so the bar says so.
+  // Practice mode is on: the chain waits, alone, since code wrote this day's story and it stays in view. The owner can
+  // record calls, so the bar says so.
   const bar = panel.getByTestId("why-bar");
   await expect(bar).toHaveAttribute("data-bar", "event");
-  await expect(bar).toContainText("Practice mode: how this day’s moves fit its usual chain stays hidden with the day’s story until you have called or shown every card, or choose to show it.");
+  await expect(bar).toContainText("Practice mode: how this day’s moves fit its usual chain stays hidden until you have called or shown every card, or choose to show it.");
   await expect(bar.getByTestId("why-left")).toContainText("cards still to call or show.");
   await expect(panel.getByTestId("event-outcome-detail")).toBeVisible();
   await bar.getByTestId("why-show").click();

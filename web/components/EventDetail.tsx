@@ -34,7 +34,7 @@ const JUDGED = ["fits", "against", "flat"];
  * (DAY_KEY): they say what today's moves are taken to mean. What the release is, how it came out and what the news
  * said happened stay in view: those are the facts a reader has before a call. A day with no cards holds nothing back.
  */
-export function EventDetail({ e, section, reading, sources = [], date, dayCards = [], canCall = true, cards = [], at, called = storedName, practise }: {
+export function EventDetail({ e, section, reading, sources = [], date, dayCards = [], canCall = true, cards = [], at, called = storedName, practise, noCause = false }: {
   e: EventExplainer; section: EventExplainers;
   /** The event as read with the written brief; the pack's own reading without one. */
   reading?: EventReading;
@@ -51,6 +51,8 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
   called?: Called;
   /** The event's practice page, offered beside "Show the explanation" while the chain is held back; none, no link. */
   practise?: string;
+  /** Code wrote the day's brief: its story is in view, so the bar names none that waits (components/WhyGate.tsx). */
+  noCause?: boolean;
 }) {
   const state = rowState(e);
   const g = e.glossary;
@@ -61,7 +63,7 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
   const why = !!r.words && r.words.why_it_mattered.map((x) => x.text).join("").trim() !== "";
   // The first part held back carries the bar; the rest wait quietly with it.
   const hold = (node: React.ReactNode, bar: boolean) => gated ? (
-    <WhyGate date={date!} revealKey={DAY_KEY} dayCards={dayCards} canCall={canCall}
+    <WhyGate date={date!} revealKey={DAY_KEY} dayCards={dayCards} canCall={canCall} noCause={noCause}
       bar={bar ? "event" : undefined} practise={bar ? practise : undefined} holds={why ? "why" : "chain"} focusId={bar ? (why ? "event-news" : "event-chain") : undefined}>
       {node}
     </WhyGate>

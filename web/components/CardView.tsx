@@ -5,7 +5,7 @@ import { eventOfCandidate } from "@/lib/day-links";
 import { eventHref } from "@/lib/events";
 import { COUNTED_DAYS, DRIVER_FIT_DAYS, cardAnchor, cardId, cardName, describe, flagIsOf, relationOf, subjectName, typeset } from "@/lib/describe";
 import { num, rarity, z, type Rarity } from "@/lib/format";
-import { CANDIDATE_LABEL, candidateSentence, candidatesOf, causeLine, moveText, plainText, rarityBadge, type CauseLine } from "@/lib/summary";
+import { CANDIDATES_FAILED, CANDIDATE_LABEL, candidateSentence, candidatesOf, causeLine, moveText, plainText, rarityBadge, type CauseLine } from "@/lib/summary";
 import { explanationFor } from "@/lib/explanation";
 
 import { Explanation } from "./Explanation";
@@ -35,7 +35,7 @@ export interface CardProps {
   card: Card;
   rank: number;
   status: BriefStatus;
-  written?: { card: WrittenCard; sources: WrittenSource[] };
+  written?: { card: WrittenCard; sources: WrittenSource[]; /** What stands in place of a cause in a brief written by code (lib/written.ts noCause). */ none?: string | null };
   withheld?: boolean;
   /** The pack's news section: a news-spike card cites where its coverage numbers come from. */
   news?: NewsCoverage | null;
@@ -102,9 +102,9 @@ export function CardTile({ card, rank, written, withheld = false, date, at, news
   const id = cardAnchor(card);
   const r = rarityOf(card);
   const name = cardName(card);
-  const line = causeLine(card, written?.card, withheld);
+  const line = causeLine(card, written?.card, withheld, written?.none);
   const relation = relationLabel(written?.card.relation_to_day);
-  const from = written && line.kind !== "candidate" && line.kind !== "none" ? reportedBy(written.card, written.sources) : null;
+  const from = written && (line.kind === "reported" || line.kind === "reading") ? reportedBy(written.card, written.sources) : null;
   return (
     <article className="tile card" id={id} aria-labelledby={`${id}-title`} data-card-id={cardId(card)}>
       <div className="card__head">
@@ -267,7 +267,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   const said = figureSaysIt(card);
   const whyId = `${id}-why`;
   const callId = `${id}-call`;
-  const line = causeLine(card, written?.card, withheld);
+  const line = causeLine(card, written?.card, withheld, written?.none);
   const between = Boolean(pack || card.past_cases || card.similar_trigger || call);
   // A call can be saved here only on the live site, by the owner, about a single fund or stock.
   const canRecord = Boolean(call && call.enabled && !call.readerOnly && call.target.instruments.length > 0);
@@ -326,7 +326,10 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         {between && (
           <div className="card__answer" data-testid="card-answer">
             <CauseLineView line={line} />
-            {line.kind !== "none" && <p className="card__answer-link"><WhyLink to={whyId} /></p>}
+            {line.kind === "by_code"
+              // No why down there: the link names what is, or there is none.
+              ? !!cands?.items.length && <p className="card__answer-link"><WhyLink to={whyId}>See what else happened that day</WhyLink></p>
+              : line.kind !== "none" && <p className="card__answer-link"><WhyLink to={whyId} /></p>}
           </div>
         )}
         {/* After the cause, which stays on a small phone's first screen: when the move came is what to hold the cause against. */}
@@ -366,14 +369,14 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
       {call && <div id={callId} className="card__call"><YourCall {...call} /></div>}
 
       {/* The answer. In practice mode its bar sits right under the call. */}
-      <WhyGate date={date} revealKey={cardId(card)} bar={canRecord ? "record" : "decide"} focusId={whyId} callId={callId}>
+      <WhyGate date={date} revealKey={cardId(card)} bar={canRecord ? "record" : "decide"} noCause={!!written?.none} focusId={whyId} callId={callId}>
         <section className="card__why" aria-labelledby={whyId} data-testid="card-why">
           <h3 id={whyId} className="card__why-head" tabIndex={-1}>Why it moved</h3>
           {written && (
             <p className="card__takeaway" data-testid="card-takeaway"><Segments segs={written.card.title} sources={written.sources} /></p>
           )}
           {written ? (
-            <WrittenWhy card={written.card} sources={written.sources} headingId={`${id}-why-written`} heading={false} />
+            <WrittenWhy card={written.card} sources={written.sources} headingId={`${id}-why-written`} heading={false} none={written.none} />
           ) : (
             <Explanation value={withheld ? { state: "held_back" } : explanationFor(cardId(card), status)} headingId={`${id}-why-slot`} about={name} heading={false} />
           )}
@@ -382,7 +385,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
           {cands && (
             <section className="candidates" aria-labelledby={`${id}-cands`} data-testid="cause-candidates">
               <h4 id={`${id}-cands`}>Also on this day</h4>
-              {cands.items.length === 0 && <p className="quiet-line">No same-day candidates were found.</p>}
+              {cands.items.length === 0 && <p className="quiet-line">{cands.failed ? CANDIDATES_FAILED : "No same-day candidates were found."}</p>}
               {cands.items.length > 0 && <ul>
                 {cands.items.map((it, k) => {
                   const e = eventOfCandidate(it, events);
@@ -404,7 +407,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
                 })}
               </ul>}
               {cands.more > 0 && <p className="quiet-line">{num(cands.more, 0)} more found, not listed.</p>}
-              {cands.peerNote && <p className="quiet-line" data-testid="peer-note">{cands.peerNote}</p>}
+              {cands.peers && <p className="quiet-line" data-testid="peer-note">{cands.peers}</p>}
             </section>
           )}
         </section>
@@ -455,7 +458,7 @@ function CauseLineView({ line }: { line: CauseLine }) {
     <p className={`card__cause card__cause--${line.kind}`} data-testid="cause-line" data-kind={line.kind}>
       {line.kind === "none" ? (
         <span className="card__cause-label">{line.label}</span>
-      ) : (
+      ) : line.kind === "by_code" ? line.text : (
         <>
           <span className="card__cause-label">{line.label}:</span>{" "}
           {line.kind === "candidate" ? line.text : plainText(line.segs)}

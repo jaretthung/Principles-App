@@ -6,7 +6,7 @@ import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
 import { monthLabel, num, shortDate, vsChanceShort } from "@/lib/format";
 import type { BriefSummary, Verdict } from "@/lib/types";
-import { STATUS_TEXT, VERDICT } from "@/lib/verdict";
+import { STATUS_TEXT, VERDICT, WRITTEN_BY_CODE, WRITTEN_CHECKED } from "@/lib/verdict";
 import { VerdictMark } from "@/components/VerdictMark";
 import { ScrollBox } from "@/components/ScrollBox";
 import { BAR_SCALE, SpyMove } from "@/components/DayRow";
@@ -37,6 +37,10 @@ function byMonth(rows: BriefSummary[]): [string, BriefSummary[]][] {
   }
   return [...groups.entries()];
 }
+
+/** What a screen reader hears of the day's brief. One that code wrote holds no explanation, so none is called checked. */
+const briefHeard = (d: BriefSummary) =>
+  d.status !== "validated" || !d.byCode ? STATUS_TEXT[d.status] : d.byCode === "in_place" ? WRITTEN_BY_CODE : WRITTEN_CHECKED;
 
 export default async function DaysPage({ searchParams }: { searchParams: Promise<{ verdict?: string }> }) {
   const { verdict: raw } = await searchParams;
@@ -107,7 +111,9 @@ export default async function DaysPage({ searchParams }: { searchParams: Promise
                       <Link className="day-link" href={hrefFor({ kind: "day", date: d.date })} aria-label={`${shortDate(d.date)}, ${d.date.slice(0, 4)}`}>
                         {shortDate(d.date)}
                       <LinkPending /></Link>
-                      {d.status !== "stats_only" && <span className="visually-hidden">, {STATUS_TEXT[d.status]}</span>}
+                      {d.status !== "stats_only" && (
+                        <span className="visually-hidden">, {briefHeard(d)}</span>
+                      )}
                       {/* On a phone the verdict sits under the date; its column holds it on wider screens. */}
                       <span className="narrow-only days__verdict"><VerdictMark verdict={d.verdict} /></span>
                     </th>

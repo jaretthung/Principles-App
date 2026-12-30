@@ -153,15 +153,17 @@ describe("the cause line", () => {
     expect(list.match(/Same-day candidate, not confirmed:/g)).toHaveLength(3);
     expect(panel).toContain("2 more found, not listed.");
     expect(panel).not.toMatch(/\b(because|caused|driven by)\b/i);
-    expect(panel).not.toContain('data-testid="peer-note"');
+    expect(panel).toContain("Also looked at 4 other S&amp;P 500 members in Semiconductors, for events of their own or a move among the day’s rarest.");
   });
 
   it("a fund card shows its peer note", () => {
-    const note = "Peers are the sector’s largest S&P 500 members, standing in for the fund’s holdings, which are not stored.";
+    // The pack's own half sentence, as stored: the page says it whole, from the fields beside it.
+    const note = "the largest S&P 500 members in Health Care by index weight, standing in for the fund's holdings, which are not stored";
     const card = withCands({ items: [release], more: 0, peers_by: "fund_sector", peer_group: "Health Care", peers: 10, peer_note: note });
     const panel = renderToStaticMarkup(<CardDetail card={card} rank={1} status="stats_only" date="2023-12-19" />);
     expect(panel).toContain('data-testid="peer-note"');
-    expect(panel).toContain("standing in for the fund’s holdings");
+    expect(panel).toContain("Also looked at the 10 largest S&amp;P 500 members in Health Care, for events of their own or a move among the day’s rarest. They stand in for the fund’s own holdings, which aren’t stored.");
+    expect(panel).not.toContain(note.replaceAll("&", "&amp;").slice(0, 40));
   });
 
   it("an empty, malformed or older-shaped field renders nothing", () => {

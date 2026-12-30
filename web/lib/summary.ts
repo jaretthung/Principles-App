@@ -96,7 +96,7 @@ export const CANDIDATE_LABEL = "Same-day candidate, not confirmed";
  * The candidates a card carries, read defensively: null for older packs and
  * any other shape; a list (perhaps empty) when the pack looked and says so.
  */
-export function candidatesOf(card: Card): { items: CandidateItem[]; more: number; peerNote?: string } | null {
+export function candidatesOf(card: Card): { items: CandidateItem[]; more: number; failed: boolean; peers: string | null } | null {
   const c = (card as { cause_candidates?: unknown }).cause_candidates;
   if (!c || typeof c !== "object" || !Array.isArray((c as CardCandidates).items)) return null;
   const cc = c as CardCandidates;
@@ -104,8 +104,36 @@ export function candidatesOf(card: Card): { items: CandidateItem[]; more: number
   return {
     items,
     more: typeof cc.more === "number" && cc.more > 0 ? cc.more : 0,
-    peerNote: typeof cc.peer_note === "string" && cc.peer_note.trim() ? cc.peer_note : undefined,
+    failed: failed(cc),
+    peers: peersText(cc),
   };
+}
+
+/** A step of the night that failed is stored with no items and its error: nothing was looked at, so nothing was found out. */
+export const failed = (step: { error?: unknown }): boolean => typeof step.error === "string" && step.error !== "";
+
+export const CANDIDATES_FAILED = "The search for other events and moves did not finish for this day. None listed does not mean there were none.";
+export const PAST_CASES_FAILED = "The search for similar past days did not finish for this day. None shown does not mean there were none.";
+
+/**
+ * Which other companies were looked at, and for what, from the stored fields alone (analyst candidates.py peers()):
+ * a stock's are S&P 500 members of its industry, or of its sector where no industry is stored, without those grouped
+ * on its own card or held back that day (so never "the others"); a sector
+ * or industry fund's are the largest members of what it stands for. Null when none were looked at.
+ */
+export function peersText(c: Pick<CardCandidates, "peers" | "peers_by" | "peer_group">): string | null {
+  const n = c.peers, group = typeof c.peer_group === "string" ? c.peer_group.trim() : "";
+  if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || !group) return null;
+  const members = n === 1 ? "S&P 500 member" : "S&P 500 members";
+  const sought = `for ${n === 1 ? "an event of its own" : "events of their own"} or a move among the day’s rarest`;
+  if (c.peers_by === "industry" || c.peers_by === "sector") {
+    return `Also looked at ${n === 1 ? "one" : num(n, 0)} other ${members} in ${group}, ${sought}.`;
+  }
+  if (c.peers_by === "fund_industry" || c.peers_by === "fund_sector") {
+    return `Also looked at the ${n === 1 ? "" : `${num(n, 0)} `}largest ${members} in ${group}, ${sought}. `
+      + `${n === 1 ? "It stands" : "They stand"} in for the fund’s own holdings, which aren’t stored.`;
+  }
+  return null;
 }
 
 /**
@@ -150,6 +178,8 @@ export type CauseLine =
   | { kind: "reported"; label: string; segs: Segment[] }
   | { kind: "reading"; label: string; segs: Segment[] }
   | { kind: "candidate"; label: string; text: string }
+  /** Code wrote the brief: a sentence saying so (lib/written.ts noCause), under no label that says somebody read or looked. */
+  | { kind: "by_code"; text: string }
   | { kind: "none"; label: string };
 
 /** Segments without their citation marks: the closed line is a pointer, the open card cites. */
@@ -167,8 +197,10 @@ export function withoutCitations(segs: Segment[]): Segment[] {
  * The cause line of a closed card. In order: the written brief's reported
  * cause; its reading, under its own label; a code-only candidate, under the
  * fixed label; the brief's own "no cause found"; else "No explanation yet".
+ * A brief written by code has no cause to tell, and its line (`noCause`) says that alone.
  */
-export function causeLine(card: Card, written?: WrittenCard, withheld = false): CauseLine {
+export function causeLine(card: Card, written?: WrittenCard, withheld = false, noCause: string | null = null): CauseLine {
+  if (written && noCause) return { kind: "by_code", text: noCause };
   if (written && written.reported.length > 0) {
     return { kind: "reported", label: "Reported", segs: withoutCitations(written.reported) };
   }
