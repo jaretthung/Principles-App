@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * Wait until nothing on the page is moving. An animation can be cancelled while it is waited for, and its `finished`
@@ -19,3 +19,21 @@ export const settled = (page: Page) => page.evaluate(async () => {
     if (running().length === 0) return;
   }
 });
+
+/**
+ * Wait until the page's code holds this part of it. A test that changes a page's words does this first, on the very part
+ * it changes: code that arrives later finds words the server never sent, and draws the page's own again. Nothing on
+ * screen says when it has come. React marks an element as it takes it over, after all that is inside it; two more frames
+ * let what it does on arriving be done.
+ */
+export const codeHolds = async (part: Locator) => {
+  await expect.poll(() => part.evaluate((e) => Object.keys(e).some((k) => k.startsWith("__reactFiber"))), { message: "the page's code has arrived" }).toBe(true);
+  await part.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+};
+/**
+ * After the last look: the part still says what the test made it say, every word put in and none taken out back again.
+ * Else the looks before it were at the page's own words, and a green there says nothing.
+ */
+export const wordsHold = async (part: Locator, said: string | null) => {
+  expect.soft(await part.textContent(), "the words this test put in the page are still there").toBe(said);
+};

@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import { largeText } from "./card-bar";
-import { settled } from "./settled";
+import { codeHolds, settled, wordsHold } from "./settled";
 import { glossaryEntries } from "@/lib/glossary";
 
 test.beforeEach(({}, info) => {
@@ -60,6 +60,7 @@ for (const word of ["Today", "Latest day"]) {
     await page.goto("/days");
     await settled(page);
     const links = page.getByTestId("site-nav").getByRole("link");
+    await codeHolds(links.nth(1));
     await links.nth(1).evaluate((l, w) => { l.firstChild!.nodeValue = w; }, word);
     await expect(links.nth(1)).toHaveText(word);
     for (const percent of [100, 125, 150, 200]) {
@@ -77,6 +78,7 @@ for (const word of ["Today", "Latest day"]) {
         };
       });
       expect(bar, `${percent}%`).toEqual({ words: 5, overlapping: [], roomAtTheFoot: 0, lastWhole: true, thumb: true });
+      await wordsHold(links.nth(1), word);
     }
   });
 }
@@ -113,12 +115,14 @@ for (const own of [true, false]) {
     await page.goto("/days/2024-10-11?card=size-acn");
     await settled(page);
     const row = page.getByTestId("facts-beside");
-    await row.evaluate((dl) => {
+    await codeHolds(row);
+    const said = await row.evaluate((dl) => {
       for (const [i, name] of ["GOOGL", "S&P 500", "Communication Services"].entries()) {
         const [dt, dd] = [...dl.children[i]!.children];
         dt!.firstChild!.textContent = name;
         dd!.innerHTML = '\u221212.34%<span class="facts__usual">under 0.1 times its usual daily swing</span>';
       }
+      return dl.textContent;
     });
     for (const px of [16, 18, 20, 24, 32]) {
       if (cdp) await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } });
@@ -146,6 +150,7 @@ for (const own of [true, false]) {
         }, px), { message: `${px}px text, ${width}px wide` }).toEqual({ over: [], uneven: false, rows: px > 16 ? null : 1 });
       }
       expect.soft(await panelOver(page), `the panel at ${px}px text`).toBe(0);
+      await wordsHold(row, said);
     }
   });
 }
@@ -158,7 +163,8 @@ for (const own of [true, false]) for (const [card, figure] of [["2024-10-11?card
     await settled(page);
     const points = page.getByTestId("timing-so-far");
     await expect(points.getByRole("definition")).toHaveCount(card.includes("own-way") ? 4 : 5);
-    await points.evaluate((e, f) => e.querySelectorAll("dd").forEach((d) => { d.textContent = f; }), figure);
+    await codeHolds(points);
+    const said = await points.evaluate((e, f) => { e.querySelectorAll("dd").forEach((d) => { d.textContent = f; }); return e.textContent; }, figure);
     for (const px of [16, 18, 20, 24, 32]) {
       if (cdp) await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } });
       else await largeText(page, (px / 16) * 100);
@@ -175,6 +181,7 @@ for (const own of [true, false]) for (const [card, figure] of [["2024-10-11?card
         }), { message: `${card}, ${px}px text, ${width}px wide` }).toEqual([]);
       }
       expect.soft(await panelOver(page), `the panel of ${card} at ${px}px text`).toBe(0);
+      await wordsHold(points, said);
     }
   });
 }
@@ -389,13 +396,18 @@ for (const own of [true, false]) {
       const boxes = panel.getByRole("region", { name });
       for (const box of await boxes.all()) expect.soft(await standing(box), `${ref} at 412px`).toMatchObject(whole);
       if (ref !== "events") continue;
+      for (const box of await boxes.all()) await codeHolds(box);
       // Every column with a signed figure, as a day after the release has them: this day's rows leave some without one.
-      const filled = await boxes.evaluateAll((all) => all.flatMap((b) => [...b.querySelectorAll("tbody td")]).filter((c) => c.textContent === "n/a").map((c) => { c.textContent = "−0.80%"; }).length);
+      const { filled, said } = await boxes.evaluateAll((all) => ({
+        filled: all.flatMap((b) => [...b.querySelectorAll("tbody td")]).filter((c) => c.textContent === "n/a").map((c) => { c.textContent = "−0.80%"; }).length,
+        said: all.map((b) => b.textContent),
+      }));
       expect(filled, "cells without a figure").toBeGreaterThan(0);
       for (let width = 390; width <= 480; width += 5) {
         await page.setViewportSize({ width, height: 700 });
         for (const [i, box] of (await boxes.all()).entries()) expect.soft(await standing(box), `reactions ${i + 1}, every figure in, at ${width}px`).toMatchObject(whole);
       }
+      for (const [i, box] of (await boxes.all()).entries()) await wordsHold(box, said[i]!);
     }
   });
 }
@@ -416,11 +428,13 @@ for (const own of [true, false]) for (const { path, box: name, room, wide } of L
       await settled(page);
       if (!cdp) await largeText(page, (px / 16) * 100);
       const box = page.getByRole("region", { name, exact: true }).and(page.locator(".rows")); // not the section of that name
+      await codeHolds(box);
       // The widest figures the data can hold: signed, two digits before the point.
-      await box.evaluate((b, wide) => {
+      const said = await box.evaluate((b, wide) => {
         for (const [at, words] of Object.entries(wide)) for (const e of b.querySelectorAll(at)) e.textContent = words;
         for (const e of b.querySelectorAll("tbody .visually-hidden")) e.remove(); // words no eye sees can't be cut
         for (const e of b.querySelectorAll(".days__flags")) e.firstChild!.textContent = "128";
+        return b.textContent;
       }, wide);
       const seen = new Set<boolean>(), wrong: unknown[] = [];
       for (let width = 320; width <= 640; width += 10) {
@@ -434,6 +448,7 @@ for (const own of [true, false]) for (const { path, box: name, room, wide } of L
         if (width === 320) expect.soft(now.blocks, `${name} on a 320px phone at ${px}px`).toBe(288 / px < room);
       }
       expect.soft(wrong, `${name} at ${px}px`).toEqual([]);
+      await wordsHold(box, said);
       if (px === 24) expect.soft([...seen].sort(), "both forms are looked at").toEqual([false, true]);
     }
   });
@@ -476,10 +491,12 @@ test("a first visit drawn in the stand-in letters: no list's columns run out of 
     await settled(page);
     await largeText(page, (px / 16) * 100);
     const box = page.getByRole("region", { name, exact: true }).and(page.locator(".rows"));
-    await box.evaluate((b, wide) => {
+    await codeHolds(box);
+    const said = await box.evaluate((b, wide) => {
       for (const [at, words] of Object.entries(wide)) for (const e of b.querySelectorAll(at)) e.textContent = words;
       for (const e of b.querySelectorAll("tbody .visually-hidden")) e.remove();
       for (const e of b.querySelectorAll(".days__flags")) e.firstChild!.textContent = "128";
+      return b.textContent;
     }, wide);
     expect(await page.evaluate(() => document.fonts.check("16px sourceSans3")), "the site's own letters").toBe(false);
     const beside = 320 - (await box.evaluate((b) => b.clientWidth)); // the page's own margins
@@ -492,6 +509,7 @@ test("a first visit drawn in the stand-in letters: no list's columns run out of 
       if (now.scrolls || now.cut.length) wrong.push({ width, needs: `${(await box.evaluate((b) => b.scrollWidth) / px).toFixed(2)}rem, room ${room}rem`, ...now });
     }
     expect.soft(wrong, `${name} at ${px}px`).toEqual([]);
+    await wordsHold(box, said);
     expect.soft([...seen], `${name} at ${px}px: the columns are looked at`).toContain(false);
   }
 });
@@ -512,11 +530,13 @@ test("at the usual text size the longest badge takes a second line on a small ph
       expect(own.count).toBeGreaterThan(1);
       expect(own.lines, `the page's own badges, a line each${sign && ', the "≈" wide'}, at ${width}px: ${own.widest}`).toEqual([1]);
     }
-    await box.evaluate((b, [part, words]) => {
+    await codeHolds(box);
+    const said = await box.evaluate((b, [part, words]) => {
       for (const e of b.querySelectorAll(part)) e.textContent = words;
       for (const e of b.querySelectorAll(".spy__value")) e.textContent = "−12.34%";
       for (const e of b.querySelectorAll(".days__chance")) e.textContent = "12 by chance";
       for (const e of b.querySelectorAll(".days__flags")) e.firstChild!.textContent = "128";
+      return b.textContent;
     }, [part, words] as const);
     const now = await standing(box);
     expect.soft({ blocks: now.blocks, scrolls: now.scrolls, cut: now.cut }, at).toEqual({ blocks: false, scrolls: false, cut: [] });
@@ -537,6 +557,7 @@ test("at the usual text size the longest badge takes a second line on a small ph
     });
     expect(rows.length).toBeGreaterThan(3);
     for (const r of rows) expect.soft(r, at).toEqual({ figure: 1, count: 1, clear: true });
+    await wordsHold(box, said);
   }
 });
 
@@ -557,16 +578,20 @@ const figureTable = async (page: Page, id: string) => {
   return box;
 };
 // The widest figures the data can hold: signed, two digits before the point, a count over ten years of days.
-const widest = (table: Locator) => table.evaluate((b) => {
-  const say = (at: string, words: string) => { for (const e of b.querySelectorAll(at)) (e.firstChild!.nodeType === 3 ? e.firstChild! : e).textContent = words; };
-  for (const c of b.querySelectorAll("[data-testid=returns-table] td.n:not(.unusual)")) c.firstChild!.textContent = "−12.34";
-  for (const c of b.querySelectorAll(".unusual > [aria-hidden]")) c.firstChild!.textContent = "1,449 of 2,519";
-  say(".unusual__ret", "−12.34%");
-  for (const c of b.querySelectorAll(".sens > [aria-hidden]")) if (c.querySelector(".sens__r2")) c.firstChild!.textContent = "−12.34";
-  for (const e of b.querySelectorAll(".sens__r2")) e.innerHTML = "<span>r² 0.99,</span> <span>n = 120</span>";
-  // Words no eye sees can't be cut: here the unit stands in the head, and beside a figure for a screen reader only.
-  for (const e of b.querySelectorAll("tbody :is(.visually-hidden, .funds__u)")) e.remove();
-});
+const widest = async (table: Locator) => {
+  await codeHolds(table);
+  return table.evaluate((b) => {
+    const say = (at: string, words: string) => { for (const e of b.querySelectorAll(at)) (e.firstChild!.nodeType === 3 ? e.firstChild! : e).textContent = words; };
+    for (const c of b.querySelectorAll("[data-testid=returns-table] td.n:not(.unusual)")) c.firstChild!.textContent = "−12.34";
+    for (const c of b.querySelectorAll(".unusual > [aria-hidden]")) c.firstChild!.textContent = "1,449 of 2,519";
+    say(".unusual__ret", "−12.34%");
+    for (const c of b.querySelectorAll(".sens > [aria-hidden]")) if (c.querySelector(".sens__r2")) c.firstChild!.textContent = "−12.34";
+    for (const e of b.querySelectorAll(".sens__r2")) e.innerHTML = "<span>r² 0.99,</span> <span>n = 120</span>";
+    // Words no eye sees can't be cut: here the unit stands in the head, and beside a figure for a screen reader only.
+    for (const e of b.querySelectorAll("tbody :is(.visually-hidden, .funds__u)")) e.remove();
+    return b.textContent;
+  });
+};
 const heads = (box: Locator) => box.locator("thead th.n").evaluateAll((all) => all.filter((h) => h.checkVisibility()).length);
 for (const own of [true, false]) for (const { query, id, columns } of FIGURE_TABLES) {
   test(`no fund's figure is cut at any width where a table shows all its columns or one, ${id} ${query || "as it opens"}, ${own ? "by the browser's own text size" : "with the page's text enlarged"}`, own ? { tag: "@cdp" } : {}, async ({ page }) => {
@@ -579,7 +604,7 @@ for (const own of [true, false]) for (const { query, id, columns } of FIGURE_TAB
       await settled(page);
       if (!cdp) await largeText(page, (px / 16) * 100);
       const table = await figureTable(page, id), switches = table.getByTestId("column-switch");
-      await widest(table);
+      const said = await widest(table);
       const seen = new Set<number>(), wrong: unknown[] = [];
       // Every 20px; the first windows that give the table room for all its columns, the page's own margins taken in; and where
       // a fund's own n goes back to one line.
@@ -598,6 +623,7 @@ for (const own of [true, false]) for (const { query, id, columns } of FIGURE_TAB
         if (now.scrolls || now.cut.length || over.length || shown !== (fits ? columns : 1) || links === fits) wrong.push({ width, fits, shown, links, over, ...now });
       }
       expect.soft(wrong, `${id} ${query} at ${px}px`).toEqual([]);
+      await wordsHold(table, said);
       // At the usual size no phone has the switch; in larger text both forms are looked at.
       expect.soft([...seen].sort(), `${id} ${query} at ${px}px`).toEqual(px === 16 ? [columns] : [1, columns]);
     }
@@ -640,7 +666,7 @@ for (const { query, id, columns } of FIGURE_TABLES) {
       expect(await page.evaluate(() => document.fonts.check("16px sourceSans3")), "the site's own letters").toBe(false);
       expect.soft(await boldFace(page), "the stand-in's bold face").toBe("loaded");
       const table = await figureTable(page, id), scroll = table.locator(".table-scroll");
-      await widest(table);
+      const said = await widest(table);
       // The narrowest windows with room for all its columns: at the usual size a 320px phone is one.
       let from = 320;
       for (let i = 0; i < 3; i++) {
@@ -657,6 +683,7 @@ for (const { query, id, columns } of FIGURE_TABLES) {
         if (now.scrolls || now.cut.length || shown !== columns) wrong.push({ width, shown, needs: `${(await scroll.evaluate((b) => b.scrollWidth) / px).toFixed(2)}rem, room ${(columnsRoom(px) / px).toFixed(2)}rem`, heads: await headWidths(table, px), ...now });
       }
       expect.soft(wrong, `${id} ${query} at ${px}px`).toEqual([]);
+      await wordsHold(table, said);
       if (id !== "sens-table" || px !== 16) continue;
       // Only told, after all that is judged.
       console.log(`the four drivers in the stand-in letters, ${test.info().project.name}: ${await sensReading(table, px)}`);
@@ -800,8 +827,10 @@ test("on a tablet no column of the list of days is out of sight", async ({ page 
   await page.goto("/days");
   await settled(page);
   const box = page.getByRole("region", { name: "Trading days", exact: true });
-  await box.evaluate((b, wide) => {
+  await codeHolds(box);
+  const said = await box.evaluate((b, wide) => {
     for (const [at, words] of Object.entries(wide)) for (const e of b.querySelectorAll(at)) e.textContent = words;
+    return b.textContent;
   }, { ".spy__value": "−12.34%", ".day-link": "Wed, May 15", ".days__chance": "12 by chance", "td:last-child": "about the same" });
   const wrong: unknown[] = [], columns: Record<number, number> = {};
   for (let width = 641; width <= 961; width += 5) {
@@ -811,6 +840,7 @@ test("on a tablet no column of the list of days is out of sight", async ({ page 
     if (now.blocks || now.scrolls || now.cut.length) wrong.push({ width, ...now });
   }
   expect(wrong).toEqual([]);
+  await wordsHold(box, said);
   expect([columns[641], columns[961]], "a phone's three columns, then all six").toEqual([3, 6]);
 });
 
@@ -944,9 +974,7 @@ test("a bottom menu the reader has moved before the page's code arrives stays wh
   await list.evaluate((ul) => { ul.scrollLeft = 200; });
   expect(await list.evaluate((ul) => ul.scrollLeft)).toBe(200);
   release();
-  // The code has arrived once React holds the row.
-  await expect.poll(() => list.evaluate((ul) => Object.keys(ul).some((k) => k.startsWith("__reactFiber")))).toBe(true);
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await codeHolds(list);
   expect(await list.evaluate((ul) => ul.scrollLeft)).toBe(200);
 });
 
@@ -957,8 +985,9 @@ const openTermAt = async (page: Page, id: string, share: number, words?: readonl
   const panel = page.getByTestId("detail-panel");
   await expect(page.locator("dialog.detail:modal")).toHaveCount(1); // the page's code opens the card anew, and a pop-up open by then closes
   const term = panel.locator(`[data-term-id="${id}"]`).first();
-  if (words) await term.evaluate((b, [short, read]) => {
-    const p = document.getElementById(b.getAttribute("popovertarget")!)!;
+  const own = page.locator(`[id="${await term.getAttribute("popovertarget")}"]`);
+  if (words) await codeHolds(own);
+  if (words) await own.evaluate((p, [short, read]) => {
     p.querySelector(".gloss-pop__short")!.textContent = short!;
     p.querySelector(".gloss-pop__read")!.textContent = read!;
   }, words);
@@ -1025,6 +1054,8 @@ for (const [width, height] of [[667, 375], [844, 390], [932, 430], [1280, 600]] 
       // The longest entry there is, whichever term is opened.
       const { term, pop } = await openTermAt(page, id, share, LONGEST);
       expect.soft(await inPop(pop), `${id} at ${share}`).toEqual(IN_REACH);
+      await wordsHold(pop.locator(".gloss-pop__short"), LONGEST[0]!);
+      await wordsHold(pop.locator(".gloss-pop__read"), LONGEST[1]!);
       await page.keyboard.press("Escape");
       await expect(pop).toHaveCount(0);
       await expect(term).toBeFocused();
