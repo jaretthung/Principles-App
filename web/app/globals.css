@@ -1069,7 +1069,17 @@ thead th.n { white-space: normal; }
   border-top: 1px solid var(--rule);
   padding-top: var(--space-3);
 }
-.evidence > * + * { margin-top: var(--space-2); }
+.evidence > * + *,
+.fold > * + * { margin-top: var(--space-2); }
+.evidence > .plain-list { margin-top: var(--space-2); }
+/* The detail of a block whose short form stands above it: one line, a full tap target, the browser's own triangle. */
+.fold > summary {
+  cursor: pointer;
+  color: var(--accent);
+  width: fit-content;
+  padding-block: var(--space-2);
+  min-height: 44px;
+}
 .evidence h3 { font-size: var(--step-0); font-weight: 650; margin: 0; line-height: 1.3; }
 
 /* A chart track: marks are positioned in % of its width, from a zero line. */

@@ -9,7 +9,7 @@ import caseStudiesFixture from "@/fixtures/case-studies.json";
 import type { Card, PastCase, PastCases as Cases, PriceHistory } from "@/lib/types";
 import {
   CAUSE_STATE_TEXT, PLOT, caseKey, causeState, drawsHistory, endOf, eventLine, fundLine, moveLine, outcomeLines, outcomeWords, pathOf,
-  relationText, scaleFor, selectedIndex, sessionText, tickText, valueText, whenText, historyScale, logTicks, historyPath,
+  casesLine, relationText, scaleFor, selectedIndex, sessionText, tickText, valueText, whenText, historyScale, logTicks, historyPath,
   markerCaseKey, marksOn, ofLatest, shareText, citedText, researchedCause, researchedLine, type CaseStudy,
 } from "@/lib/past-cases";
 import { CASE_STUDY_SELECT, selectRow } from "@/lib/case-studies";
@@ -42,9 +42,23 @@ describe("past cases: words", () => {
   });
 
   it("says how a case relates to today's instrument", () => {
-    expect(relationText({ relation: "own", group: null })).toBe("same stock");
+    expect(relationText({ relation: "own", group: null })).toBe("its own past day");
     expect(relationText({ relation: "industry_peer", group: "Semiconductors" })).toBe("industry peer, Semiconductors");
     expect(relationText({ relation: "fund_stand_in", group: "XLV" })).toBe("a large holding of the XLV fund");
+  });
+
+  it("says whose days they are, so another company's day is never taken for the card's own", () => {
+    const of = (...relations: string[]) => relations.map((relation) => ({ relation }));
+    const line = (ticker: string | null, ...relations: string[]) => casesLine(of(...relations), ticker, "2026-11-24");
+    expect(line("TXN", "own", "own", "own", "industry_peer", "industry_peer", "sector_peer"))
+      .toBe("6 past days with a move like the one on Nov 24, 2026: 3 of TXN’s own and 3 of other stocks.");
+    expect(line("TXN", "own", "sector_peer")).toBe("2 past days with a move like the one on Nov 24, 2026: 1 of TXN’s own and 1 of another stock.");
+    expect(line("XLV", "own", "fund_stand_in", "fund_stand_in")).toBe("3 past days with a move like the one on Nov 24, 2026: 1 of XLV’s own and 2 of its large holdings.");
+    expect(line("LQD", "own", "own")).toBe("2 past days of LQD’s own with a move like the one on Nov 24, 2026.");
+    expect(line("LQD", "own")).toBe("1 past day of LQD’s own with a move like the one on Nov 24, 2026.");
+    expect(line("TXN", "industry_peer", "sector_peer")).toBe("2 past days of other stocks with a move like the one on Nov 24, 2026.");
+    expect(line("TXN", "industry_peer")).toBe("1 past day of another stock with a move like the one on Nov 24, 2026.");
+    expect(line("XLV", "fund_stand_in")).toBe("1 past day of a large holding of the XLV fund with a move like the one on Nov 24, 2026.");
   });
 
   it("an old case with no event is not known, never no event", () => {
@@ -287,7 +301,7 @@ describe("past cases: the section", () => {
     expect(html).not.toContain('data-testid="case-fund"');
     // The whole case, down to its path in numbers.
     expect(text(/<section class="pc-detail".*?<\/section>/.exec(html)![0]).split(" The path in numbers")[0]!.trim()).toBe(
-      "TXN, Wednesday, January 24, 2018 Past case, researched later with hindsight. Same stock. "
+      "TXN, Wednesday, January 24, 2018 Past case, researched later with hindsight. Its own past day. "
       + "Fell 3.00%, 4.0 times its usual daily swing; the whole market moved hard that day, and SPY traded away from its index, "
       + `so net of the index it was ${MINUS}2.95%. `
       + "SPY closed 0.67% below the S&P 500 on 2018-01-24 (SPY -0.72%, index -0.05%) "
@@ -533,5 +547,75 @@ describe("the chart's marks and the days counted under it: two numbers, each sai
     for (const marked of [undefined, 21]) {
       expect(line(t, marked)).toMatch(new RegExp(`: 22 past days counted since 2002, the latest of them on Nov 5, 2026\\. A day ${LEFT_OUT}$`));
     }
+  });
+});
+
+describe("the two folds: what a reader must not miss stands outside them", () => {
+  const packs = [...days.map((d) => ({ date: d.date, cards: d.data_pack.cards })), { date: "2026-11-24", cards: realCards }];
+  const all = packs.flatMap(({ date, cards }) => cards.filter((c) => c.past_cases || c.similar_trigger).map((c) => ({ date, c })));
+  const html = (date: string, c: Card, caseParam?: string) =>
+    renderToStaticMarkup(<CardView card={c} rank={1} status="stats_only" date={date} caseParam={caseParam} />);
+  /** The card with every fold shut: its line stays, what is inside goes. */
+  const shut = (h: string) => {
+    let out = "", depth = 0, last = 0;
+    for (const m of h.matchAll(/<details\b[^>]*>|<\/details>/g)) {
+      if (depth === 0) out += h.slice(last, m.index);
+      if (m[0].startsWith("<details")) {
+        if (depth++ === 0) out += /<summary[^>]*>.*?<\/summary>/s.exec(h.slice(m.index))![0];
+      } else depth--;
+      last = m.index! + m[0].length;
+    }
+    return text(out + h.slice(last));
+  };
+
+  it("every warning about the whole, on every stored card, without opening anything", () => {
+    const seen = { cases: 0, own: 0, mixed: 0, few: 0, enough: 0, context: 0 };
+    for (const { date, c } of all) {
+      const open = shut(html(date, c));
+      const items = c.past_cases?.items.length ?? 0;
+      if (items > 0) {
+        seen.cases++;
+        const own = c.past_cases!.items.filter((x) => x.ticker === c.ticker).length;
+        const said = /(\d+) past days?( of \S+’s own)? with a move like the one on [A-Z][a-z]{2} \d+, \d{4}(?:: (\d+) of \S+’s own and (\d+) of (?:other stocks|another stock|its large holdings?))?\. (?:Each|It) is/.exec(open)!;
+        expect(said, `${c.id}: ${open.slice(0, 300)}`).not.toBeNull();
+        expect(Number(said[1]), c.id).toBe(items);
+        if (own === items) { seen.own++; expect(said[2], c.id).toBe(` of ${c.ticker}’s own`); expect(said[3], c.id).toBeUndefined(); }
+        else { seen.mixed++; expect([Number(said[3]), Number(said[4])], c.id).toEqual([own, items - own]); }
+        expect(open, c.id).toMatch(/(Each|It) is one case: not a rate and not a forecast\./);
+        expect(open, c.id).toMatch(/(They are|It is) not picked for being closest in size/);
+        expect(open, c.id).toMatch(items === 1
+          ? /See the case: any event that day, its path, and what came next/
+          : new RegExp(`See the ${items} cases: any event on those days, their paths, and what came next`));
+      }
+      const t = c.similar_trigger;
+      if (!t) continue;
+      if (t.relation === "context") { seen.context++; expect(open, c.id).toContain("which is not what was flagged."); }
+      if (t.n_matches! < 10) {
+        seen.few++;
+        expect(open, c.id).toMatch(new RegExp(`Only ${t.n_matches} past cases?\\. Too few to lean on`));
+        expect(open, c.id).not.toMatch(/, higher in/);
+      } else {
+        seen.enough++;
+        expect(open, c.id).toMatch(/After 1 trading day, higher in .* After 5 trading days, higher in .* After 20 trading days/);
+        expect(open, c.id).toContain("A small gap from all days can be chance alone.");
+        expect(open, c.id).not.toMatch(/After 60 trading days|Median/);
+      }
+    }
+    expect(Object.values(seen).every((n) => n > 1), JSON.stringify(seen)).toBe(true);
+  });
+
+  it("the content is in the page from the server, folded and closed", () => {
+    for (const { date, c } of all) {
+      const h = html(date, c);
+      expect(h.includes('class="fold"'), c.id).toBe(Boolean(c.past_cases?.items.length || c.similar_trigger));
+      expect(h, c.id).not.toMatch(/<details class="fold"[^>]* open=/);
+      if (c.past_cases?.items.length) expect(h.match(/data-testid="case-detail"/g), c.id).toHaveLength(c.past_cases.items.length);
+    }
+  });
+
+  it("an address naming one of the cases opens their fold; one naming no case of this card does not", () => {
+    const c = cardOn("2024-05-07", "size-cper");
+    expect(html("2024-05-07", c, "CPER-2024-02-23")).toMatch(/<details class="fold" data-testid="past-cases-fold" open="">/);
+    expect(html("2024-05-07", c, "CPER-1999-01-01")).toMatch(/<details class="fold" data-testid="past-cases-fold">/);
   });
 });

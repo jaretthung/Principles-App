@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { recordFrames } from "./frame-record";
+import { openCases } from "./folds";
 import { holdScripts } from "./hold-scripts";
 
 // A card's sheet drawn by the server is open before the page's code runs; once it runs, the sheet becomes a modal
@@ -16,6 +17,7 @@ async function tapAcrossHydration(page: Page, motion: "on" | "reduced") {
   const release = await holdScripts(page);
   await page.goto("/days/2024-05-07?card=size-cper", { waitUntil: "commit" });
   const radio = page.getByTestId("past-cases").getByRole("radio", { name: /CPER Apr 26, 2024/ });
+  await openCases(page);
   await expect(radio).not.toBeChecked();
   await expect(modal(page)).toHaveCount(0); // the page's code has not run
 
@@ -125,6 +127,7 @@ async function choseBeforeCode(page: Page) {
   const release = await holdScripts(page);
   await page.goto("/days/2024-05-07?card=size-cper", { waitUntil: "commit" });
   const radio = page.getByTestId("past-cases").getByRole("radio", { name: /CPER Apr 26, 2024/ });
+  await openCases(page);
   await expect(radio).not.toBeChecked();
   await expect(modal(page)).toHaveCount(0); // the page's code has not run
   await radio.click();
@@ -158,7 +161,7 @@ test("a reload after that early choice, and its address opened afresh, show the 
 test("a sheet nobody has touched before the page's code runs keeps its address", async ({ page }) => {
   const release = await holdScripts(page);
   await page.goto("/days/2024-05-07?card=size-cper", { waitUntil: "commit" });
-  await expect(page.getByTestId("past-cases").getByRole("radio", { checked: true })).toHaveCount(2); // the case and the unit
+  await expect(page.getByTestId("past-cases").locator("input:checked")).toHaveCount(2); // the case and the unit
   await expect(modal(page)).toHaveCount(0); // the page's code has not run
   await release();
   await expect(modal(page)).toHaveCount(1);

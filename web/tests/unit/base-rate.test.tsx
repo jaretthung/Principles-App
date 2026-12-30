@@ -4,7 +4,6 @@ import fixtures from "@/fixtures/briefs.json";
 import { baseRateOf } from "@/lib/base-rate";
 import { callTargetOf } from "@/lib/calls";
 import { relationOf } from "@/lib/describe";
-import { roseOn } from "@/lib/format";
 import { SMALL_N } from "@/components/RangeRows";
 import { YourCall } from "@/components/YourCall";
 import type { Card } from "@/lib/types";
@@ -17,21 +16,24 @@ const baseOf = (c: Card) => {
 };
 
 describe("the base rate by the call form", () => {
-  it("one line per stored horizon with enough matching days, in the card's own words from the stored share_up", () => {
+  it("one line per stored horizon, the same sentence as the card's short form, from the stored share_up", () => {
     const hd = find("2024-12-03", "HD");
     const b = baseOf(hd)!;
     expect(b.instrument).toBe("HD");
     expect(b.lines.map((l) => l.horizon)).toEqual([1, 5, 20, 60]);
     const o = hd.similar_trigger!.outcomes["5"]!;
-    expect(b.lines[1]!.text).toBe(
-      `After 5 trading days, days like this ${roseOn(o.analogs.share_up, o.analogs.n)}; all days ${roseOn(o.ordinary.share_up, o.ordinary.n)}.`,
-    );
+    expect([o.analogs.n, Math.round(o.analogs.share_up! * o.analogs.n), Math.round(o.ordinary.share_up! * 100)]).toEqual([34, 13, 51]);
+    expect(b.lines[1]!.text).toBe("After 5 trading days, higher in 13 of 34 cases like this; over all days, 51% of the time.");
   });
 
-  it("a horizon with fewer than SMALL_N matching days has no line; none at all when no horizon has", () => {
+  it("a horizon with fewer than SMALL_N days counted says so, with no figure; no lines at all when no horizon has enough", () => {
     const cper = find("2024-05-07", "CPER");
     const ns = Object.fromEntries(Object.entries(cper.similar_trigger!.outcomes).map(([h, o]) => [h, o.analogs.n]));
-    expect(baseOf(cper)!.lines.map((l) => l.horizon)).toEqual([1, 5, 20, 60].filter((h) => ns[String(h)]! >= SMALL_N));
+    expect(ns).toEqual({ "1": 10, "5": 10, "20": 9, "60": 8 });
+    for (const l of baseOf(cper)!.lines) {
+      if (ns[String(l.horizon)]! >= SMALL_N) expect(l.text).toMatch(/, higher in \d+ of 10 cases like this; over all days, \d+% of the time\.$/);
+      else expect(l.text).toBe(`After ${l.horizon} trading days: too few cases.`);
+    }
     expect(baseOf(find("2024-07-16", "HYG"))).toBeNull();
   });
 

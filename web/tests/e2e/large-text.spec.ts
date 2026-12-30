@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import { largeText } from "./card-bar";
 import { codeHolds, settled, wordsHold } from "./settled";
+import { openCases } from "./folds";
 import { glossaryEntries } from "@/lib/glossary";
 
 test.beforeEach(({}, info) => {
@@ -231,6 +232,7 @@ test("a release's numbers and the day's moves: columns while they fit, a block a
 test("a past case's path in numbers: no place it can be scrolled to shows a figure's digits without its sign", async ({ page }) => {
   await page.goto("/days/2024-10-11?card=size-intc");
   await settled(page);
+  await openCases(page);
   const path = page.getByTestId("case-detail").filter({ visible: true }).locator(".pc-numbers");
   await path.locator("summary").click();
   await expect(path.locator("tbody tr").first()).toBeVisible();

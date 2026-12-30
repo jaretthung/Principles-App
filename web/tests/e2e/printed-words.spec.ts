@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openCases } from "./folds";
 import packs from "../../fixtures/briefs.json" with { type: "json" };
 import { movedBy, num, pctSign } from "../../lib/format";
 
@@ -16,6 +17,7 @@ const pick = items.find((i) => i.date === "2024-04-26")!;
 const chosen = (page: Page) => page.getByTestId("past-cases").getByTestId("case-detail").filter({ visible: true });
 
 async function chooseAndRead(page: Page) {
+  await openCases(page);
   const cases = page.getByTestId("past-cases");
   await cases.getByRole("radio", { name: /CPER Apr 26, 2024/ }).check();
   await expect(page).toHaveURL(/[?&]case=CPER-2024-04-26/);

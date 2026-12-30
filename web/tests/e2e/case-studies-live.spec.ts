@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openCases } from "./folds";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import { settled } from "./settled";
@@ -47,6 +48,7 @@ test("when the read fails, every case says not researched yet and shows no resea
   const states = page.getByTestId("past-cases").getByTestId("case-cause");
   await expect(states).toHaveCount(6);
   for (const s of await states.all()) await expect(s).toHaveAttribute("data-state", "none");
+  await openCases(page);
   await expect(chosen(page).getByTestId("case-cause")).toHaveText("Not researched yet.");
 });
 

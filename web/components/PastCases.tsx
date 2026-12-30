@@ -1,8 +1,8 @@
 import type { CaseWindow, PastCase, PastCases as Cases, PriceHistory as History } from "@/lib/types";
 import { delta, mediumDate } from "@/lib/format";
 import {
-  PLOT, caseKey, caseTitle, causeState, drawsHistory, endOf, eventLine, fundLine, moveLine, outcomeLines,
-  outcomeWords, pathOf, relationText, scaleFor, selectedIndex, sessionText, tickText, valueText,
+  PLOT, caseKey, caseTitle, casesLine, causeState, drawsHistory, endOf, eventLine, fundLine, moveLine,
+  outcomeLines, outcomeWords, pathOf, relationText, scaleFor, selectedIndex, sessionText, tickText, valueText,
   type CaseStudy, type Scale, type Unit,
 } from "@/lib/past-cases";
 import { ADDS_UP_TEXT } from "@/lib/swings";
@@ -77,125 +77,133 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
     <section className="evidence past-cases" aria-labelledby={headingId} data-testid="past-cases" id={rootId}>
       <h3 id={headingId}>Similar past days</h3>
       <p>
-        Past days with a move like the one on {mediumDate(date)}. Each is one case: not a rate and not a forecast.
+        {casesLine(items, ticker, date)} {items.length === 1 ? "It" : "Each"} is one case: not a rate and not a forecast.
       </p>
       <p>
         {items.length === 1 ? "It is" : "They are"} not picked for being closest in size: days with a known event are preferred, then the
         largest moves.
       </p>
-      {ticker && drawsHistory(history, ticker) && (
-        <PriceHistory history={history} ticker={ticker} items={items} headingId={`${headingId}-history`} />
-      )}
-      {ruleBlock}
-      <p className="pc-sub">
-        {items.length === 1 ? "The one case shown, lined up on its own day" : `The ${items.length} cases shown, lined up on their own day`} from 5
-        trading days before to 20 after, with the path up to {mediumDate(date)} on the same axes:
-      </p>
+      {/* Open from the server when the address names one of these cases: a link to a case must not land on a closed line. */}
+      <details className="fold" data-testid="past-cases-fold" open={items.some((c) => caseKey(c) === caseParam) || undefined}>
+        <summary>
+          {items.length === 1
+            ? "See the case: any event that day, its path, and what came next"
+            : `See the ${items.length} cases: any event on those days, their paths, and what came next`}
+        </summary>
+        {ticker && drawsHistory(history, ticker) && (
+          <PriceHistory history={history} ticker={ticker} items={items} headingId={`${headingId}-history`} />
+        )}
+        {ruleBlock}
+        <p className="pc-sub">
+          {items.length === 1 ? "The one case shown, lined up on its own day" : `The ${items.length} cases shown, lined up on their own day`} from 5
+          trading days before to 20 after, with the path up to {mediumDate(date)} on the same axes:
+        </p>
 
-      <fieldset className="choice past-cases__units">
-        <legend>Measure the paths in</legend>
-        {UNITS.map(({ unit, label }) => (
-          <label key={unit} className="choice__item">
-            <input type="radio" name={`${headingId}-unit`} value={unit} defaultChecked={unit === "pct"} data-unit={unit} />
-            {label}
-          </label>
-        ))}
-      </fieldset>
+        <fieldset className="choice past-cases__units">
+          <legend>Measure the paths in</legend>
+          {UNITS.map(({ unit, label }) => (
+            <label key={unit} className="choice__item">
+              <input type="radio" name={`${headingId}-unit`} value={unit} defaultChecked={unit === "pct"} data-unit={unit} />
+              {label}
+            </label>
+          ))}
+        </fieldset>
 
-      <figure className="pc-chart">
-        {UNITS.map(({ unit, axis }) => {
-          const s = scales[unit];
-          return (
-            <div key={unit} className="pc-chart__frame" data-unit={unit}>
-              <p className="pc-chart__axis" aria-hidden="true">{axis}</p>
-              <div className="pc-chart__plot">
-                <div className="pc-chart__y" aria-hidden="true">
-                  {s.ticks.map((t) => (
-                    <span key={t} style={{ top: `${topOf(t, s)}%` }}>{tickText(t, unit)}</span>
-                  ))}
-                </div>
-                <svg
-                  viewBox={`0 0 ${PLOT} ${PLOT}`} preserveAspectRatio="none" className="pc-chart__svg"
-                  role="img" aria-labelledby={summaryId} data-testid="past-cases-chart"
-                >
-                  {s.ticks.map((t) => (
-                    <line key={t} className={t === 0 ? "pc-zero" : "pc-grid"} x1={0} x2={PLOT} y1={s.y(t)} y2={s.y(t)} />
-                  ))}
-                  <line className="pc-day" x1={s.x(0)} x2={s.x(0)} y1={0} y2={PLOT} />
-                  {items.map((c, i) => (
-                    <path key={i} className="pc-line" d={pathOf(c.window.offsets, vals(c.window, unit), s)} />
-                  ))}
-                  {items.map((c, i) => (
-                    <g key={i} className="pc-sel" data-i={i}>
-                      {unit === "pct" && c.market_day && c.window.benchmark_pct && (
-                        <path className="pc-bench" d={pathOf(c.window.offsets, c.window.benchmark_pct, s)} />
-                      )}
-                      <path className="pc-line pc-line--sel" d={pathOf(c.window.offsets, vals(c.window, unit), s)} />
-                    </g>
-                  ))}
-                  <path className="pc-today" d={pathOf(cases.today.offsets, vals(cases.today, unit), s)} />
-                  {items.map((c, i) => {
-                    const end = endOf(c.window.offsets, vals(c.window, unit));
-                    return end ? (
-                      <path key={i} className="pc-end" data-i={i} d={`M${s.x(end.o).toFixed(1)},${s.y(end.v).toFixed(1)}l0,0`} />
-                    ) : null;
-                  })}
-                  {/* Wide, invisible strokes: a pointer shortcut to the same choice as the list. */}
-                  {items.map((c, i) => (
-                    <path key={i} className="pc-hit" data-pick={i} d={pathOf(c.window.offsets, vals(c.window, unit), s)}>
-                      <title>{`${c.ticker}, ${mediumDate(c.date)}`}</title>
-                    </path>
-                  ))}
-                </svg>
-                <div className="pc-chart__x" aria-hidden="true">
-                  {s.xTicks.map((o) => (
-                    <span key={o} style={{ left: `${pctOf(o, s)}%` }}>{sessionText(o)}</span>
-                  ))}
+        <figure className="pc-chart">
+          {UNITS.map(({ unit, axis }) => {
+            const s = scales[unit];
+            return (
+              <div key={unit} className="pc-chart__frame" data-unit={unit}>
+                <p className="pc-chart__axis" aria-hidden="true">{axis}</p>
+                <div className="pc-chart__plot">
+                  <div className="pc-chart__y" aria-hidden="true">
+                    {s.ticks.map((t) => (
+                      <span key={t} style={{ top: `${topOf(t, s)}%` }}>{tickText(t, unit)}</span>
+                    ))}
+                  </div>
+                  <svg
+                    viewBox={`0 0 ${PLOT} ${PLOT}`} preserveAspectRatio="none" className="pc-chart__svg"
+                    role="img" aria-labelledby={summaryId} data-testid="past-cases-chart"
+                  >
+                    {s.ticks.map((t) => (
+                      <line key={t} className={t === 0 ? "pc-zero" : "pc-grid"} x1={0} x2={PLOT} y1={s.y(t)} y2={s.y(t)} />
+                    ))}
+                    <line className="pc-day" x1={s.x(0)} x2={s.x(0)} y1={0} y2={PLOT} />
+                    {items.map((c, i) => (
+                      <path key={i} className="pc-line" d={pathOf(c.window.offsets, vals(c.window, unit), s)} />
+                    ))}
+                    {items.map((c, i) => (
+                      <g key={i} className="pc-sel" data-i={i}>
+                        {unit === "pct" && c.market_day && c.window.benchmark_pct && (
+                          <path className="pc-bench" d={pathOf(c.window.offsets, c.window.benchmark_pct, s)} />
+                        )}
+                        <path className="pc-line pc-line--sel" d={pathOf(c.window.offsets, vals(c.window, unit), s)} />
+                      </g>
+                    ))}
+                    <path className="pc-today" d={pathOf(cases.today.offsets, vals(cases.today, unit), s)} />
+                    {items.map((c, i) => {
+                      const end = endOf(c.window.offsets, vals(c.window, unit));
+                      return end ? (
+                        <path key={i} className="pc-end" data-i={i} d={`M${s.x(end.o).toFixed(1)},${s.y(end.v).toFixed(1)}l0,0`} />
+                      ) : null;
+                    })}
+                    {/* Wide, invisible strokes: a pointer shortcut to the same choice as the list. */}
+                    {items.map((c, i) => (
+                      <path key={i} className="pc-hit" data-pick={i} d={pathOf(c.window.offsets, vals(c.window, unit), s)}>
+                        <title>{`${c.ticker}, ${mediumDate(c.date)}`}</title>
+                      </path>
+                    ))}
+                  </svg>
+                  <div className="pc-chart__x" aria-hidden="true">
+                    {s.xTicks.map((o) => (
+                      <span key={o} style={{ left: `${pctOf(o, s)}%` }}>{sessionText(o)}</span>
+                    ))}
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
-        <figcaption className="pc-legend">
-          <span id={summaryId} className="visually-hidden">
-            Chart: each past case’s path from 5 trading days before its day to 20 after, and the path of the 5 trading days
-            up to {mediumDate(date)}. The numbers are under each case below.
-          </span>
-          <span className="pc-key"><span className="pc-swatch pc-swatch--today" aria-hidden="true" />{mediumDate(date)}, this card’s day</span>
-          <span className="pc-key" data-testid="pc-chosen-key">
-            <span className="pc-swatch pc-swatch--sel" aria-hidden="true" />
+            );
+          })}
+          <figcaption className="pc-legend">
+            <span id={summaryId} className="visually-hidden">
+              Chart: each past case’s path from 5 trading days before its day to 20 after, and the path of the 5 trading days
+              up to {mediumDate(date)}. The numbers are under each case below.
+            </span>
+            <span className="pc-key"><span className="pc-swatch pc-swatch--today" aria-hidden="true" />{mediumDate(date)}, this card’s day</span>
+            <span className="pc-key" data-testid="pc-chosen-key">
+              <span className="pc-swatch pc-swatch--sel" aria-hidden="true" />
+              {items.map((c, i) => (
+                <span key={i} className="pc-chosen" data-i={i}>{c.ticker}, {mediumDate(c.date)} (chosen below)</span>
+              ))}
+            </span>
+            <span className="pc-key"><span className="pc-swatch pc-swatch--other" aria-hidden="true" />Other cases</span>
+            {items.some((c) => c.market_day) && (
+              <span className="pc-key pc-key--bench"><span className="pc-swatch pc-swatch--bench" aria-hidden="true" />The market, on a market day</span>
+            )}
+            <span className="pc-legend__x">Sessions from each case’s day.</span>
+          </figcaption>
+        </figure>
+        <SwingNote paths />
+
+        <fieldset className="pc-list">
+          <legend>Choose a case to see it on the chart</legend>
+          <ul>
             {items.map((c, i) => (
-              <span key={i} className="pc-chosen" data-i={i}>{c.ticker}, {mediumDate(c.date)} (chosen below)</span>
+              <li key={caseKey(c)}>
+                <label className="pc-pick" data-testid="case-pick">
+                  <input type="radio" name="case" value={caseKey(c)} data-i={i} defaultChecked={i === sel} />
+                  <span className="pc-pick__name">{c.ticker} <time dateTime={c.date}>{mediumDate(c.date)}</time></span>
+                  <span className="pc-pick__move num">{pctMove(c)}</span>
+                  <span className="pc-pick__rel">{relationText(c)}{c.market_day ? ", market day" : ""}</span>
+                </label>
+              </li>
             ))}
-          </span>
-          <span className="pc-key"><span className="pc-swatch pc-swatch--other" aria-hidden="true" />Other cases</span>
-          {items.some((c) => c.market_day) && (
-            <span className="pc-key pc-key--bench"><span className="pc-swatch pc-swatch--bench" aria-hidden="true" />The market, on a market day</span>
-          )}
-          <span className="pc-legend__x">Sessions from each case’s day.</span>
-        </figcaption>
-      </figure>
-      <SwingNote paths />
+          </ul>
+        </fieldset>
 
-      <fieldset className="pc-list">
-        <legend>Choose a case to see it on the chart</legend>
-        <ul>
-          {items.map((c, i) => (
-            <li key={caseKey(c)}>
-              <label className="pc-pick" data-testid="case-pick">
-                <input type="radio" name="case" value={caseKey(c)} data-i={i} defaultChecked={i === sel} />
-                <span className="pc-pick__name">{c.ticker} <time dateTime={c.date}>{mediumDate(c.date)}</time></span>
-                <span className="pc-pick__move num">{pctMove(c)}</span>
-                <span className="pc-pick__rel">{relationText(c)}{c.market_day ? ", market day" : ""}</span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      </fieldset>
-
-      {items.map((c, i) => (
-        <CaseDetail key={caseKey(c)} c={c} i={i} date={date} label={cases.label} headingId={`${headingId}-case-${i}`} study={studies?.get(caseKey(c))} />
-      ))}
+        {items.map((c, i) => (
+          <CaseDetail key={caseKey(c)} c={c} i={i} date={date} label={cases.label} headingId={`${headingId}-case-${i}`} study={studies?.get(caseKey(c))} />
+        ))}
+      </details>
 
       <PastCasesSync rootId={rootId} />
     </section>
