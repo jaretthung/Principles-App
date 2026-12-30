@@ -194,8 +194,22 @@ export type View = "abs" | "rel" | "unusual";
 /**
  * `fund`: the ticker a link from another page asked for (lib/entities.ts), and `from`, the day that link sat on. The
  * row is marked, and both are kept across every toggle, so the mark and its date line stay as the reader changes views.
+ * `column`, `against`: the one column to show where a table has no room for all of them, Returns' and the sensitivities',
+ * each on its own. Absent, or not one the table has, is that table's default (shownColumn, shownAgainst).
  */
-export interface Query { view: View; sort: ReturnKey | null; window: Window; driver: Driver; fund: string | null; from: string | null }
+export interface Query {
+  view: View; sort: ReturnKey | null; window: Window; driver: Driver; fund: string | null; from: string | null;
+  column?: ReturnKey; against?: Driver;
+}
+
+/** Returns' columns in this view: year to date has no score, so "How unusual" has no column for it. */
+export const returnKeys = (view: View): readonly ReturnKey[] => (view === "unusual" ? SCORED_KEYS : RETURN_KEYS);
+/** The column Returns shows where it has room for one: the one asked for, else the one it is sorted by, else the first. */
+export function shownColumn(q: Query): ReturnKey {
+  const keys = returnKeys(q.view);
+  return [q.column, q.sort].find((k): k is ReturnKey => !!k && keys.includes(k)) ?? keys[0]!;
+}
+export const shownAgainst = (q: Query): Driver => q.against ?? DRIVERS[0];
 
 /** The marked row's date line: the board's date, and whether the reader came from another day (equality only). */
 export const targetText = (date: string, from: string | null) =>
@@ -204,7 +218,7 @@ export const targetText = (date: string, from: string | null) =>
 const isDriver = (s: unknown): s is Driver => (DRIVERS as readonly unknown[]).includes(s);
 
 /** The page's toggles from the URL; anything unknown is the default. */
-export function readQuery(sp: { view?: string; sort?: string; window?: string; driver?: string; fund?: string; from?: string }): Query {
+export function readQuery(sp: { view?: string; sort?: string; window?: string; driver?: string; fund?: string; from?: string; column?: string; against?: string }): Query {
   const fund = typeof sp.fund === "string" && isTicker(sp.fund) ? sp.fund : null;
   return {
     fund,
@@ -214,6 +228,8 @@ export function readQuery(sp: { view?: string; sort?: string; window?: string; d
     view: sp.view === "rel" || sp.view === "unusual" ? sp.view : "abs",
     sort: (RETURN_KEYS as readonly string[]).includes(sp.sort ?? "") ? (sp.sort as ReturnKey) : null,
     window: sp.window === "60" ? "w60" : "w250",
+    column: RETURN_KEYS.find((k) => k === sp.column),
+    against: isDriver(sp.against) ? sp.against : undefined,
   };
 }
 
@@ -227,6 +243,9 @@ export function queryHref(q: Query, change: Partial<Query>, hash = ""): string {
   if (n.driver !== "y10") p.set("driver", n.driver);
   if (n.fund) p.set("fund", n.fund);
   if (n.fund && n.from) p.set("from", n.from);
+  // A column the new view does not have is dropped with it; one that would be shown anyway is not said.
+  if (n.column && returnKeys(n.view).includes(n.column) && n.column !== shownColumn({ ...n, column: undefined })) p.set("column", n.column);
+  if (n.against && n.against !== DRIVERS[0]) p.set("against", n.against);
   const s = p.toString();
   return `/industries${s ? `?${s}` : ""}${hash}`;
 }

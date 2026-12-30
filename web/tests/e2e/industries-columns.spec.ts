@@ -99,10 +99,12 @@ test("every table on the page: its columns stand still however many of its rows 
   // A narrow phone is measured 4px narrower too: a column that only just fits in one engine is short in another.
   const { width, height } = page.viewportSize()!;
   const widths = width === 320 ? [320, 316] : [width];
-  for (const w of widths) for (const view of ["", "?view=rel", "?view=unusual", "?driver=oil", "?driver=credit"]) {
-    const at = `${view} at ${w}px`;
+  // In large text too, where a table on a phone shows one column at a time.
+  for (const w of widths) for (const text of ["100%", "200%"]) for (const view of ["", "?view=rel", "?view=unusual", "?driver=oil", "?driver=credit"]) {
+    const at = `${view} at ${w}px, text at ${text}`;
     await page.setViewportSize({ width: w, height });
     await page.goto(`${V4}/industries${view}`);
+    await page.addStyleTag({ content: `html { font-size: ${text}; }` });
     await settled(page);
     const tables = await page.evaluate(() => {
       for (const d of document.querySelectorAll("details")) d.open = true;

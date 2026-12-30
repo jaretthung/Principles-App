@@ -382,20 +382,22 @@ const ownBadges = (box: Locator, sign = "") => box.locator(".spy__badge").evalua
   const widest = read.reduce((a, b) => (b.wants > a.wants ? b : a));
   return { count: read.length, lines: [...new Set(read.map((b) => b.lines))].sort(), widest: `the widest wants ${widest.wants.toFixed(1)}px and has ${widest.has.toFixed(1)}px` };
 }, sign);
+/** The stand-in's bold face (app/globals.css). Not found, bold words are in any font the machine lends, of any width. */
+const boldFace = (page: Page) => page.evaluate(() => [...document.fonts].find((f) => f.family.includes("Source Sans Fallback") && f.weight.startsWith("550"))?.status);
 // The site's own letters may come too late for a first visit, which is then drawn in the stand-in ones (app/fonts.ts).
 // They are a little wider: the narrowest windows that keep the columns are looked at in them too.
 test("a first visit drawn in the stand-in letters: no list's columns run out of their box, and a badge keeps its line", async ({ page }) => {
   await page.route(/\.woff2/, (route) => route.abort());
-  // The list's own badges on a small phone, a line each. Where a machine has none of the bold faces the stand-in is made
-  // from, the page is in that machine's own letters, of any width: the log then says so, and what they want.
+  // The list's own badges on a small phone, a line each.
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/days");
   await settled(page);
   const own = await ownBadges(page.getByRole("region", { name: "Trading days", exact: true }));
-  const bold = await page.evaluate(() => [...document.fonts].find((f) => f.family.includes("Source Sans Fallback") && f.weight.startsWith("550"))?.status);
+  const bold = await boldFace(page);
   console.log(`the stand-in's bold face, ${test.info().project.name}: ${bold}; at 320px ${own.widest}, lines ${own.lines.join(" and ")}`);
   expect(own.count).toBeGreaterThan(1);
-  if (bold !== "error") expect.soft(own.lines, `the page's own badges in the stand-in letters, a line each, at 320px: ${own.widest}`).toEqual([1]);
+  expect.soft(bold, "the stand-in's bold face").toBe("loaded");
+  expect.soft(own.lines, `the page's own badges in the stand-in letters, a line each, at 320px: ${own.widest}`).toEqual([1]);
   for (const { path, box: name, room, wide } of LISTS) for (const px of [18, 20, 24]) {
     await page.setViewportSize({ width: 320, height: 700 });
     await page.goto(path);
@@ -466,6 +468,178 @@ test("at the usual text size the longest badge takes a second line on a small ph
   }
 });
 
+// The Industries tables with a column for each figure (3115: the build session's board with every view). With no room for all
+// of them a table shows one beside the names, and links above it pick which.
+const FIGURE_TABLES = [
+  { query: "", id: "returns-table", columns: 4 },
+  { query: "?view=rel", id: "returns-table", columns: 4 },
+  { query: "?view=unusual", id: "returns-table", columns: 3 },
+  { query: "", id: "sens-table", columns: 4 },
+] as const;
+// The room all of them need, in px, as .onecol in globals.css has it and says why.
+const columnsRoom = (px: number) => Math.min(18.4 * px, 24 * px - 96.2);
+const figureTable = async (page: Page, id: string) => {
+  const box = page.locator(".onecol").filter({ has: page.getByTestId(id) });
+  if (!(await box.isVisible())) await page.getByTestId("sens-fold").locator("> summary").click(); // folded on a phone
+  await expect(box).toBeVisible();
+  return box;
+};
+// The widest figures the data can hold: signed, two digits before the point, a count over ten years of days.
+const widest = (table: Locator) => table.evaluate((b) => {
+  const say = (at: string, words: string) => { for (const e of b.querySelectorAll(at)) (e.firstChild!.nodeType === 3 ? e.firstChild! : e).textContent = words; };
+  for (const c of b.querySelectorAll("[data-testid=returns-table] td.n:not(.unusual)")) c.firstChild!.textContent = "−12.34";
+  for (const c of b.querySelectorAll(".unusual > [aria-hidden]")) c.firstChild!.textContent = "1,449 of 2,519";
+  say(".unusual__ret", "−12.34%");
+  for (const c of b.querySelectorAll(".sens > [aria-hidden]")) if (c.querySelector(".sens__r2")) c.firstChild!.textContent = "−12.34";
+  for (const e of b.querySelectorAll(".sens__r2")) e.innerHTML = "<span>r² 0.99,</span> <span>n = 120</span>";
+  // Words no eye sees can't be cut: here the unit stands in the head, and beside a figure for a screen reader only.
+  for (const e of b.querySelectorAll("tbody :is(.visually-hidden, .funds__u)")) e.remove();
+});
+const heads = (box: Locator) => box.locator("thead th.n").evaluateAll((all) => all.filter((h) => h.checkVisibility()).length);
+for (const own of [true, false]) {
+  test(`no fund's figure is cut at any width where a table shows all its columns or one, ${own ? "by the browser's own text size" : "with the page's text enlarged"}`, own ? { tag: "@cdp" } : {}, async ({ page }) => {
+    test.slow();
+    const cdp = own ? await page.context().newCDPSession(page) : null;
+    for (const { query, id, columns } of FIGURE_TABLES) for (const px of [16, 18, 20, 24, 32]) {
+      if (cdp) await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } });
+      await page.setViewportSize({ width: 320, height: 700 });
+      await page.goto(`http://localhost:3115/industries${query}`);
+      await settled(page);
+      if (!cdp) await largeText(page, (px / 16) * 100);
+      const table = await figureTable(page, id), switches = table.getByTestId("column-switch");
+      await widest(table);
+      const seen = new Set<number>(), wrong: unknown[] = [];
+      // Every 20px; the first windows that give the table room for all its columns, the page's own margins taken in; and where
+      // a fund's own n goes back to one line.
+      let edge = 320;
+      for (let i = 0; i < 3; i++) {
+        await page.setViewportSize({ width: edge, height: 700 });
+        edge = Math.max(320, edge + Math.ceil(columnsRoom(px) - (await table.evaluate((b) => b.clientWidth))));
+      }
+      const widths = [...Array.from({ length: 17 }, (_, i) => 320 + 20 * i), edge, edge + 1, edge + 4, edge + 8, 584, 588];
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 700 });
+        const now = await standing(table.locator(".table-scroll")), shown = await heads(table), links = await switches.isVisible();
+        const over = own ? await page.locator(".toggle").evaluateAll((all) => all.filter((t) => t.checkVisibility() && t.scrollWidth > t.clientWidth + 1).map((t) => t.textContent)) : [];
+        const fits = (await table.evaluate((b) => b.clientWidth)) > columnsRoom(px);
+        seen.add(shown);
+        if (now.scrolls || now.cut.length || over.length || shown !== (fits ? columns : 1) || links === fits) wrong.push({ width, fits, shown, links, over, ...now });
+      }
+      expect.soft(wrong, `${id} ${query} at ${px}px`).toEqual([]);
+      // At the usual size no phone has the switch; in larger text both forms are looked at.
+      expect.soft([...seen].sort(), `${id} ${query} at ${px}px`).toEqual(px === 16 ? [columns] : [1, columns]);
+    }
+  });
+}
+
+/** Each head's width, in rem. */
+const headWidths = (box: Locator, px: number) => box.locator("thead th").evaluateAll((all, px) => all.filter((h) => h.checkVisibility()).map((h) => (h.getBoundingClientRect().width / px).toFixed(2)).join(" "), px);
+/** What sets the four drivers' table its width, as this browser has it: read first, and only then is the table squeezed for its need. */
+const sensReading = (box: Locator, px: number) => box.evaluate((b, px) => {
+  const rem = (n: number) => (n / px).toFixed(2), of = (e: Element) => getComputedStyle(e);
+  const words = (at: string, node = (e: Element): Node => e) => {
+    const e = [...b.querySelectorAll(at)].find((e) => e.checkVisibility());
+    if (!e) return `${at} none`;
+    const r = document.createRange();
+    r.selectNodeContents(node(e));
+    return `${at} ${rem(r.getBoundingClientRect().width)} ${of(e).whiteSpace} ${of(e).fontSize}`;
+  };
+  const scroll = b.querySelector(".table-scroll")!, table = b.querySelector("table")!, name = of(b.querySelector("tbody th.fund")!);
+  const said = [
+    `box ${scroll.clientWidth}px, scrolls to ${scroll.scrollWidth}px`,
+    `heads ${[...b.querySelectorAll("thead th")].filter((h) => h.checkVisibility()).map((h) => rem(h.getBoundingClientRect().width)).join(" ")}`,
+    `name min-width ${name.minWidth}, font ${name.fontSize}, padding-left ${name.paddingLeft}`,
+    words(".sens:has(.sens__r2) > [aria-hidden]", (e) => e.firstChild!), words(".sens[data-state=clear] > [aria-hidden]", (e) => e.firstChild!), words(".sens__r2"), words(".sens__few"),
+    `faces ${[...document.fonts].map((f) => `${f.family} ${f.style} ${f.weight} ${f.status}`).join(", ")}`,
+  ];
+  table.style.width = "1px";
+  const need = table.getBoundingClientRect().width;
+  table.style.width = "";
+  return `needs ${rem(need)}rem; ${said.join("; ")}`;
+}, px);
+test("a first visit drawn in the stand-in letters: no fund's figure runs out of a table showing all its columns", async ({ page }) => {
+  await page.route(/\.woff2/, (route) => route.abort());
+  for (const { query, id, columns } of FIGURE_TABLES) for (const px of [16, 18, 20, 24]) {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto(`http://localhost:3115/industries${query}`);
+    await settled(page);
+    await largeText(page, (px / 16) * 100);
+    expect(await page.evaluate(() => document.fonts.check("16px sourceSans3")), "the site's own letters").toBe(false);
+    expect.soft(await boldFace(page), "the stand-in's bold face").toBe("loaded");
+    const table = await figureTable(page, id), scroll = table.locator(".table-scroll");
+    await widest(table);
+    // The narrowest windows with room for all its columns: at the usual size a 320px phone is one.
+    let from = 320;
+    for (let i = 0; i < 3; i++) {
+      await page.setViewportSize({ width: from, height: 700 });
+      await page.waitForFunction((w) => innerWidth === w, from);
+      from = Math.max(320, from + Math.floor(columnsRoom(px) - (await table.evaluate((b) => b.clientWidth))) + 1);
+    }
+    if (px === 16) expect(from, "the usual size").toBe(320);
+    const wrong: unknown[] = [];
+    for (let width = from; width <= from + 24; width += 4) {
+      await page.setViewportSize({ width, height: 700 });
+      await page.waitForFunction((w) => innerWidth === w, width);
+      const now = await standing(scroll), shown = await heads(table);
+      if (now.scrolls || now.cut.length || shown !== columns) wrong.push({ width, shown, needs: `${(await scroll.evaluate((b) => b.scrollWidth) / px).toFixed(2)}rem, room ${(columnsRoom(px) / px).toFixed(2)}rem`, heads: await headWidths(table, px), ...now });
+    }
+    expect.soft(wrong, `${id} ${query} at ${px}px`).toEqual([]);
+    if (id !== "sens-table" || px !== 16) continue;
+    // Only told, after all that is judged.
+    console.log(`the four drivers in the stand-in letters, ${test.info().project.name}: ${await sensReading(table, px)}`);
+  }
+});
+
+test("where a table shows one column, its links pick which: the reader stays where they are, and each table keeps its own", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("http://localhost:3115/industries?sort=d20&fund=XLK");
+  await settled(page);
+  // In the page's own styles, so that it stays through a change of address.
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  const table = await figureTable(page, "returns-table"), links = table.getByRole("navigation", { name: "Column of Returns shown" });
+  const fund = table.locator("tr[data-ticker=XLK]");
+  const figures = () => fund.locator("td.n").evaluateAll((all) => all.filter((c) => c.checkVisibility()).length);
+  // The column it is sorted by, to begin with; the order and the marked row are said and shown.
+  await expect(links.getByText("Showing 20 days, column 3 of 4.")).toBeVisible();
+  await expect(links.locator("[aria-current]")).toHaveText("20 days");
+  await expect(page.getByTestId("returns").getByText("Sorted by 20 days, largest first, within each group.")).toBeVisible();
+  expect(await heads(table)).toBe(1);
+  await expect(fund.getByTestId("fund-target")).toBeVisible();
+  expect(await figures()).toBe(1);
+
+  const order = () => table.locator("tbody tr[data-ticker]").evaluateAll((all) => all.map((r) => r.getAttribute("data-ticker")));
+  const before = await order(), five = links.getByRole("link", { name: "5 days" });
+  await five.focus();
+  const top = await five.evaluate((a) => a.getBoundingClientRect().top);
+  await page.keyboard.press("Enter");
+  await expect(links.getByText("Showing 5 days, column 2 of 4.")).toBeVisible();
+  await expect(page).toHaveURL(/\?sort=d20&fund=XLK&column=d5#returns-title$/);
+  await expect(five).toBeFocused();
+  await expect(five).toHaveAttribute("aria-current", "true");
+  expect(Math.abs((await five.evaluate((a) => a.getBoundingClientRect().top)) - top)).toBeLessThanOrEqual(1);
+  // Another column in the same order, which is still said.
+  expect(await order()).toEqual(before);
+  await expect(page.getByTestId("returns").getByText("Sorted by 20 days, largest first, within each group.")).toBeVisible();
+  await expect(table.locator("th.n:visible")).toHaveText(/^5\s?days/);
+
+  // The table of drivers has links of its own, and neither moves the other.
+  const drivers = await figureTable(page, "sens-table"), its = drivers.getByRole("navigation", { name: "Column of the table shown" });
+  await its.getByRole("link").nth(2).click();
+  await expect(page).toHaveURL(/column=d5&against=\w+#sens-title$/);
+  await expect(its.getByText(/^Showing .+, column 3 of 4\.$/)).toBeVisible();
+  await expect(links.getByText("Showing 5 days, column 2 of 4.")).toBeVisible();
+  expect(await heads(drivers)).toBe(1);
+  expect((await new AxeBuilder({ page }).include(".onecol").withTags(A11Y_TAGS).analyze()).violations).toEqual([]);
+
+  // Sorting by the column on screen, and undoing it, leaves that column there.
+  await table.locator("th.n:visible a.sort").click();
+  await expect(page).toHaveURL(/\?sort=d5&fund=XLK&against=\w+#returns-title$/);
+  await expect(links.locator("[aria-current]")).toHaveText("5 days");
+  await table.locator("th.n:visible a.sort").click();
+  await expect(page).toHaveURL(/\/industries\?fund=XLK&column=d5&against=\w+#returns-title$/);
+  await expect(links.locator("[aria-current]")).toHaveText("5 days");
+});
+
 /** What a reader sees at a width: the menu, and every word with how it stands. */
 const turnedTo = async (page: Page, width: number) => {
   await page.setViewportSize({ width, height: 700 });
@@ -490,6 +664,7 @@ for (const { path, heads } of [
   { path: "/days", heads: { 390: 3, 844: 3, 1024: 6 } },
   { path: "http://localhost:3115/industries?driver=oil", heads: null },
   { path: "http://localhost:3115/industries?driver=credit", heads: null },
+  { path: "http://localhost:3115/industries?view=unusual", heads: null },
   { path: "/days/2024-10-11", heads: null },
   ...["card=size-intc", "ref=sectors", "ref=drivers", "ref=movers"].map((open) => ({ path: `/days/2024-10-11?${open}`, heads: null })),
 ] as const) test(`${path.replace(/^http.*?\d\//, "/")}: a phone or a tablet that is turned shows what it shows loaded that way`, async ({ page }) => {

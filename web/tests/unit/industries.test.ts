@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { mediumDate } from "@/lib/format";
 import ind from "@/fixtures/industries.json";
 import {
-  basisText, fieldText, grouped, industryBoardProblem, missingText, unitWords, withUnit, ordinal, pctileText, queryHref, readQuery, retText, sensWords, targetText,
+  basisText, fieldText, grouped, industryBoardProblem, missingText, unitWords, withUnit, ordinal, pctileText, queryHref, readQuery, returnKeys, retText, sensWords, shownAgainst, shownColumn, targetText,
   type IndustryBoard,
 } from "@/lib/industries";
 
@@ -39,6 +39,38 @@ describe("industries: the page's toggles", () => {
     expect(queryHref(q, { view: "rel" }, "#returns-title")).toBe("/industries?view=rel&fund=XLK&from=2024-12-02#returns-title");
     expect(queryHref(q, { sort: "d5" }, "#returns-title")).toBe("/industries?sort=d5&fund=XLK&from=2024-12-02#returns-title");
     expect(queryHref(q, { window: "w60" }, "#sens-title")).toBe("/industries?window=60&fund=XLK&from=2024-12-02#sens-title");
+  });
+  it("the one column a small screen shows: the one asked for, else the sorted one, else the first; only one the view has", () => {
+    const shown = (sp: Parameters<typeof readQuery>[0]) => shownColumn(readQuery(sp));
+    expect(shown({})).toBe("d1");
+    expect(shown({ sort: "d20" })).toBe("d20");
+    expect(shown({ sort: "d20", column: "d5" })).toBe("d5");
+    expect(shown({ column: "d7" })).toBe("d1");
+    expect(shown({ column: "ytd" })).toBe("ytd");
+    // "How unusual" has no year to date, asked for or sorted by.
+    expect(returnKeys("unusual")).not.toContain("ytd");
+    expect(shown({ view: "unusual", column: "ytd" })).toBe("d1");
+    expect(shown({ view: "unusual", column: "ytd", sort: "d5" })).toBe("d5");
+    expect(shown({ view: "unusual", sort: "ytd" })).toBe("d1");
+    expect(shownAgainst(readQuery({}))).toBe("y10");
+    expect(shownAgainst(readQuery({ against: "oil" }))).toBe("oil");
+    expect(shownAgainst(readQuery({ against: "d5" }))).toBe("y10");
+  });
+  it("the two tables' columns in the address: each on its own, kept by every toggle, left out where it says nothing", () => {
+    const q = readQuery({ column: "d5", against: "oil", fund: "XLK", from: "2024-12-02" });
+    expect(queryHref(q, {})).toBe("/industries?fund=XLK&from=2024-12-02&column=d5&against=oil");
+    expect(queryHref(q, { column: "d20" })).toContain("column=d20&against=oil");
+    expect(queryHref(q, { against: "y10" })).toBe("/industries?fund=XLK&from=2024-12-02&column=d5");
+    for (const change of [{ view: "rel" }, { window: "w60" }, { driver: "credit" }] as const) expect(queryHref(q, change)).toContain("column=d5&against=oil");
+    // The first column and the sorted one are shown anyway.
+    expect(queryHref(readQuery({}), { column: "d1" })).toBe("/industries");
+    expect(queryHref(readQuery({ sort: "d5" }), { column: "d5" })).toBe("/industries?sort=d5");
+    expect(queryHref(readQuery({ sort: "d5" }), { column: "d1" })).toBe("/industries?sort=d5&column=d1");
+    // Sorting by a column shows it, and undoing the sort leaves it on screen.
+    expect(queryHref(q, { sort: "d20", column: "d20" })).not.toContain("column=");
+    expect(queryHref(readQuery({ sort: "d20" }), { sort: null, column: "d20" })).toBe("/industries?column=d20");
+    // Dropped with the view that has it, and not brought back by the way back.
+    expect(queryHref(readQuery({ column: "ytd" }), { view: "unusual" })).toBe("/industries?view=unusual");
   });
   it("the marked row's date line says when the board is not the day the reader came from, by equality alone", () => {
     expect(targetText("2024-12-03", null)).toBe(`After the close on ${mediumDate("2024-12-03")}`);
