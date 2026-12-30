@@ -1,3 +1,4 @@
+import type { CardTiming } from "./retime";
 import type { WrittenRow } from "./written";
 /**
  * The shape of `briefs.data_pack`, as written by analyst/src/mca/pipeline.py.
@@ -56,6 +57,8 @@ export interface Card {
   spans?: number | null;
   spans_reason?: string;
   spans_caveat?: string;
+  /** When in the day the move came, from the day's five-minute prices (analyst stats/timing.py). Absent in older packs. */
+  timing?: CardTiming | null;
   /** What the flagged number measures, e.g. "distance from 200-day average" (analyst 2ddbe01). */
   flag_measures?: string;
   split?: Split | null;
@@ -617,7 +620,7 @@ export interface DataPack {
   news?: NewsCoverage | null;
   completeness?: Completeness | null;
   /** The pack's session: next_close is the close a call written after this day's close starts at. */
-  session?: { next_date?: string; next_close?: string; half_day?: boolean } | null;
+  session?: { prior_date?: string; prior_close?: string; open?: string; close?: string; next_date?: string; next_close?: string; half_day?: boolean } | null;
   [key: string]: unknown;
 }
 

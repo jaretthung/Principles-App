@@ -962,6 +962,10 @@ td.n { text-align: right; white-space: nowrap; }
   border-left: 2px dotted var(--rule-strong);
 }
 .card__later-label { font-weight: 600; color: var(--ink); }
+/* When in the day the move came: its sentence, then what came out in the stretch. */
+.card__numbers > .card__answer + .card__timing { margin-top: var(--space-4); }
+.card__timing > * { max-width: 70ch; }
+.card__timing > * + * { margin-top: var(--space-1); }
 /* In the panel, the move and its rarity follow the cause, under their own small heading. */
 .card__numbers { margin-top: var(--space-5); }
 .card__numbers > h3 { font-size: var(--step-0); }

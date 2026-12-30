@@ -11,7 +11,7 @@
  * Equal figures are only a second lock: events with one window but different figures stay apart, since that is a fault
  * in the data and one table would hide it.
  */
-import type { CalendarEvent, Reaction } from "./types";
+import type { CalendarEvent, DataPack, Reaction } from "./types";
 import { monthDay } from "./format";
 import { whenText } from "./past-cases";
 
@@ -30,7 +30,8 @@ export interface ReactionTable {
 }
 
 const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
-const isResults = (key: string, e: CalendarEvent | null) => e?.unit === "EPS" || key.startsWith("EARNINGS:");
+/** An event that is a company's results, not a release. */
+export const isResults = (key: string, e: CalendarEvent | null) => e?.unit === "EPS" || key.startsWith("EARNINGS:");
 
 /** When the event came out, in the page's words: its own time first, else what its rows' timing says. */
 export function reactedWhen(e: ReactedEvent): string {
@@ -89,4 +90,23 @@ export function sharedWords(t: ReactionTable): { sentence: string; caption: stri
     : e.timing === "during" ? ["at the same time", `at ${reactedWhen(e)} on ${day}`]
     : ["on the same day, with no time given", `on ${day}, time not given`];
   return { sentence: `These came out ${came}, so these prices cannot tell them apart.`, caption: `Prices after what came out ${on}` };
+}
+
+/**
+ * The evening before and the morning of one day are two windows that end at one close and start at one close: their
+ * "At the close" figures are the same prices. Said under the second of the two, only where it stands right below the
+ * first and every figure of the two columns is the same.
+ */
+export function sameCloseText(above: ReactionTable | undefined, t: ReactionTable, pack: Pick<DataPack, "date" | "session">, held: ReadonlySet<string> = new Set()): string | null {
+  const day = pack.date.slice(0, 10), before = text(pack.session?.prior_date)?.slice(0, 10);
+  if (!above || !before) return null;
+  const is = (x: ReactionTable) => (x.events[0]!.timing === "pre" && x.events[0]!.date === day ? "morning"
+    : x.events[0]!.timing === "post" && x.events[0]!.date === before ? "evening" : null);
+  const a = is(above), b = is(t);
+  if (!a || !b || a === b) return null;
+  const closes = (x: ReactionTable) => x.rows.filter((r) => !held.has(r.ticker)).map((r) => [r.ticker, r.r_close ?? null] as const)
+    .sort((x, y) => x[0].localeCompare(y[0]));
+  const mine = closes(t);
+  if (!mine.some(([, r]) => r !== null) || JSON.stringify(mine) !== JSON.stringify(closes(above))) return null;
+  return "At the close these are the same prices as in the table above: both run from the last close to this one, so they cannot tell the two groups apart either.";
 }

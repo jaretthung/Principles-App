@@ -60,6 +60,12 @@ describe("one reaction table per window", () => {
   });
   it("one release on two days is two events", () => {
     expect(tablesOf([{ id: 1, key: "JOBLESS_CLAIMS" }, { id: 2, key: "JOBLESS_CLAIMS", date: BEFORE }])).toEqual([[`JOBLESS_CLAIMS ${DAY}`], [`JOBLESS_CLAIMS ${BEFORE}`]]);
+    // The same with no ids on the rows.
+    expect(tablesOf([{ key: "JOBLESS_CLAIMS" }, { key: "JOBLESS_CLAIMS", date: BEFORE }])).toHaveLength(2);
+  });
+  it("an event whose own rows disagree on the timing stands alone", () => {
+    const split = rowsOf({ id: 1, key: "CPI" }).map((r, i) => (i === 1 ? { ...r, timing: "post" } : r));
+    expect(reactionTables([...split, ...rowsOf({ id: 2, key: "PPI" })], [])).toHaveLength(2);
   });
   it("says what the events share in each kind of window", () => {
     const words = (more: Partial<Made>) => {
@@ -97,5 +103,23 @@ describe("the reaction tables on the page", () => {
     const { html, captions } = show([{ id: 1, key: "CPI" }, { id: 2, key: "PPI" }], { data_quality: [{ ticker: "TLT", return: null, reason: "no close today" }] } as unknown as Partial<DataPack>);
     expect(captions).toHaveLength(1);
     expect(html.split('data-testid="reaction-held"')).toHaveLength(2);
+  });
+  it("the evening before and this morning share their close, said under the second table where the figures agree", () => {
+    const SAME = "At the close these are the same prices as in the table above: both run from the last close to this one, so they cannot tell the two groups apart either.";
+    const session = { prior_date: BEFORE };
+    const pre: Made = { id: 1, key: "CPI", figures: [0.001, 0.004, null] }, post: Made = { id: 2, key: "GDP", date: BEFORE, timing: "post", figures: [null, 0.004, null] };
+    const has = (made: Made[], more: Partial<DataPack> = { session }) => {
+      const { html } = show(made, more), i = html.indexOf(SAME);
+      return i < 0 ? 0 : html.slice(0, i).split("<table").length - 1;
+    };
+    expect(has([pre, post]), "under the second table").toBe(2);
+    expect(has([post, pre]), "in either order").toBe(2);
+    expect(has([pre])).toBe(0);
+    expect(has([pre, { ...post, figures: [null, 0.0041, null] }]), "a figure that differs").toBe(0);
+    expect(has([{ ...pre, figures: [null, null, null] }, { ...post, figures: [null, null, null] }]), "no figure at all").toBe(0);
+    expect(has([pre, { ...post, date: DAY }]), "after this close, not the last one").toBe(0);
+    expect(has([pre, post], { session: { prior_date: "2024-11-29" } }), "not the last close").toBe(0);
+    expect(has([pre, post], { session: null })).toBe(0);
+    expect(has([pre, { id: 3, key: "JOLTS", timing: "during", time: "10:00" }, post]), "not right above").toBe(0);
   });
 });

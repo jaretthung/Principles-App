@@ -285,3 +285,28 @@ test.describe("without JavaScript", () => {
     await onDay(page);
   });
 });
+
+test("a card says when in the day it moved, before the call, and leads to that day's events and back", async ({ page }) => {
+  await open(page, TXN);
+  const timing = panel(page).getByTestId("card-numbers").getByTestId("card-timing");
+  await expect(timing).toContainText("Half of TXN’s move that day was first in place by 9:40 a.m. ET, in the first 30 minutes.");
+  await expect(timing.getByTestId("timing-releases")).toHaveText(/^Scheduled releases between the last close and this one: Industrial Production.*, 9:15 a\.m\. ET\.$/);
+  // Counted, not named: the reader hasn't made a call yet.
+  await expect(timing.getByTestId("timing-results")).toHaveText("8 companies’ results also came out in this stretch: see Events and reactions.");
+  await expect(panel(page).getByTestId("card-why")).toBeHidden();
+  const wide = await panel(page).evaluate((d) => d.scrollWidth - d.clientWidth);
+  expect(wide, "the panel scrolls sideways").toBeLessThanOrEqual(0);
+  await settled(page);
+  const axe = await new AxeBuilder({ page }).withTags(A11Y_TAGS).include("[data-testid=card-timing]").analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+
+  await timing.getByRole("link", { name: "Events and reactions" }).click();
+  await at(page, `${PATH}?ref=events`);
+  await expect(panel(page).getByTestId("reaction-same-close")).toHaveCount(1);
+  await page.goBack();
+  await at(page, TXN);
+  await expect(timing).toBeVisible();
+  // The part a usual link leaves unexplained is named as that, not as the whole move.
+  await open(page, XLV);
+  await expect(timing).toContainText("The part of XLV’s move that its usual link to SPY leaves unexplained: half of it was first in place by 9:40 a.m. ET");
+});

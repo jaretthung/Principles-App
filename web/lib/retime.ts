@@ -103,38 +103,10 @@ export function etDateTime(iso: string): string {
   return `${get("month")} ${get("day")}, ${get("year")}, ${get("hour")}:${get("minute")} ${ampm} ET`;
 }
 
-/** "10:00 a.m." from a timing's "2024-10-11T10:00:00-04:00": the wall-clock time as stored, in its zone. */
-function clockOf(iso: string): string | null {
-  const m = /T(\d{2}):(\d{2})/.exec(iso);
-  if (!m) return null;
-  const h = Number(m[1]);
-  return `${h % 12 === 0 ? 12 : h % 12}:${m[2]} ${h < 12 ? "a.m." : "p.m."}`;
-}
-
-const PHASE_TEXT: Record<string, string> = {
-  first_30_minutes: "in the first 30 minutes",
-  rest_of_morning: "later in the morning",
-  afternoon: "in the afternoon",
-  last_30_minutes: "in the last 30 minutes",
-};
-
 const sentence = (s: string) => {
   const t = s[0]!.toUpperCase() + s.slice(1);
   return /[.!?]$/.test(t) ? t : `${t}.`;
 };
-
-/** The new timing in one plain sentence. */
-export function timingText(t: CardTiming): string {
-  if (t.applicable === false) return sentence(`Not timed${t.reason ? `: ${t.reason}` : ""}`);
-  if (t.status === "small_move") return sentence(`Too small to time${t.reason ? `: ${t.reason}` : ""}`);
-  if (t.status !== "ok") return sentence(`Timing still unavailable${t.reason ? `: ${t.reason}` : ""}`);
-  const p50 = t.reached?.p50 ?? null;
-  if (p50 === "overnight") return "Half the move was already in place at the open: it came overnight.";
-  const at = p50 ? clockOf(p50) : null;
-  if (!at) return "Timed from the bars.";
-  const phase = PHASE_TEXT[t.reached_phase?.p50 ?? ""];
-  return `Half the move was in place by ${at} ET${phase ? `, ${phase}` : ""}.`;
-}
 
 const FIT_TEXT: Record<string, string> = {
   fits: "the brief’s cause fits this timing",
