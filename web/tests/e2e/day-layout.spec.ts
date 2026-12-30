@@ -217,6 +217,73 @@ for (const cards of [1, 2]) {
   });
 }
 
+// A tap while the page's code is taking over: React answers it in place, before the page's own effects have run.
+test.describe("a panel link tapped as the page's code takes over", () => {
+  const DAY = "/days/2023-12-19";
+  const TILE = "article.tile a.tile__link", NEXT = '[data-testid="panel-next"]';
+  /** On this address, tap this link right after React first touches it: it writes its mark on it, and nothing else says so. */
+  const tapInTheGap = (page: Page, at: string, link: string) => page.addInitScript(({ at, link }) => {
+    if (location.pathname + location.search !== at) return;
+    const seen = new MutationObserver(() => {
+      const a = document.querySelector<HTMLElement>(link);
+      if (!a) return;
+      seen.disconnect();
+      let tapped = false;
+      Object.setPrototypeOf(a, new Proxy(Object.getPrototypeOf(a), {
+        set(_t, key, value, el) {
+          if (!tapped && String(key).startsWith("__reactFiber$")) {
+            tapped = true;
+            queueMicrotask(() => { document.documentElement.setAttribute("data-tapped", ""); a.click(); });
+          }
+          return Reflect.defineProperty(el, key, { value, writable: true, configurable: true, enumerable: true });
+        },
+      }));
+    });
+    seen.observe(document, { childList: true, subtree: true });
+  }, { at, link });
+  const onCard = async (page: Page, n: number) => {
+    await expect(page.locator(".detail__label")).toHaveText(new RegExp(`^Card ${n} of `));
+    await expect(page.locator("#panel-title")).toBeFocused();
+  };
+  /** Opened by that tap, in place: a page load would have left no mark, and proves nothing. */
+  const inPlace = (page: Page) => expect(page.locator("html")).toHaveAttribute("data-tapped", "");
+  /** One Close shows the day, and Back after it leaves the day: it is in the history once. */
+  const closesToTheDay = async (page: Page) => {
+    await page.getByTestId("detail-close").click();
+    await expect(page).toHaveURL(new RegExp(`${DAY}$`));
+    await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/days$/);
+  };
+
+  for (const deep of [1, 2]) {
+    test(`a card on the day, ${deep} deep: Close goes to the day, once`, async ({ page }) => {
+      await page.goto("/days");
+      await tapInTheGap(page, DAY, TILE);
+      await page.goto(DAY);
+      await onCard(page, 1);
+      await inPlace(page);
+      if (deep === 2) {
+        await page.getByTestId("panel-next").click();
+        await onCard(page, 2);
+      }
+      await closesToTheDay(page);
+    });
+  }
+
+  test("Next, on a card that was a page load from the day: Close goes to the day, once", async ({ page }) => {
+    await page.goto("/days");
+    await page.goto(DAY);
+    const first = await page.locator(TILE).first().getAttribute("href");
+    await tapInTheGap(page, first!, NEXT);
+    // The tile as a plain link, as it is before the page's code has run at all.
+    await page.evaluate((href) => { location.href = href; }, first!);
+    await onCard(page, 2);
+    await inPlace(page);
+    await closesToTheDay(page);
+  });
+});
+
 // A card's own address, Next, then Close: the browser is back on the first card's entry at once, and the panel stays on
 // screen until the day's data has come. On a slow phone that is long enough for another tap.
 test.describe("while the day a Close asked for is still on its way", () => {
