@@ -15,6 +15,7 @@ import { spyOf } from "./day-list";
 import { readConfig } from "./config";
 import { requireReader } from "./auth";
 import { CARD_REFS_SELECT, STOCK_CARDS_SELECT, cardRefsFromRow, cardRefsOfPack, stockCardsFromRows, type CardRef, type StockCard } from "./card-refs";
+import { RELEASE_DAYS_SELECT, releaseDaysFromRows, releaseRowOfPack, type ReleaseDay } from "./release-days";
 import { EVENT_IDS_SELECT, eventIdsFromRow, eventIdsOfPack } from "./events";
 
 export type DataSource = "fixtures" | "supabase";
@@ -268,6 +269,27 @@ export async function briefCardsOf(ticker: string, days: number, except?: string
   const all = await Promise.all((await fixtureBriefs()).filter((b) => b.date !== except).map((b) => fixtureBrief(b)));
   const rows = all.map((b) => Object.fromEntries([["date", b.date], ...b.data_pack.cards.flatMap((c, i) => [[`c${i}`, c.id], [`t${i}`, c.ticker], [`k${i}`, c.check]])]));
   return stockCardsFromRows(rows.filter((r) => stockCardsFromRows([r], ticker).length > 0).slice(0, days), ticker);
+}
+
+/**
+ * One release, or one company's results, by its stored key, newest day first, on at most `days` days, `except` left
+ * out. Live, the database picks the days whose events hold the key and returns each event's key, id, status and printed
+ * figures: never its chain, a move or a verdict. The key comes from the open day's own pack, never from the address.
+ */
+export async function briefReleasesOf(key: string, days: number, except: string): Promise<ReleaseDay[]> {
+  await requireReader();
+  if (dataSource() === "supabase") {
+    const { createClient } = await import("./supabase/server");
+    const db = await createClient();
+    // As text, as in briefCardsOf.
+    const { data, error } = await db.from("briefs").select(RELEASE_DAYS_SELECT)
+      .contains("data_pack->event_explainers->items", JSON.stringify([{ event_key: key }])).neq("date", except)
+      .order("date", { ascending: false }).limit(days);
+    if (error) throw new Error(`Could not read the days of ${key}: ${error.message}`);
+    return releaseDaysFromRows((data ?? []) as unknown as Record<string, unknown>[], key);
+  }
+  const all = await Promise.all((await fixtureBriefs()).filter((b) => b.date !== except).map((b) => fixtureBrief(b)));
+  return releaseDaysFromRows(all.map((b) => releaseRowOfPack(b.date, b.data_pack)), key);
 }
 
 /** One day's brief, or null if there is none for that date. */

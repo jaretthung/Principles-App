@@ -217,6 +217,18 @@ call from now"; it opens by itself only to show an answer (a refusal).
   gives up on it after one second and the search page after three, and both
   then say it is not available, never that there are none. A day page makes
   this read only with such a card open.
+- **The same release on other days** (`lib/same-release.ts`,
+  `components/SameRelease.tsx`) ends an open event: the other stored days that
+  release, or that company's results, stood on, the newest first, five at most,
+  each with the figure as printed and never what the markets did. Under the
+  answer of "Name the usual moves" the same days lead to their own practice
+  pages. Days are matched by the stored `event_key`, letter for letter, taken
+  from the open day's pack. A result stored on two days is listed once, on the
+  day it moved on. One read, given up on after a second and then said to be
+  unavailable, never that there are none; made only with an event open, or for
+  a practice form that is answered. It selects 24 slots of four fields, and its
+  address must stay under the 8,000 characters the client warns at
+  (`tests/unit/same-release.test.tsx`).
 
 - **What a call can be about** follows the card's check
   (`callTargetOf`, from analyst/schema/principles_and_views.md, "For the

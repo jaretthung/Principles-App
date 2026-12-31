@@ -100,6 +100,9 @@
 //                            statement timeout; the newest-day, one-day and pack-hash reads answer as usual;
 //                          cards-fail: the read of a day's card ids and tickers answers the same 500, every other as usual;
 //                          cards-hang: that read is never answered, every other as usual;
+//                          events-fail, events-hang: the same two, for the read of the days one release stood on;
+//                          release-again: one more stored day has a CPI release, with made-up figures, since no sample
+//                            holds one release on two days;
 //                          no-strip: every day's pack without display.glance, so no Markets today strip is shown;
 //                          newest-YYYY-MM-DD: that day is the newest stored, and its next close is a day ahead of the
 //                            stand-in's clock, so its calls are not over (every fixture day's is long past);
@@ -132,6 +135,14 @@ const briefs = fixtureJson("briefs.json").map((b) => {
   const data_pack = b.date === EVENTS_DAY ? { ...b.data_pack, event_explainers: explainers } : b.data_pack;
   return { date: b.date, status: b.status, pack_hash: b.pack_hash ?? null, data_pack, rendered: w?.rendered ?? null, validator: w?.validator ?? null };
 });
+// Made up, for the release-again scenario only: figures no source printed, on a day that had no such release.
+const RELEASE_AGAIN_DAY = "2024-10-11";
+const releaseAgain = () => {
+  const cpi = structuredClone(explainers.items.find((e) => e.event_key === "CPI"));
+  Object.assign(cpi, { id: `cpi-${RELEASE_AGAIN_DAY}`, date: RELEASE_AGAIN_DAY });
+  Object.assign(cpi.outcome.rows.find((r) => r.series === cpi.outcome.headline), { first_print: 7, previous: 5, previous_now: 6, revision: 1 });
+  return { ...explainers, items: [cpi] };
+};
 const BRIEF_COLUMNS = ["date", "status", "pack_hash", "data_pack", "rendered", "validator"];
 const caseStudies = JSON.parse(readFileSync(new URL("../../fixtures/case-studies.json", import.meta.url), "utf8")).rows;
 const CASE_COLUMNS = ["ticker", "day", "research", "sources", "research_version", "researched_at", "hindsight", "superseded_at", "superseded_reason"];
@@ -177,7 +188,7 @@ const morningReads = new Map(); // access token -> { morning_briefs, briefs, bri
 const allReads = new Map(); // access token -> [{ at, method, path, query }] (GET /mock/reads)
 const readDelay = new Map(); // access token -> ms (POST /mock/read-delay)
 const noCalls = new Set(); // access tokens whose GET market_views answers no calls (POST /mock/calls-scenario)
-const briefScenario = new Map(); // access token -> "list-fails" | "cards-fail" | "cards-hang" | "no-strip" | "newest-<date>" (POST /mock/brief-scenario)
+const briefScenario = new Map(); // access token -> "list-fails" | "cards-fail" | "cards-hang" | "events-fail" | "events-hang" | "release-again" | "no-strip" | "newest-<date>" (POST /mock/brief-scenario)
 const readsOf = (t) => morningReads.get(t) ?? morningReads.set(t, { morning_briefs: 0, briefs: 0, briefs_selects: [] }).get(t);
 const countRead = (t, table) => { readsOf(t)[table] += 1; };
 
@@ -315,8 +326,8 @@ createServer(async (req, res) => {
   }
   if (req.method === "POST" && path === "/mock/brief-scenario") {
     const name = url.searchParams.get("name");
-    if (!tokens.has(bearer(req)) || !(["list-fails", "cards-fail", "cards-hang", "no-strip", "none"].includes(name) || briefs.some((b) => name === `newest-${b.date}`))) {
-      return send(res, 400, { message: "a signed-in caller and name: list-fails, cards-fail, cards-hang, no-strip, newest- and a stored day, or none" });
+    if (!tokens.has(bearer(req)) || !(["list-fails", "cards-fail", "cards-hang", "events-fail", "events-hang", "release-again", "no-strip", "none"].includes(name) || briefs.some((b) => name === `newest-${b.date}`))) {
+      return send(res, 400, { message: "a signed-in caller and name: list-fails, cards-fail, cards-hang, events-fail, events-hang, release-again, no-strip, newest- and a stored day, or none" });
     }
     if (name === "none") briefScenario.delete(bearer(req));
     else briefScenario.set(bearer(req), name);
@@ -435,13 +446,18 @@ createServer(async (req, res) => {
     countRead(bearer(req), "briefs");
     const scenario = briefScenario.get(bearer(req));
     const asked = url.searchParams.get("select") ?? "";
+    if (scenario === "events-hang" && asked.includes("->outcome")) return;
     if (scenario === "cards-hang" && asked.includes("data_pack->cards->")) return;
-    if ((scenario === "list-fails" && asked.includes("verdict:")) || (scenario === "cards-fail" && asked.includes("data_pack->cards->"))) {
+    if ((scenario === "list-fails" && asked.includes("verdict:")) || (scenario === "cards-fail" && asked.includes("data_pack->cards->"))
+      || (scenario === "events-fail" && asked.includes("->outcome"))) {
       return send(res, 500, { code: "57014", message: "canceling statement due to statement timeout", details: null, hint: null });
     }
     let rows = canRead(caller(req)) ? [...briefs] : [];
     if (scenario === "no-strip") {
       rows = rows.map((b) => ({ ...b, data_pack: { ...b.data_pack, display: { ...b.data_pack.display, glance: undefined } } }));
+    }
+    if (scenario === "release-again") {
+      rows = rows.map((b) => (b.date === RELEASE_AGAIN_DAY ? { ...b, data_pack: { ...b.data_pack, event_explainers: releaseAgain() } } : b));
     }
     if (scenario?.startsWith("newest-")) {
       const newest = scenario.slice("newest-".length), next = new Date(Date.now() + 86_400_000).toISOString();
@@ -466,6 +482,14 @@ createServer(async (req, res) => {
       const [{ ticker }] = JSON.parse(asked[1]);
       rows = rows.filter((b) => (b.data_pack.cards ?? []).some((c) => c.ticker === ticker));
     }
+    // The days whose events hold one key (briefReleasesOf), the same way.
+    const again = url.searchParams.get("data_pack->event_explainers->items");
+    if (again) {
+      const asked = /^cs\.(\[\{"event_key":"[A-Z0-9_:.-]+"\}\])$/.exec(again);
+      if (!asked) return send(res, 400, { code: "22P02", message: "invalid input syntax for type json", details: null, hint: null });
+      const [{ event_key }] = JSON.parse(asked[1]);
+      rows = rows.filter((b) => (b.data_pack.event_explainers?.items ?? []).some((e) => e.event_key === event_key));
+    }
     const verdict = url.searchParams.get("data_pack->chance->>verdict");
     if (verdict) rows = rows.filter((b) => `eq.${b.data_pack.chance.verdict}` === verdict);
     const limit = Number(url.searchParams.get("limit") ?? rows.length);
@@ -480,11 +504,15 @@ createServer(async (req, res) => {
       // The industries page's light read of a day's cards: one card's id or ticker by its index (cN, tN);
       // the days of one stock, its check too (kN).
       const CARD_REF = /^([ctk]\d+):data_pack->cards->(\d+)->>(id|ticker|check)$/;
-      const unknown = cols.find((c) => !BRIEF_COLUMNS.includes(c) && !EVENT_ID.test(c) && !CARD_REF.test(c));
+      // The days one release stood on: an explainer's id, key, status and outcome by its index (iN, kN, sN, oN).
+      const RELEASE = /^([ikso]\d+):data_pack->event_explainers->items->(\d+)->(?:>(id|event_key|status)|(outcome))$/;
+      const unknown = cols.find((c) => !BRIEF_COLUMNS.includes(c) && !EVENT_ID.test(c) && !CARD_REF.test(c) && !RELEASE.test(c));
       if (unknown) return send(res, 400, { code: "42703", message: `column briefs.${unknown} does not exist`, details: null, hint: null });
       out = rows.map((r) => Object.fromEntries(cols.map((c) => {
         const ref = CARD_REF.exec(c);
         if (ref) return [ref[1], r.data_pack?.cards?.[Number(ref[2])]?.[ref[3]] ?? null];
+        const rel = RELEASE.exec(c);
+        if (rel) return [rel[1], r.data_pack?.event_explainers?.items?.[Number(rel[2])]?.[rel[3] ?? rel[4]] ?? null];
         const m = EVENT_ID.exec(c);
         if (!m) return [c, r[c]];
         const item = r.data_pack?.event_explainers?.items?.[Number(m[2])];

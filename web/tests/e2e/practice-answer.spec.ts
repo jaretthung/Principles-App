@@ -29,7 +29,7 @@ test("CPI is answered before it is shown: nothing of the answer in the page, the
   await expect(answer.getByRole("heading", { name: "Your answer beside the day" })).toBeFocused();
   await expect(answer.getByTestId("practise-shown").first()).toContainText(/2-year Treasury yield.*You.*Up.*Usually.*Down.*That day.*\+12\.0 bp/);
   await expect(answer.getByTestId("practise-reason")).toContainText("Cooler prices, <b>lower</b> rates.");
-  // Nothing left to change an answer with, nothing in the address, nothing kept in the browser, nothing past the edge.
+  // Nothing left to change an answer with (links to other days are drawn where there are some: board-reads-live), nothing in the address, nothing kept in the browser, nothing past the edge.
   await expect(answer.locator("input, textarea, button, select")).toHaveCount(0);
   await expect(page).toHaveURL(CPI);
   expect(await page.evaluate(() => [localStorage.length + sessionStorage.length, document.documentElement.scrollWidth - innerWidth])).toEqual([0, 0]);

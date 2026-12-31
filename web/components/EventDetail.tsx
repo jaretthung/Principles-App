@@ -16,6 +16,8 @@ import { sourcesCited, type Quoted, type Segment, type WrittenSource } from "@/l
 import { Segments } from "./Segments";
 import { CitedSources } from "./WrittenBrief";
 import { WhyGate } from "./WhyGate";
+import { SameRelease } from "./SameRelease";
+import type { SameRelease as OtherReleaseDays } from "@/lib/same-release-shape";
 import { DAY_KEY } from "@/lib/hide-why";
 import { RowsTable } from "./RowsTable";
 
@@ -34,7 +36,7 @@ const JUDGED = ["fits", "against", "flat"];
  * (DAY_KEY): they say what today's moves are taken to mean. What the release is, how it came out and what the news
  * said happened stay in view: those are the facts a reader has before a call. A day with no cards holds nothing back.
  */
-export function EventDetail({ e, section, reading, sources = [], date, dayCards = [], canCall = true, cards = [], at, called = storedName, practise, noCause = false }: {
+export function EventDetail({ e, section, reading, sources = [], date, dayCards = [], canCall = true, cards = [], at, called = storedName, practise, noCause = false, other = null }: {
   e: EventExplainer; section: EventExplainers;
   /** The event as read with the written brief; the pack's own reading without one. */
   reading?: EventReading;
@@ -53,6 +55,8 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
   practise?: string;
   /** Code wrote the day's brief: its story is in view, so the bar names none that waits (components/WhyGate.tsx). */
   noCause?: boolean;
+  /** The other days its release stood on: last, after this day has been worked through, so nothing above it moves. */
+  other?: OtherReleaseDays | null;
 }) {
   const state = rowState(e);
   const g = e.glossary;
@@ -190,6 +194,7 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
           )}
 
           {shared && <p className="notice" data-testid="event-shared">{shared}</p>}
+          {other && <SameRelease other={other} headingId="event-again" />}
         </>
       )}
     </article>
