@@ -19,4 +19,13 @@ describe("the practice page, stopped", () => {
     expect(order.every((i) => i > 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
+
+  it("a page that could not be shown, or a stop it cannot tell from one: no word of an answer", () => {
+    stoppedAnswer.mockReturnValue(null);
+    const html = drawn();
+    expect(html).toContain("This page could not be shown just now");
+    expect(html).not.toMatch(/answer|saved|<button/);
+    expect(html).toContain(HERE);
+    expect(html).toContain(EVENT);
+  });
 });
