@@ -2,8 +2,9 @@ import type { Chance, NewsCoverage } from "@/lib/types";
 import { ProvisionalMark } from "@/components/NewsCoverage";
 import { flagsVsChance, num } from "@/lib/format";
 import { CHECK_LABELS } from "@/lib/describe";
-import { VERDICT, aboutExpected } from "@/lib/verdict";
+import { VERDICT, aboutExpected, seeAllTests } from "@/lib/verdict";
 import { RowsTable } from "@/components/RowsTable";
+import { Term } from "@/components/Term";
 import { capFirst } from "@/lib/events";
 
 /**
@@ -27,6 +28,12 @@ export function ChancePanel({ chance, hasCards = false, news }: { chance: Chance
     <section className="chance" id="chance" aria-labelledby="chance-title">
       {/* The count is said once, in the day's head line, which links here. */}
       <h2 id="chance-title" className="chance-headline">Against chance</h2>
+      {/* Where the day's head line leads, so what it counted is said first. From analyst/src/mca/stats/checks.py (rate():
+          the z and the percentile must both pass) and robust.py (score(): against the measure's own earlier values). */}
+      <p className="chance-sub" data-testid="flag-meaning">
+        A <Term id="flag">flag</Term> marks a reading, such as a price move, a run of days or the shares traded, that was
+        far from its usual and also among the rarest in its own past.
+      </p>
       <p className="chance-sub">
         {flagsVsChance(flags, expected) ? `${capFirst(flagsVsChance(flags, expected))}, across ${num(tests, 0)} tests.` : `Across ${num(tests, 0)} tests.`}
       </p>
@@ -43,7 +50,7 @@ export function ChancePanel({ chance, hasCards = false, news }: { chance: Chance
       )}
 
       <details className="by-check" data-testid="chance-detail">
-        <summary>See all {num(tests, 0)} tests, and the count by check</summary>
+        <summary>{seeAllTests(tests)}</summary>
         <div className="test-grid" aria-hidden="true" data-testid="test-grid">
           {cells}
         </div>

@@ -105,6 +105,7 @@ test.describe("principles", () => {
   test("the index: the close first, then one table per theme, one row per claim in the board's order", async ({ page }) => {
     await page.goto("/principles");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Principles");
+    await expect(page.getByTestId("principle-meaning")).toHaveText("A principle is an idea to test: when one thing happens, another tends to go with it or follow it.");
     await expect(page.locator(".lede")).toHaveText("Each principle’s hit rate, beside the base rate for the same days.", { useInnerText: true });
 
     const today = page.getByTestId("today");

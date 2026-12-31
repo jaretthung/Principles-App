@@ -14,6 +14,7 @@ import { instrumentInfo } from "@/lib/names";
 import { curveSourceText, heldBackNameMap, lateClosesText, recoveredText, substitutedText } from "@/lib/provenance";
 import { Glance } from "./Glance";
 import { RELEASE_NAMES } from "@/lib/principles";
+import { seeAllTests } from "@/lib/verdict";
 import { Term } from "@/components/Term";
 import { capFirst, heldToday, releasedText } from "@/lib/events";
 import { whenText } from "@/lib/past-cases";
@@ -427,8 +428,8 @@ function ChecksRun({ pack }: { pack: DataPack }): Section {
         which compares the move with the past year, and its <Term id="percentile">percentile</Term> among the past ten
         years of days. Economic releases and news coverage have less history, so
         their windows are shorter. Each check is set to flag a known share of tests on an ordinary day, which is
-        where the <Term id="chance">chance</Term> baseline comes from. This day’s flags for each check are under “Tests and flags by check” at
-        the top of the page.
+        where the <Term id="chance">chance</Term> baseline comes from. This day’s flags for each check are at the foot of the page,
+        under “{seeAllTests(pack.chance.tests)}”.
       </p>
       <dl className="checks">
         {by.map(([key, c]) => {

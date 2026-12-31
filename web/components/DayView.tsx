@@ -187,7 +187,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
     { href: "#cards-title", label: "Flags" },
     { href: `${dayHref}?ref=glance`, label: "Market" },
     (pack.sector_table ?? []).length > 0 ? { href: `${dayHref}?ref=sectors`, label: "Sectors" } : null,
-    hasEvents ? { href: `${dayHref}?ref=events`, label: "Events" } : null,
+    // By its panel’s own title: the day’s releases have a link of their own above.
+    hasEvents ? { href: `${dayHref}?ref=events`, label: "Events and reactions" } : null,
   ].filter((x): x is { href: string; label: string } => x !== null);
 
   const tutor = await tutorOffer;
@@ -206,10 +207,10 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
           <VerdictMark verdict={chance.verdict} />
           <span data-testid="brief-status">{statusText}</span>
         </div>
-        {/* The count against chance, always in view; the panel below explains it. */}
+        {/* The count against chance, always in view, with what was counted; the panel it links to explains a flag. */}
         <p className="day-head__chance" data-testid="head-chance">
           <a href="#chance">
-            {num(chance.flags, 0)} {chance.flags === 1 ? "flag" : "flags"}, {aboutExpected(chance.expected)} expected by chance
+            {num(chance.flags, 0)} {chance.flags === 1 ? "flag" : "flags"} in {num(chance.tests, 0)} tests for anything unusual, {aboutExpected(chance.expected)} expected by chance
           </a>
         </p>
       </div>
@@ -238,8 +239,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
             dayCards={ids}
             jump={hasCards ? {
               to: "cards-title",
-              // Which of the flagged events a reader has read, nobody knows, so that link stays.
-              ...(chance.verdict === "quiet" ? { text: "Go to this day’s rarest moves", givesWay: true } : { text: "Go to the flagged events" }),
+              // Which of the day’s flags a reader has read, nobody knows, so that link stays.
+              ...(chance.verdict === "quiet" ? { text: "Go to this day’s rarest moves", givesWay: true } : { text: "Go to the day’s flags" }),
               earlier: nav_.older ? { href: hrefFor({ kind: "day", date: nav_.older }), text: `Earlier day: ${longDate(nav_.older)}` } : undefined,
             } : undefined}
           />
@@ -256,7 +257,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       {pack.event_explainers?.error && (pack.events_today ?? []).length > 0 && (
         <p className="quiet-line events-none" data-testid="events-unexplained">
           This day’s scheduled events could not be explained. They are listed under{" "}
-          <Link href={`${dayHref}?ref=events`} scroll={false} prefetch={false} data-panel-link="">Events<LinkPending /></Link>.
+          <Link href={`${dayHref}?ref=events`} scroll={false} prefetch={false} data-panel-link="">Events and reactions<LinkPending /></Link>.
         </p>
       )}
 

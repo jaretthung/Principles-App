@@ -2578,6 +2578,10 @@ html[data-hide-why] .why-gate--inline:not([data-open]):not([data-shown]) > .why-
 /* The words beside a watched reading that failed tonight. */
 .strip__text { max-width: 60ch; }
 
+/* What a principle is, and the line on its rate: one opening, so the first principle still starts on a phone's first
+   screen. */
+.library__what + .library__lede { margin-top: 0; }
+
 /* How to read the tables: said once, above them. */
 .library__reading { max-width: var(--prose); }
 .library__reading > * + * { margin-top: var(--space-2); }

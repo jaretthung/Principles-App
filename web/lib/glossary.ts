@@ -56,8 +56,10 @@ const ENTRIES: readonly GlossaryEntry[] = [
     read: "0 means none did in the history shown. The history’s length is printed with each table.",
   },
   {
+    // analyst/src/mca/stats/checks.py, rate(): flagged only when z and percentile both pass; robust.py, score(): each
+    // against the measure's own earlier values. A flag is a streak, a volume or a pair as often as a price move.
     id: "flag", name: "Flag", method: true, on: ["day"],
-    short: "A test where both rarity measures agree: the move was far from usual by robust z and ranked among the largest past days.",
+    short: "A test where both rarity measures agree: the reading was far from usual by robust z and among the rarest of its own past.",
     read: "One flag on a day can be chance alone. The day’s verdict compares the count of flags with chance.",
     caveat: "One flag on a day can be chance alone.",
   },

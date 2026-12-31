@@ -56,6 +56,7 @@ async function listWaits(page: Page) {
     expect(await page.getByTestId(id).count(), id).toBeGreaterThan(0);
     await expect(page.getByTestId(id).filter({ visible: true }), id).toHaveCount(0);
   }
+  await expect(page.getByTestId("principle-meaning"), "what a principle is: no answer, so it stays").toBeVisible();
   await expect(page.locator(".lede"), "the line under the title").toBeHidden();
   await expect(page.getByRole("columnheader", { name: /How often it held/ })).toHaveCount(0);
   await expect(page.getByTestId("practice-list")).toBeVisible();
