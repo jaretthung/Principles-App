@@ -1,5 +1,6 @@
 import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
+import { LinkPending } from "@/components/LinkPending";
 import type { ReactNode } from "react";
 import { mediumDate, num, printedSign } from "@/lib/format";
 import { capFirst } from "@/lib/events";
@@ -21,7 +22,7 @@ import { caveatOf } from "@/lib/glossary";
 export const claimHref = (id: string) => hrefFor({ kind: "principle", id });
 
 const ClaimLink = ({ claim }: { claim: Claim }) => (
-  <Link href={claimHref(claim.v.id)} scroll={false} data-panel-link="">{claimText(claim.v)}</Link>
+  <Link href={claimHref(claim.v.id)} scroll={false} data-panel-link="">{claimText(claim.v)}<LinkPending /></Link>
 );
 
 /* ---------------------------------------------------------------- the track */

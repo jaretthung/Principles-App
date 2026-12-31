@@ -161,6 +161,9 @@ a:hover { text-decoration-thickness: 2px; }
 .link-pending { display: none; }
 a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 120ms both; }
 .search-link:has(> .link-pending[data-pending]) { animation-name: link-pending-bar; }
+/* A tile of "More about the day" is a link round its title and a line about it: the title alone is marked. */
+.ref-tile:has(> .link-pending[data-pending]) { animation: none; }
+.ref-tile:has(> .link-pending[data-pending]) .ref-tile__title { animation: link-pending-line 0s linear 120ms both; }
 @keyframes link-pending-line {
   to { text-decoration-line: underline; text-decoration-thickness: 3px; text-decoration-color: var(--accent); }
 }
