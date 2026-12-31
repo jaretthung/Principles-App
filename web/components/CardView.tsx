@@ -389,7 +389,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
       {call && <div id={callId} className="card__call"><YourCall {...call} /></div>}
 
       {/* The answer. In practice mode its bar sits right under the call. */}
-      <WhyGate date={date} revealKey={cardId(card)} bar={canRecord ? "record" : "decide"} noCause={!!written?.none} focusId={whyId} callId={callId}>
+      <WhyGate date={date} revealKey={cardId(card)} bar={canRecord && !call?.over ? "record" : "decide"} over={call?.over} noCause={!!written?.none} focusId={whyId} callId={callId}>
         <section className="card__why" aria-labelledby={whyId} data-testid="card-why">
           <h3 id={whyId} className="card__why-head" tabIndex={-1}>Why it moved</h3>
           {written && (

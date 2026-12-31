@@ -7,7 +7,8 @@ import { CALL_RECORDED, DAY_KEY, MARKED, REVEALED, cardsLeft, dayOpenOn, markLiv
  * What the bar offers while the explanation is hidden:
  *  - "record": a call can be saved here, so both ways forward are equal buttons;
  *  - "decide": it can't (synthetic copy, an invited reader, a card with no single fund or stock),
- *    so the reader decides in their head, then shows it;
+ *    or it would be about now and not about the card's day, which is over, so the reader decides in their head, then
+ *    shows it;
  *  - "day": the day's own story, at the top of the day (none when code wrote it: it holds no cause);
  *  - "event": in an event's panel, why it mattered and how today's moves fit its chain, which wait with the day's story.
  */
@@ -28,7 +29,7 @@ const SHOW_REST = "Show the rest";
  * When the reader opens it, focus moves to `focusId` (the "Why it moved"
  * heading), so they land on the answer they asked for.
  */
-export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true, dayCards = [], holds = "why", practise, noCause = false, className, children }: {
+export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true, over = false, dayCards = [], holds = "why", practise, noCause = false, className, children }: {
   date: string;
   revealKey: string;
   /** The day's card ids, for the day's own story (DAY_KEY): it opens once all of them are open. */
@@ -40,6 +41,8 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
   /** Code wrote the brief: a card's bar promises the rest of the card, not an explanation, and an event's names no story that waits with it. */
   noCause?: boolean;
   className?: string;
+  /** A card's day is over: a call made now says nothing about that day, so the lead asks why it moved, not what comes next. */
+  over?: boolean;
   /** Which bar to show; none for a later part of the same explanation, hidden quietly with the first. */
   bar?: GateBar;
   /** The heading to move focus to when the reader opens it. */
@@ -114,7 +117,7 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
     <div className={className ? `why-gate ${className}` : "why-gate"} data-open={open ? "" : undefined} data-why-date={date} data-why-key={revealKey}
       data-testid={bar ? "why-gate" : "why-gate-more"}>
       {/* In its own place in the card, not in the pinned bar: pinned, it would cover two more lines of the card's facts. */}
-      {bar === "decide" && <p className="why-gate__lead" data-testid="why-lead">Decide what you think happens next, then show {noCause ? "the rest" : "the explanation"}.</p>}
+      {bar === "decide" && <p className="why-gate__lead" data-testid="why-lead">Decide {over ? "why you think it moved" : "what you think happens next"}, then show {noCause ? "the rest" : "the explanation"}.</p>}
       {bar && (
         <div className="why-gate__bar" data-bar={bar} data-testid="why-bar">
           {bar === "record" && (
