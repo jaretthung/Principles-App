@@ -16,9 +16,24 @@ const EMPTIES = "reloading or closing this page empties it.";
  * (lib/page-memory.ts). Written only by the browser, from what the reader does and from the reply: on the server this
  * map would be everybody's.
  */
-interface Kept { draft: Pick<Extract<PracticeState, { status: "refused" }>, "picks" | "reason">; reply?: Extract<PracticeState, { status: "shown" }> }
+interface Kept { draft: Pick<Extract<PracticeState, { status: "refused" }>, "picks" | "reason">; reply?: Extract<PracticeState, { status: "shown" }>;
+  /** Sent, and nothing has come back yet. */
+  sent?: boolean;
+  /** The reader pressed "Back to your answer" on the page a stopped sending leaves. */
+  back?: boolean;
+}
 const kept = new Map<string, Kept>();
 remembered(() => kept.clear());
+
+/**
+ * For the page a stopped sending leaves (error.tsx beside the action), which is not told whose page it was: the map is
+ * emptied when the reader changes, so what is here is theirs. Null when nothing was on its way: then the page itself
+ * could not be read, and there is no answer to go back to.
+ */
+export function stoppedAnswer(date: string, event: string): { goBack: () => void } | null {
+  for (const [at, k] of kept) if (at.endsWith(` ${date} ${event}`) && k.sent) return { goBack: () => { kept.set(at, { ...k, back: true }); } };
+  return null;
+}
 
 /** What of a reply holds for the rest of the visit: not a market that has not moved yet, nor a list that could not be read. */
 export function lasting(reply: Extract<PracticeState, { status: "shown" }>): typeof reply | undefined {
@@ -69,15 +84,26 @@ function Practice({ date, event, markets, here, flat, moved = true, held = null,
   const head = useRef<HTMLHeadingElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const problem = useRef<HTMLParagraphElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const keepDraft = () => {
     if (!form.current) return;
     const now = new FormData(form.current);
     const picks = Object.fromEntries(markets.map((m) => pickField(m.instrument)).filter((f) => now.has(f)).map((f) => [f, String(now.get(f))]));
-    kept.set(at, { draft: { picks, reason: String(now.get("reason") ?? "") } });
+    kept.set(at, { ...kept.get(at), draft: { picks, reason: String(now.get("reason") ?? "") }, reply: undefined });
   };
   // What the reader wrote or picked before this code ran is kept too.
   useEffect(keepDraft, []);
   useEffect(() => { if (afresh) title.current?.focus(); }, [afresh]);
+  // On its way, or no longer: a sending that fails takes this form off the page before it can say so.
+  useEffect(() => { const k = kept.get(at); if (k) kept.set(at, { ...k, sent: pending }); }, [pending, at]);
+  // Back from a stopped sending: at the button it was sent with, below the picks that are still there.
+  useEffect(() => {
+    const k = kept.get(at);
+    if (!k?.back) return;
+    kept.set(at, { ...k, back: false });
+    button.current?.focus({ preventScroll: true });
+    button.current?.scrollIntoView({ block: "center" });
+  }, [at]);
   // A reply that arrives takes the form's place, so focus goes to it: the answer's heading, or what stopped it. One that
   // was kept is where the reader left it, and so is the reader.
   useEffect(() => {
@@ -119,7 +145,7 @@ function Practice({ date, event, markets, here, flat, moved = true, held = null,
       </div>
       {held && <p className="quiet-line" data-testid="practise-held">{held}</p>}
       <p className="field__hint" data-testid="practise-sent">Your answer is sent to this site to be set beside the usual moves. It is not saved: {EMPTIES}</p>
-      <button type="submit" className="button button--primary" aria-disabled={pending || undefined}>{pending ? "Reading the day…" : moved ? "Show how it went" : "Show the usual direction"}</button>
+      <button ref={button} type="submit" className="button button--primary" aria-disabled={pending || undefined}>{pending ? "Reading the day…" : moved ? "Show how it went" : "Show the usual direction"}</button>
     </form>
   );
 }

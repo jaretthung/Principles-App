@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import { largeTextAsSet } from "./card-bar";
+import { codeHolds } from "./settled";
 
 // "Name the usual moves" (app/days/[date]/practice/[event]) on the build session's day of releases (port 3109), whose
 // written brief carries a consensus that turns CPI's steps. What each screen holds is the unit tests' (step-practice);
@@ -110,6 +111,51 @@ test("a form sent again after a refusal keeps the whole reason, and is answered"
   const [sent] = await Promise.all([page.waitForRequest((r) => r.method() === "POST"), form.getByRole("button").click()]);
   expect((await sent.response())!.status()).toBe(200);
   expect(await page.getByTestId("practise-reason").getByText("\u6f22").innerText()).toBe(typed);
+});
+
+test("a sending that is cut loses nothing: the words and every pick are there again, and the next sending answers", async ({ page }, { project }) => {
+  test.skip(project.name === "webkit", "a phone's window only, in Safari's engine");
+  await page.goto(CPI);
+  const markets = page.getByTestId("practise-market"), stopped = page.getByTestId("practise-stopped"), form = page.getByTestId("practise-form");
+  const send = form.getByRole("button", { name: "Show how it went" });
+  await codeHolds(form);
+  await page.getByLabel(/^Say why/).fill("Cooler prices, lower rates.");
+  for (const [i, p] of PICKS.entries()) await markets.nth(i).getByLabel(p, { exact: true }).check();
+  let sent = 0;
+  // Cut before the server, then after it: an answer whose reply is lost.
+  await page.route(CPI, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    if (++sent === 2) await route.fetch();
+    if (sent <= 2) return route.abort("connectionreset");
+    return route.continue();
+  });
+  for (const time of [1, 2]) {
+    await send.click();
+    await expect(stopped.getByRole("heading", { name: "No result came back" })).toBeFocused();
+    await expect(stopped).toContainText("Nothing was saved. What you wrote and chose is still here until you reload or close this page.");
+    expect((await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze()).violations.map((v) => v.id)).toEqual([]);
+    await stopped.getByRole("button", { name: "Back to your answer" }).click();
+    await expect(page.getByLabel(/^Say why/)).toHaveValue("Cooler prices, lower rates.");
+    for (const [i, p] of PICKS.entries()) await expect(markets.nth(i).getByLabel(p, { exact: true })).toBeChecked();
+    await expect(send).toBeFocused();
+    await expect(send).toBeInViewport();
+    // Going back sends nothing by itself, and nothing is kept in the browser or the address.
+    expect(sent, "sendings").toBe(time);
+    await expect(page).toHaveURL(CPI);
+    expect(await page.evaluate(() => localStorage.length + sessionStorage.length + document.cookie.length)).toBe(0);
+  }
+  // By way of the event it is still there too.
+  sent = 0;
+  await send.click();
+  await stopped.getByRole("link", { name: "Back to the event" }).click();
+  await expect(page.locator("dialog.detail:modal")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByLabel(/^Say why/)).toHaveValue("Cooler prices, lower rates.");
+  for (const [i, p] of PICKS.entries()) await expect(markets.nth(i).getByLabel(p, { exact: true })).toBeChecked();
+  sent = 2;
+  await send.click();
+  await expect(page.getByTestId("practise-shown")).toHaveCount(PICKS.length);
+  await expect(page.getByTestId("practise-reason")).toContainText("Cooler prices, lower rates.");
 });
 
 test.describe("without the page's code", () => {
