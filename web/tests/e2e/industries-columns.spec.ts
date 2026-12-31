@@ -49,8 +49,10 @@ for (const { path, table, width } of ARRIVING) for (const after of ["three rows"
     // At every frame drawn: each heading that can be seen, and where. It ends with one place for each, or something moved.
     await page.addInitScript((table) => {
       const seen: Record<number, number[]> = {};
-      Object.assign(window, { seen });
+      const record = { seen, looks: 0 };
+      Object.assign(window, { record });
       const look = () => {
+        record.looks++;
         const sheets = [...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]")];
         if (sheets.length > 0 && sheets.every((l) => l.sheet !== null)) {
           document.querySelector(table)?.querySelectorAll("thead th").forEach((th, i) => {
@@ -63,20 +65,34 @@ for (const { path, table, width } of ARRIVING) for (const after of ["three rows"
       };
       requestAnimationFrame(look);
     }, table);
-    const seen = () => page.evaluate(() => new Promise<Record<number, number[]>>((ok) => {
-      requestAnimationFrame(() => requestAnimationFrame(() => ok((window as unknown as { seen: Record<number, number[]> }).seen)));
+    // Two frames on; null when the page has drawn none of them in five seconds.
+    const seen = () => page.evaluate(() => new Promise<Record<number, number[]> | null>((ok) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => ok((window as unknown as { record: { seen: Record<number, number[]> } }).record.seen)));
+      setTimeout(() => ok(null), 5000);
     }));
-    await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, { waitUntil: "commit" });
     const rows = page.locator(table).first().locator("tbody tr");
-    await expect(rows).toHaveCount(after === "three rows" ? 3 : 0);
-    if (after !== "three rows") await expect(page.locator(table).first().locator("thead th")).toHaveCount(after);
-    // Measured as a reader sees it: a page is not drawn before its stylesheets are there.
-    await page.waitForFunction(() => {
-      const sheets = [...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]")];
-      return sheets.length > 0 && sheets.every((l) => l.sheet !== null);
-    });
-    const early = await heads(page, table);
-    const first = await seen();
+    let early: number[] = [];
+    let first: Record<number, number[]> | null = null;
+    // In WebKit a page stopped at the cut has now and then been given no frame at all for as long as the test waited, and
+    // the test waits for one before it lets the rest go. Such a page is loaded anew, twice at the most, and what it was
+    // like is printed. One that never draws is red.
+    for (let load = 1; first === null; load++) {
+      expect(load, "loads of the page, none of which drew a frame").toBeLessThanOrEqual(3);
+      await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, { waitUntil: "commit" });
+      await expect(rows).toHaveCount(after === "three rows" ? 3 : 0);
+      if (after !== "three rows") await expect(page.locator(table).first().locator("thead th")).toHaveCount(after);
+      // Measured as a reader sees it: a page is not drawn before its stylesheets are there.
+      await page.waitForFunction(() => {
+        const sheets = [...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]")];
+        return sheets.length > 0 && sheets.every((l) => l.sheet !== null);
+      }, undefined, { polling: 100 });
+      early = await heads(page, table);
+      first = await seen();
+      if (first === null) console.log(`NO FRAME in 5 s, load ${load}, ${test.info().project.name}, ${path} at ${width ?? "its own"} px, cut after ${after}: ${await page.evaluate(() => JSON.stringify({
+        visibility: document.visibilityState, ready: document.readyState, looks: (window as unknown as { record: { looks: number } }).record.looks,
+        sheets: [...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]")].map((l) => l.sheet !== null),
+      }))}`);
+    }
     if (after !== "three rows") expect.soft(first, "headings seen before their row is whole").toEqual({});
     rest();
     await page.waitForLoadState("load");
