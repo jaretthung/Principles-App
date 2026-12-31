@@ -17,7 +17,7 @@ import "server-only";
  */
 import { z } from "zod";
 import { etToday } from "../et";
-import type { Brief, BriefSummary } from "../types";
+import type { Brief } from "../types";
 import { askedKeys, dueViews, gradedItems, quizAsk, quizSkip, TutorDbError, viewItems, type AskArgs, type QuizClient, type RpcClient, type ViewHistoryClient, type ViewItemRow } from "./db";
 import { dayOut } from "./day-tools";
 import { quizFacts, quizQuestion, quizTitle, viewFacts, viewQuestion, viewTitle } from "./facts";
@@ -35,8 +35,8 @@ export interface QuizDeps {
   env: Env;
   fixtures: boolean;
   supabase: () => Promise<QuizRouteClient>;
-  /** The app's day list (newest first) and one day's brief, as the pages read them. */
-  dayList: () => Promise<readonly BriefSummary[] | null>;
+  /** The dates of the stored days, newest first, and one day's brief, as the pages read them. */
+  dayDates: () => Promise<readonly string[] | null>;
   brief: (date: string) => Promise<Brief | null>;
   now?: () => number;
   log?: (event: string) => void;
@@ -112,12 +112,12 @@ async function* candidates(sb: QuizRouteClient, deps: QuizDeps, today: string): 
     }
   }
   const askedDays = await askedKeys(sb, "day");
-  const days = (await deps.dayList()) ?? [];
+  const days = (await deps.dayDates()) ?? [];
   let reads = 0;
   for (const d of days) {
-    if (askedDays.has(d.date)) continue;
+    if (askedDays.has(d)) continue;
     if (++reads > DAY_READS_MAX) return;
-    const a = await dayAsk(deps, d.date);
+    const a = await dayAsk(deps, d);
     if (a) yield a;
   }
 }

@@ -1,5 +1,5 @@
 import { configOrError } from "@/lib/config";
-import { getBrief, listBriefs } from "@/lib/briefs";
+import { getBrief, listBriefDates } from "@/lib/briefs";
 import { createClient } from "@/lib/supabase/server";
 import { handleQuizStart } from "@/lib/tutor/quiz";
 import { supabaseStore } from "@/lib/tutor/supabase-store";
@@ -15,7 +15,7 @@ export async function POST(req: Request): Promise<Response> {
     fixtures,
     // The cookie client, per request, acting as the signed-in reader with the publishable key.
     supabase: async () => supabaseStore(await createClient()),
-    dayList: () => listBriefs(),
+    dayDates: () => listBriefDates(),
     brief: (date) => getBrief(date),
     log: (event) => console.warn(`tutor: ${event}`),
   });
