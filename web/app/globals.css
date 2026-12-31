@@ -2018,7 +2018,7 @@ html[data-hide-why] .detail-card > .why-gate:not([data-open]):not([data-shown]) 
    scrolling leaves room. For the row with Close at its head what is moved to asks for the room itself: room on the sheet
    would move the card each time Close or Next takes the focus. */
 html[data-hide-why] dialog.detail:has(.detail-card > .why-gate:not([data-open]):not([data-shown])) { scroll-padding-bottom: var(--gate-bar-room); }
-.detail__body :is(a, button, summary, input, select, textarea, [tabindex], [id], .choice, .field, .call__status) { scroll-margin-top: var(--head-room); }
+.detail__body :is(a, button, summary, input, select, textarea, [tabindex], [id], .choice, .field, .call__status, .call__saved) { scroll-margin-top: var(--head-room); }
 dialog.detail { --gate-bar-room: 4.9rem; --head-room: 4.1rem; }
 /* On a phone held upright the bar's words take up to four lines in larger text, and there is the room for it. */
 @media (orientation: portrait) and (max-width: 26em) { dialog.detail { --gate-bar-room: 7rem; } }
@@ -3479,6 +3479,9 @@ p.day-quiz { font-size: var(--step--1); color: var(--ink-2); max-width: var(--pr
 .practise .choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .practise .choice__item { padding-block: var(--space-1); line-height: 1.25; }
 .practise .choice__item > span { text-wrap: balance; }
+/* Sent with a question left out, the browser goes to its first answer: the market's name, above it, comes along. Not for
+   the answer under the pointer or finger: a press on its words gives it the focus too, and the page would jump away. */
+.practise .choice__item:not(:hover) input:user-invalid { scroll-margin-top: 6.5rem; }
 @media (min-width: 44rem) { .practise .choice { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .practise > .button { justify-self: start; }
 .practise__reason { margin-block: var(--space-2); white-space: pre-line; overflow-wrap: anywhere; border-left: 2px solid var(--rule-strong); padding-left: var(--space-3); }
