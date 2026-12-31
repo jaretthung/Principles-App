@@ -140,6 +140,12 @@ test("a tile whose card is slow to come is marked, on its name; pressing another
     /** The tiles whose names carry the mark's line now. */
     const marked = () => tiles.evaluateAll((all) => all.flatMap((a, i) => (getComputedStyle(a).textDecorationThickness === "3px" ? [i] : [])));
     expect(await marked()).toEqual([]);
+    // A tile lifts 2 px under the pointer, over 160 ms, and a box read on the way comes out a hair off: 28.00003 px for
+    // 28. So the pointer is on it and its lift is over before the first read, and both reads are of it standing still.
+    const tile = page.locator("article.tile").first();
+    await tiles.first().hover();
+    await tile.evaluate(async (t) => { await Promise.all(t.getAnimations().map((lift) => lift.finished)); });
+    await expect(tile, "lifted, and still").toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, -2)");
     const first = (await tiles.first().boundingBox())!;
     await tiles.first().click();
     await expect.poll(marked, { intervals: [50] }).toEqual([0]);

@@ -187,6 +187,45 @@ for (const own of [true, false]) for (const [card, figure] of [["2024-10-11?card
   });
 }
 
+// A tile's figure on a phone, at the widths just above those where it goes under the name: there the longest ran past the
+// tile. The words are the page's own, in its own letters. Another engine's look: by hand, before a rule here changes.
+test("a tile's figure stands inside its tile on a phone in larger text, and a pair's names keep their figures", { tag: "@cdp" }, async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "sets its own widths");
+  const cdp = await page.context().newCDPSession(page);
+  for (const [day, card] of [["2024-07-16", "broken-pair-spy-tlt"], ["2024-10-11", "own-way-avgo"]] as const) {
+    await page.goto(`/days/${day}`);
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.locator(`#card-${card}`).getByTestId("card-move")).toBeVisible();
+    for (const [px, widths] of [[18, [325, 335, 345]], [20, [360, 370, 380]], [24, [430, 440, 455]], [32, [570, 590, 605]]] as const) {
+      await cdp.send("Page.setFontSizes", { fontSizes: { standard: px, fixed: px } });
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.waitForFunction((w) => innerWidth === w, width);
+        expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), "the text size").toBe(`${px}px`);
+        await expect.soft.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("article.tile")].flatMap((tile) => {
+          const css = getComputedStyle(tile), words = document.createRange(), wrong: string[] = [];
+          const edge = tile.getBoundingClientRect().right - parseFloat(css.paddingRight) - parseFloat(css.borderRightWidth);
+          words.selectNodeContents(tile.querySelector(".tile__link")!);
+          const name = words.getBoundingClientRect();
+          for (const part of tile.querySelectorAll('[data-testid="card-move"], [data-testid="rarity-badge"]')) {
+            const box = part.getBoundingClientRect();
+            if (box.right > edge + 0.5) wrong.push(`${tile.dataset.cardId}: "${part.textContent}" ends ${Math.round(box.right - edge)}px past the tile`);
+            if (box.top < name.bottom && box.bottom > name.top && box.left < name.right) wrong.push(`${tile.dataset.cardId}: "${part.textContent}" on the name`);
+          }
+          // "TLT −2.30%": the name and its figure, and the sign and its digits, are on one line.
+          const move = tile.querySelector('[data-testid="card-move"]')?.firstChild;
+          for (const m of move?.textContent!.matchAll(/[A-Z]+\s[+\u2212][\d.]+%|[+\u2212][\d.]+%/g) ?? []) {
+            words.setStart(move!, m.index);
+            words.setEnd(move!, m.index + m[0].length);
+            if (new Set([...words.getClientRects()].map((r) => Math.round(r.top))).size > 1) wrong.push(`${tile.dataset.cardId}: "${m[0]}" is parted`);
+          }
+          return wrong;
+        })), { message: `${day}, ${px}px text, ${width}px wide`, timeout: 2_000 }).toEqual([]);
+      }
+    }
+  }
+});
+
 // The build session's day of releases, on its own server (as in practice-answer.spec.ts). The jobs report has the longest
 // words in its cells, "178.3 thousand, revised to 180.5 thousand".
 const RELEASES = "http://localhost:3109/days/2023-12-19";

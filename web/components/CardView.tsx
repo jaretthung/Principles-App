@@ -77,8 +77,11 @@ export const cardHref = (date: string, card: Card, at = hrefFor({ kind: "day", d
 
 /** Name, the move as one figure, and how rare it was: the tile and the panel share these. */
 function Figures({ card, r, rarityOnly = false }: { card: Card; r: Rarity; rarityOnly?: boolean }) {
-  const move = rarityOnly ? null : moveText(card.lead);
-  const badge = rarityBadge(r, card.lead.n_history);
+  // On two lines a name keeps its figure: "SPY −4.42%," then "TLT −4.25%", joined by a no-break space.
+  const move = rarityOnly ? null : moveText(card.lead)?.replace(/ (?=[+\u2212]\d)/g, "\u00a0");
+  // An own-way card without its leftover shows the whole move: a count of the leftover beside it would be read as the move's.
+  const other = !!move && card.check === "own_way" && !Number.isFinite(card.lead.detail?.residual);
+  const badge = other ? null : rarityBadge(r, card.lead.n_history);
   if (!move && !badge) return null;
   return (
     <p className="card__figures" data-testid="card-figures">
@@ -275,8 +278,8 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   const spyGap = pack && rows.some((r) => r.ticker === "SPY") ? spyGapText(pack.benchmark, pack.date) : null;
   // The row of moves already prints these checks' own figure; a volume or streak card's figure is another number.
   const inRow = rows.length > 0 && ["size", "own_way", "broken_pair"].includes(card.check);
-  // Under the move's own size, how rare the flag was is said of what the flag is about.
-  const of = rows.length > 0 ? flagIsOf(lead) : null;
+  // Under the move's own size, how rare the flag was is said of what the flag is about. An own-way card's is always named: its sentence gives more than one size.
+  const of = rows.length > 0 || card.check === "own_way" ? flagIsOf(lead) : null;
   const rarity = of ? `${of}: ${r.text.charAt(0).toLowerCase()}${r.text.slice(1)}` : r.text;
   // An own-way card's badge is about the part its link leaves over, not the move in the row above: it waits for the sentence that says so.
   const badgeAfter = inRow && card.check === "own_way";

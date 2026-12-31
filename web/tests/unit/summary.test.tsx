@@ -30,6 +30,43 @@ describe("the move, as one short figure", () => {
       expect(t).toMatch(/^(\d+ days (up|down)|[+−][\d.]+% vs 200-day)$/);
     }
   });
+  describe("an own-way card shows what its usual link leaves over, which is what its rarity counts", () => {
+    const own = fixtures.briefs.flatMap((b) => cardsOf(b.date).filter((c) => c.check === "own_way").map((card) => ({ date: b.date, card })));
+    const draw = (card: Card, date: string) => ({
+      tile: renderToStaticMarkup(<CardTile card={card} rank={1} status="stats_only" date={date} />),
+      open: renderToStaticMarkup(<CardDetail card={card} rank={1} status="stats_only" date={date} />), // no pack: no row of moves above it
+    });
+    const figure = (html: string) => /data-testid="card-move">([^<]*)</.exec(html)?.[1];
+    it("the same figure as its sentence's leftover, on the tile and in the open card, beside the badge", () => {
+      expect(own.map(({ card }) => moveText(card.lead))).toEqual([
+        "+6.07% vs its usual link", `${MINUS}3.38% vs its usual link`, `${MINUS}7.12% vs its usual link`,
+        "+3.48% vs its usual link", "+2.01% vs its usual link",
+      ]);
+      for (const { date, card } of own) for (const html of Object.values(draw(card, date))) {
+        const left = /leaving ([+\u2212][\d.]+%) beyond it/.exec(html)![1];
+        expect(figure(html), card.id).toBe(`${left} vs its usual link`);
+        expect(html, card.id).toContain('data-testid="rarity-badge"');
+      }
+    });
+    it("no leftover stored: the whole move, and no badge, whose count is of the leftover", () => {
+      for (const { date, card } of own) for (const residual of [undefined, null, Number.NaN]) {
+        const bare = { ...card, lead: { ...card.lead, detail: { ...card.lead.detail, residual } } } as unknown as Card;
+        const { tile, open } = draw(bare, date);
+        for (const html of [tile, open]) {
+          expect(figure(html), card.id).toMatch(/^[+\u2212]\d+\.\d\d%$/);
+          expect(html, card.id).not.toContain('data-testid="rarity-badge"');
+        }
+        // The open card still says how rare it was, and of what.
+        expect(open, card.id).toContain(`The part beyond its usual link to ${card.lead.detail!.driver}: as extreme on `);
+        // Neither figure: nothing the badge could be read with, so it stands alone.
+        const none = { ...bare, lead: { ...bare.lead, detail: { ...bare.lead.detail, actual: null } } } as unknown as Card;
+        for (const html of Object.values(draw(none, date))) {
+          expect(html, card.id).not.toContain('data-testid="card-move"');
+          expect(html, card.id).toContain('data-testid="rarity-badge"');
+        }
+      }
+    });
+  });
   describe("a results card shows what came out against the provider's estimate", () => {
     const lead = (detail: Record<string, unknown>) =>
       ({ check: "data_surprise", subject: "event:EARNINGS:MU", value: 0.5, z: 3, percentile: 0.99, tail: 1, detail }) as never;

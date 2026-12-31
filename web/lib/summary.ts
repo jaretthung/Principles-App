@@ -16,8 +16,10 @@ export function moveText(lead: CheckResult): string | null {
   switch (lead.check) {
     case "size":
       return n(lead.value) === null ? null : pct(n(lead.value));
+    // What its usual link leaves over: the number the check rates (check_own_way, analyst/src/mca/stats/checks.py), so
+    // the one its rarity is about. The whole move is in the card's sentence, with this figure in the same digits.
     case "own_way":
-      return n(d.actual) === null ? null : pct(n(d.actual));
+      return n(d.residual) === null ? (n(d.actual) === null ? null : pct(n(d.actual))) : `${pct(n(d.residual))} vs its usual link`;
     case "volume": {
       const r = n(d.ratio_to_20d);
       return r === null ? null : `${num(r, 1)}× usual volume`;
