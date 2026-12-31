@@ -470,7 +470,7 @@ a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 12
 }
 .section-nav a:hover { text-decoration: underline; }
 /* A jump lands below the sticky nav, not under it. */
-h2[id], h3[id], article.card, details.ctx, #chance, #brief { scroll-margin-top: 3.25rem; }
+h2[id], h3[id], article.card, details.ctx, #chance, #brief, #events { scroll-margin-top: 3.25rem; }
 
 /* ---------- Key numbers ---------- */
 
@@ -2156,6 +2156,8 @@ dialog.detail:has(.why-ask textarea:focus) { scroll-padding-top: calc(var(--head
 html[data-hide-why] .why-again { display: block; }
 html[data-hide-why]:not([data-live]) .why-again { visibility: hidden; }
 .card__why > .why-again { margin-top: var(--space-5); }
+/* The way on, at the foot of a card, once every card of the day is open (components/LastCard.tsx). */
+.card__last { margin-top: var(--space-5); }
 .why-wrote { border-left: 2px solid var(--rule-strong); padding-left: var(--space-3); margin-bottom: var(--space-4); }
 .why-wrote > * + * { margin-top: var(--space-1); }
 .why-wrote h4 { font-size: var(--step-0); font-weight: 650; margin: 0; }
@@ -2221,6 +2223,8 @@ html[data-js] .practice {
 }
 .practice__on { display: none; margin: 0; color: var(--ink-2); max-width: 60ch; }
 html[data-hide-why] .practice__on { display: block; }
+/* Not once every card of the day is open: nothing is hidden then. */
+html[data-hide-why] [data-day]:not(:has(.tile:not([data-revealed]))) .practice__on { display: none; }
 html:not([data-js]) :is(.practice-switch, .call__practice) { display: none; }
 .practice-switch {
   display: inline-flex; align-items: center; gap: var(--space-2);

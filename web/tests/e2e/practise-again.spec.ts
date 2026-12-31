@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { landsBelowMenu } from "./below-menu";
 import { holdScripts } from "./hold-scripts";
 import { settled } from "./settled";
 
@@ -121,4 +122,35 @@ test("in a browser that keeps nothing it works for as long as the page is open",
   await panel(page).getByTestId("why-show").click();
   await again(page).click();
   await expectHidden(page);
+});
+
+test("the last card of the day says so and leads to what drove it; nothing says causes are hidden once none is", async ({ page }) => {
+  await page.goto(DAY);
+  const cards = await cardsOf(page);
+  await page.evaluate((ids) => localStorage.setItem("mca.revealed", JSON.stringify({ "2023-12-19": ids })), cards.filter((c) => c !== ID));
+  await page.reload();
+  const line = page.getByTestId("practice-on"), last = panel(page).getByTestId("last-card"), story = page.getByRole("heading", { level: 3, name: "What drove the day" });
+  await expect(line).toBeVisible();
+  await page.locator(`article.tile[data-card-id="${ID}"] a.tile__link`).click();
+  await expect(page.locator("dialog.detail:modal")).toHaveCount(1);
+  await expect(last).toHaveCount(0); // one card is still to open
+  await panel(page).getByTestId("why-show").click();
+  await expect(last).toHaveText("Every card of this day is open. Next: What drove the day");
+  await expect(line).toBeHidden();
+  await again(page).click();
+  await expect(last).toHaveCount(0);
+  await expect(line).toBeVisible();
+  await panel(page).getByTestId("why-show").click();
+  await settled(page);
+  expect((await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze()).violations.map((v) => v.id)).toEqual([]);
+  await last.getByRole("link", { name: "What drove the day" }).click();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`${DAY}$`));
+  await expect(story).toBeFocused();
+  await landsBelowMenu(story);
+  // As after Close: the card is not behind the day, and one more card closes to its own tile again.
+  await page.locator(`article.tile[data-card-id="${ID}"] a.tile__link`).click();
+  await expect(page.locator("dialog.detail:modal")).toHaveCount(1);
+  await panel(page).getByTestId("detail-close").click();
+  await expect(page.locator(`article.tile[data-card-id="${ID}"] a.tile__link`)).toBeFocused();
 });

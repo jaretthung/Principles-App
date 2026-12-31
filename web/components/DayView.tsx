@@ -9,7 +9,7 @@ import { currentReader, isInvitedReader } from "@/lib/auth";
 import { cardAnchor, cardId, cardName, relationOf } from "@/lib/describe";
 import { baseRateOf } from "@/lib/base-rate";
 import { callTargetOf, dayIsOver } from "@/lib/calls";
-import { readingsOf, writtenOf } from "@/lib/day-events";
+import { afterCards, readingsOf, writtenOf } from "@/lib/day-events";
 import { notOffered } from "@/lib/step-practice";
 import { BriefEnd, BriefTop, BriefWithheld } from "@/components/WrittenBrief";
 import { longDate, mediumDate, monthDay, num } from "@/lib/format";
@@ -133,6 +133,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const hasCards = pack.cards.length > 0;
   // The day's cards, for practice mode's day gate: the story opens once every one of them is open.
   const ids = pack.cards.map(cardId);
+  // Where the last card leads: the day's cause; where code wrote the day, or nothing is written, its releases.
+  const after = afterCards(written, explainers);
   const hasEvents = (pack.events_today ?? []).length > 0 || (pack.reactions ?? []).length > 0;
   // Held-back tickers by name: the day's own name, else the names file's, else the ticker.
   const heldNames = pageNames(pack as { held_back_names?: unknown; display?: unknown });
@@ -305,6 +307,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
             retime={retime}
             other={await otherRead}
             events={explainers?.items}
+            after={after ? { cards: ids, to: after } : undefined}
             call={{
               date,
               cardId: cardId(pack.cards[openCard]!),

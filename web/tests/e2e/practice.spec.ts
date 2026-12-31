@@ -25,10 +25,12 @@ for (const path of ["/", DAY]) {
     await page.goto(path);
     await expect(page.locator("html")).toHaveAttribute("data-hide-why", "");
     const tile = page.locator("article.tile").first();
-    await expect(tile.getByTestId("cause-line")).toBeHidden();
     await expect(tile.getByTestId("card-takeaway-pack")).toBeVisible();
     await expect(page.getByTestId("practice-on")).toBeVisible();
-    // The newest day's brief was written by code: there is no cause of the day to hold back, and the page says so.
+    // The newest day's brief was written by code: there is no cause of the day to hold back, and the page says so, once:
+    // its tiles have no line for it.
+    await expect(tile.getByTestId("cause-line")).toHaveCount(path === DAY ? 1 : 0);
+    await expect(tile.getByTestId("cause-line")).toBeHidden();
     if (path === DAY) await expect(page.getByTestId("day-cause")).toBeHidden();
     else await expect(page.getByTestId("no-cause").first()).toHaveText("No cause is given: this brief was written by code.");
   });
@@ -39,7 +41,8 @@ for (const path of ["/", DAY]) {
     await page.goto(path);
     await expect(page.locator("html")).not.toHaveAttribute("data-hide-why", "");
     const tile = page.locator("article.tile").first();
-    await expect(tile.getByTestId("cause-line")).toBeVisible();
+    if (path === DAY) await expect(tile.getByTestId("cause-line")).toBeVisible();
+    else await expect(tile.getByTestId("cause-line")).toHaveCount(0);
     await expect(tile.getByTestId("card-takeaway-pack")).toBeHidden();
     await expect(page.getByTestId("practice-on")).toBeHidden();
     await expect(page.getByTestId("day-cause")).toBeVisible();

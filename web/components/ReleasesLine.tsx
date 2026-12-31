@@ -1,13 +1,14 @@
 import type { ComponentProps } from "react";
 import { EventsBand } from "./EventsBand";
 import { OpenOnHash } from "./OpenOnHash";
+import { RELEASES_LEAD } from "@/lib/day-events";
 
 /**
  * "Consumer prices (CPI), January 2026; Fed rate decision (FOMC)": the pack's own event names, each once, in the band's
  * order. A stored name can hold a comma, so names are parted by semicolons.
  */
 export const releasesNames = (names: readonly string[]) => [...new Set(names)].join("; ");
-export const RELEASES_LEAD = "This day’s releases";
+export { RELEASES_LEAD };
 
 /**
  * The day's releases as one closed line above the cards: the names in the summary, the events band unchanged inside,

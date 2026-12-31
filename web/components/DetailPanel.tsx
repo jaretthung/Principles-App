@@ -24,6 +24,8 @@ export function DetailPanel({
   day?: string; prev?: PanelStep | null; next?: PanelStep | null; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
+  /** A part of the page behind that a link in the panel leads to (data-close-to), in place of what opened the panel. */
+  const leadsTo = useRef<string | null>(null);
 
   // Before the panel is painted, not after: a dialog on screen that is not modal yet doesn't hear Escape, and one pressed
   // in that moment was lost, with the panel left open. A loading page or a Suspense boundary put above the panel would
@@ -75,22 +77,30 @@ export function DetailPanel({
     if (reading) reading.showPopover({ source: d.querySelector<HTMLElement>(`.term-pop[popovertarget="${reading.id}"]`) ?? undefined });
     return () => {
       clearTimeout(later);
-      // Back to the tile that opened it, once the page shows without the panel.
-      if (!returnTo) return;
+      // Back to the tile that opened it, or on to where a link led, once the page shows without the panel.
+      const on = leadsTo.current;
+      if (!on && !returnTo) return;
       requestAnimationFrame(() => {
         // Another panel took this one's place (Next card, or a link between a card and an event): the page behind it
         // stays as it is, its closed line closed.
         if (document.querySelector("dialog.detail[open]")) return;
-        const t = document.getElementById(returnTo);
+        const t = document.getElementById(on ?? returnTo!);
         // A link inside a closed line (the day's releases) opens it first: focus can't go to what isn't shown.
         const d = t?.closest("details");
         if (d && !d.open) d.open = true;
+        if (on) {
+          const at = t === d ? d?.querySelector("summary") : t;
+          if (at && at.tabIndex < 0) at.tabIndex = -1; // a heading takes the focus only when told that it can
+          at?.focus({ preventScroll: true });
+          return t?.scrollIntoView({ block: "start" });
+        }
         (t?.querySelector<HTMLElement>("a[data-panel-link]") ?? t)?.focus();
       });
     };
   }, [returnTo]);
 
-  const close = () => {
+  const close = (to: string | null = null) => {
+    leadsTo.current = to;
     if (panelHistory.depth() === 0) return router.replace(closeHref, { scroll: false });
     // The first entry of this walk is a card's own address (a shared link, a fresh load): back to it, then the day in
     // its place, so the day shows once and Back after it leaves the cards behind.
@@ -106,7 +116,13 @@ export function DetailPanel({
       aria-labelledby="panel-title"
       data-testid="detail-panel"
       onCancel={(e) => { e.preventDefault(); close(); }}
-      onClick={(e) => { if (e.target === e.currentTarget) close(); }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) return close();
+        const on = (e.target as Element).closest<HTMLElement>("a[data-close-to]");
+        if (!on || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        close(on.dataset.closeTo);
+      }}
     >
       <div className="detail__bar">
         <span className="detail__place">
