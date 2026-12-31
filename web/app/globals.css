@@ -1802,6 +1802,8 @@ details.day-notices > summary { max-width: var(--measure); }
 .releases__lead { font-weight: 600; }
 /* The names are the pack's own, long on a busy day: quieter than the lead, so the line reads as one control. */
 .releases__names { color: var(--ink-2); }
+/* Open, the same names stand right below, each a link. */
+details.releases[open] .releases__names { display: none; }
 details.day-notices { border-left: 4px solid var(--notice-rule); padding-left: var(--space-3); }
 details.releases > .events-band { margin-top: var(--space-2); }
 .day-notices__body { padding-bottom: var(--space-2); }

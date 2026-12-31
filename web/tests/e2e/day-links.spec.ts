@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import { landsBelowMenu } from "./below-menu";
-import { settled } from "./settled";
+import { codeHolds, settled } from "./settled";
 
 // The links between a card and an event (lib/day-links.ts), on the real day whose cards and events meet both ways
 // (3122, playwright.config.ts): TXN's card lists ADI's results, and Medtronic's chain names XLV, which has a card.
@@ -193,6 +193,37 @@ test("the last card's way on leaves a whole chain once and lands on the day's re
   await landsBelowMenu(place);
   await page.goForward();
   await at(page, MDT);
+});
+
+// The line loses its names as it opens, so what it holds moves up by their height: each engine scrolls for that in its
+// own way, or not at all. One window: a phone's, where the names take the most lines.
+test("the releases opened from their last words start below the menu; opened with their first in view, nothing moves", async ({ page }, { project }) => {
+  test.skip(!["mobile-320", "webkit-320"].includes(project.name), "one window size");
+  await open(page, PATH);
+  const line = page.getByTestId("releases-summary"), releases = page.getByTestId("releases");
+  await codeHolds(releases);
+  /** Scrolls until `px` of the line are left below the menu, then taps the line on its last words. */
+  const tapWithInView = async (px: number) => {
+    // In a loop: the menu is pinned only once the page has scrolled to it, and until then it is measured further down.
+    await expect.poll(() => line.evaluate((e, left) => {
+      const off = Math.round(e.getBoundingClientRect().bottom - document.querySelector('[data-testid="section-nav"]')!.getBoundingClientRect().bottom - left);
+      if (Math.abs(off) > 1) scrollBy({ top: off, behavior: "instant" });
+      return Math.abs(off) <= 1;
+    }, px)).toBe(true);
+    const box = (await line.boundingBox())!, from = await page.evaluate(() => scrollY);
+    await page.mouse.click(box.x + 60, box.y + box.height - 15);
+    await expect(releases).toHaveAttribute("open", "");
+    return from;
+  };
+  const height = Math.ceil((await line.boundingBox())!.height);
+  expect(height).toBeGreaterThan(90); // three lines of names or more, so there is something to lose
+  await tapWithInView(40);
+  await landsBelowMenu(line);
+  await line.click();
+  await expect(releases).not.toHaveAttribute("open");
+  const from = await tapWithInView(height + 60);
+  // Read two frames on: a scroll would come in the first.
+  expect(await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(scrollY)))))).toBe(from);
 });
 
 test("Escape does as Close does, from either end", async ({ page }) => {

@@ -32,8 +32,14 @@ test("the releases are one closed line above the cards that names them; a releas
   const [lineTop, cardsTop] = await Promise.all([line, page.locator("#cards-title")].map((l) => l.evaluate((e) => e.getBoundingClientRect().top)));
   expect(lineTop).toBeLessThan(cardsTop!);
   // A tap opens it; an event's panel opened from it closes back to the event's link, the line still open.
+  const listed = page.locator(".releases__names");
+  await expect(listed).toBeVisible();
   await page.getByTestId("releases-summary").click();
   await expect(line).toHaveAttribute("open", "");
+  // Open, each name stands right below as a link, so the line itself says only what they are.
+  await expect(listed).toBeHidden();
+  await expect(page.getByTestId("releases-summary")).toBeVisible();
+  for (const n of names) await expect(page.locator(".event-row__name", { hasText: n! }).first()).toBeVisible();
   await page.locator(`${row("cpi")} .event-row__name`).click();
   await expect(page).toHaveURL(/\?event=cpi-2026-02-25$/);
   // Escape closes the panel once it is modal, which its code makes it after it shows (the address changes first):
