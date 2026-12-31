@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { WhyGate } from "./WhyGate";
 import { DAY_KEY } from "@/lib/hide-why";
 import {
@@ -8,7 +9,17 @@ import {
 import { mediumDate } from "@/lib/format";
 import { Segments } from "./Segments";
 import { JumpLink } from "./JumpLink";
+import { LinkPending } from "./LinkPending";
 import { Term } from "@/components/Term";
+
+/** Where the story leads: to the day's cards, and, once all of them are open, to the day before too. */
+export interface DayJump {
+  to: string; text: string;
+  /** The link to the cards goes once they are all open: it would lead back to what the reader has just read. */
+  givesWay?: boolean;
+  /** None on the oldest day; then nothing gives way either. */
+  earlier?: { href: string; text: string };
+}
 
 /**
  * The top of the day: who wrote the brief (when code wrote it in the model's place), the headline and summary, what
@@ -23,7 +34,7 @@ import { Term } from "@/components/Term";
  * The region is named "The day's story", never by its headline, so a hidden headline is not read out as its name.
  */
 export function BriefTop({ brief, jump, date, canCall = true, dayCards = [] }: {
-  brief: Rendered; jump?: { to: string; text: string }; date: string;
+  brief: Rendered; jump?: DayJump; date: string;
   /** Whether this reader can record a call: the practice-mode bar promises one only then. */
   canCall?: boolean;
   /** The day's card ids: the story opens once all of them are open; none, and it is never held back. */
@@ -58,7 +69,17 @@ export function BriefTop({ brief, jump, date, canCall = true, dayCards = [] }: {
           {cause}
         </WhyGate>
       )}
-      {jump && <p className="brief__jump" data-testid="brief-jump"><JumpLink to={jump.to}>{jump.text}</JumpLink></p>}
+      {jump && (
+        <p className="brief__jump" data-testid="brief-jump">
+          <span className={jump.earlier && jump.givesWay ? "brief__jump-first" : undefined}><JumpLink to={jump.to}>{jump.text}</JumpLink></span>
+          {/* Shown by CSS, in practice mode, once every card of the day is open: the tiles say so before the first paint. */}
+          {jump.earlier && (
+            <span className="brief__earlier" data-testid="brief-earlier">
+              <Link href={jump.earlier.href} prefetch={false}>{jump.earlier.text}<LinkPending /></Link>
+            </span>
+          )}
+        </p>
+      )}
     </section>
   );
 }

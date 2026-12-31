@@ -1650,7 +1650,12 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 }
 
 /* ---------- Reading order (audit) ---------- */
-.brief__jump { font-size: var(--step--1); }
+.brief__jump { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--step--1); }
+/* Once every card of the day is open (every tile says so, as for the practice line): on to the day before, and no
+   longer back to cards just read. */
+.brief__earlier { display: none; }
+html[data-hide-why] [data-day]:not(:has(.tile:not([data-revealed]))) .brief__earlier { display: block; }
+html[data-hide-why] [data-day]:not(:has(.tile:not([data-revealed]))) .brief__jump-first { display: none; }
 #cards-title:focus { outline: none; }
 #cards-title:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 .benchmark-earlier details > * + * { margin-top: var(--space-1); }
@@ -1797,6 +1802,8 @@ details.day-notices > summary { max-width: var(--measure); }
 .releases__lead { font-weight: 600; }
 /* The names are the pack's own, long on a busy day: quieter than the lead, so the line reads as one control. */
 .releases__names { color: var(--ink-2); }
+/* Open, the same names stand right below, each a link. */
+details.releases[open] .releases__names { display: none; }
 details.day-notices { border-left: 4px solid var(--notice-rule); padding-left: var(--space-3); }
 details.releases > .events-band { margin-top: var(--space-2); }
 .day-notices__body { padding-bottom: var(--space-2); }

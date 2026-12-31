@@ -116,6 +116,23 @@ describe("the releases line, above the cards", () => {
     expect(html.slice(html.indexOf("</summary>"))).toContain('data-testid="events-band"');
   });
 
+  it("what goes while the line is open is the names alone: a warning is never in that part, and stands in the band", () => {
+    // The fixture has an event withheld and one still pending; here a price is held back and the links failed too.
+    const held = { ...section, day_moves: { ...section.day_moves!, held_back: [{ instrument: "TLT", instrument_name: "Treasury bonds" }] } };
+    expect(section.items.some((e) => e.status !== "pass")).toBe(true);
+    expect(section.items.some((e) => e.state === "pending")).toBe(true);
+    const html = renderToStaticMarkup(<ReleasesLine section={held as unknown as EventExplainers} date={section.items[0]!.date ?? DATE} links={{ state: "error" }} />);
+    const parts = [...html.matchAll(/<span class="releases__names">(.*?)<\/span>/g)].map((m) => m[1]);
+    expect(parts).toEqual([releasesNames(section.items.map((e) => e.name)).replace(/&/g, "&amp;").replace(/'/g, "&#x27;")]);
+    const summary = html.slice(0, html.indexOf("</summary>")), band = html.slice(summary.length);
+    for (const warning of ["Not shown: ", "reacts next trading day", 'data-testid="day-moves-held"', 'data-testid="links-error"']) {
+      expect(summary, warning).not.toContain(warning);
+      expect(band, warning).toContain(warning);
+    }
+    // Every name that goes is still there to read, as a link of its own.
+    for (const e of section.items) expect(band).toMatch(new RegExp(`id="event-${e.id}"`));
+  });
+
   it("a day with none has no line, and still says it has none: the band's one quiet line, as it is", () => {
     const html = renderToStaticMarkup(<ReleasesLine section={{ ...section, items: [] }} date={DATE} />);
     expect(html).not.toContain('data-testid="releases"');
