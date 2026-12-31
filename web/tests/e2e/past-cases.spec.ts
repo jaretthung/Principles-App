@@ -74,6 +74,9 @@ test("a case chosen, the next card, then Back: the case the address names is the
   await expect(radio).not.toBeChecked();
   await radio.click();
   await expect(page).toHaveURL(/\?card=size-cper&case=CPER-2024-04-26$/);
+  const down = () => page.locator("dialog.detail").evaluate((d) => d.scrollTop);
+  const left = await down();
+  expect(left, "the card was left some way down").toBeGreaterThan(0);
   await page.getByTestId("panel-next").click();
   await expect(page).not.toHaveURL(/card=size-cper/);
   await expect(cases.getByRole("radio", { name: /CPER Apr 26, 2024/ })).toHaveCount(0);
@@ -81,12 +84,13 @@ test("a case chosen, the next card, then Back: the case the address names is the
   await expect(page).toHaveURL(/\?card=size-cper&case=CPER-2024-04-26$/);
   await expect(radio).toBeChecked();
   await expect(page.getByTestId("case-detail").filter({ visible: true })).toHaveAttribute("data-case", "CPER-2024-04-26");
-  // Its fold is opened for the reader, who stays where Back put them: at the card's top.
-  const down = () => page.locator("dialog.detail").evaluate((d) => d.scrollTop);
-  expect(await down()).toBe(0);
+  // Its fold is opened for the reader, who stays where Back put them: where they left the card.
+  await expect(page.getByTestId("panel-next")).toBeFocused();
+  const back = await down();
+  expect(Math.abs(back - left), "px from where it was left").toBeLessThanOrEqual(1);
   // And two frames on: a scroll that follows the opening could still have been on its way.
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-  expect(await down()).toBe(0);
+  expect(await down()).toBe(back);
 });
 
 test("an address naming a case that isn't in the list shows the first choice, and is left as it is", async ({ page }) => {

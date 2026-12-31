@@ -106,16 +106,17 @@ test.describe("the gate's bar in a card's sheet", () => {
 });
 
 test.describe("Previous and Next", () => {
-  test("walk the cards; Back steps through them; each opens at its top; Close lands on the day with the last card's tile focused", async ({ page }) => {
+  test("walk the cards; Next and Previous open each at its top; Back finds the card before where it was left; Close lands on the day with the last card's tile focused", async ({ page }) => {
     await page.goto(`/days/${DAY}`);
     await page.locator(`#card-${ids[0]} a.tile__link`).click();
     await expect(sheet(page)).toBeVisible();
     await expect(page.getByTestId("detail-panel").locator(".detail__label")).toHaveText(`Card 1 of ${ids.length}`);
     await expect(sheet(page).getByTestId("panel-prev")).toHaveCount(0);
+    let left = 0;
     for (let i = 1; i < ids.length; i++) {
       // Somewhere down the card before moving on.
       await settle(page);
-      await sheet(page).evaluate((d) => { d.scrollTop = d.scrollHeight; });
+      left = await sheet(page).evaluate((d) => { d.scrollTop = d.scrollHeight; return d.scrollTop; });
       await sheet(page).getByTestId("panel-next").click();
       await expect(page).toHaveURL(new RegExp(`\\?card=${ids[i]}$`));
       await expect(sheet(page).locator(".detail__label")).toHaveText(`Card ${i + 1} of ${ids.length}`);
@@ -127,14 +128,27 @@ test.describe("Previous and Next", () => {
     await expect(sheet(page).getByRole("link", { name: /^Previous card: / })).toHaveCount(1);
     await expectNoA11yViolations(page);
 
-    // Back: the card before, at its top.
+    // Back: the card before, where it was left, with the focus on the link it was left by.
     await sheet(page).evaluate((d) => { d.scrollTop = d.scrollHeight; });
     await page.goBack();
     const last = ids.length - 2;
-    await expect(page).toHaveURL(new RegExp(`\\?card=${ids[last]}$`));
-    await expect(sheet(page).locator(".detail__label")).toHaveText(`Card ${last + 1} of ${ids.length}`);
+    const backAt = async (place: number, link: string) => {
+      await expect(page).toHaveURL(new RegExp(`\\?card=${ids[last]}$`));
+      await expect(sheet(page).locator(".detail__label")).toHaveText(`Card ${last + 1} of ${ids.length}`);
+      await expect(sheet(page).getByTestId(link)).toBeFocused();
+      await settle(page);
+      expect(place, "the card was left some way down").toBeGreaterThan(0);
+      expect(Math.abs(await scrollTop(page) - place), "px from where it was left").toBeLessThanOrEqual(1);
+    };
+    await backAt(left, "panel-next");
+    // Previous from there opens its card at the top, too; and Back from it is the same as after Next.
+    await sheet(page).getByTestId("panel-prev").click();
+    await expect(page).toHaveURL(new RegExp(`\\?card=${ids[last - 1]}$`));
+    await expect(page.locator("#panel-title")).toBeFocused();
     await settle(page);
     expect(await scrollTop(page)).toBe(0);
+    await page.goBack();
+    await backAt(left, "panel-prev");
 
     // Close: the day, with the card on screen's tile focused, and Back after it never reopens a card.
     await sheet(page).getByTestId("detail-close").click();
@@ -204,6 +218,9 @@ test.describe("Previous and Next", () => {
     await page.goto(`/days/${DAY}`);
     await page.goto(`/days/${DAY}?card=${ids[0]}`);
     await shows(1);
+    // At rest first: to press a link in a panel still sliding in, the test's own click may scroll the panel some pixels,
+    // and a card left some way down is come back to there, with the focus on the link it was left by.
+    await settle(page);
     await sheet(page).getByTestId("panel-next").click();
     await shows(2);
     // Between the cards, Back is the reader's, though it goes to the very entry Close passes.
