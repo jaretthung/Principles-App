@@ -2041,6 +2041,9 @@ html[data-hide-why] dialog.detail:has(:is(.call__form, .why-ask) :is(input, sele
 @media (max-width: 40rem) {
   /* As wide as the sheet's body, so the card's place and its day keep a line each beside two steps at 320px. */
   .detail__bar { gap: var(--space-2); padding-inline: var(--space-3); }
+  /* "Event 10 of 12" is wider than "Card 10 of 12": with the cards' padding its steps went to a second row at widths
+     where the bar is still pinned, and it covered what the reader moved to. */
+  .detail__steps[data-of="event"] .detail__step { padding-inline: 0.35rem; }
   .detail__body { padding-inline: var(--space-3); background: var(--surface); }
   .detail-card { border: 0; border-radius: 0; padding: 0; background: none; }
 }

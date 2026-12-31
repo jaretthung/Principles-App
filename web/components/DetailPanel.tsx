@@ -15,14 +15,16 @@ import { placeHere, putBack } from "@/lib/panel-place";
  * (or stays on a control in it the reader is already using), Escape or the
  * backdrop closes it, and focus returns to what opened it.
  */
-/** A neighbour the panel's bar links to (a card's Previous card and Next card): where it goes and what it is called. */
+/** A neighbour the panel's bar links to (Previous card and Next card, or an event's): where it goes and what it is called. */
 export interface PanelStep { href: string; name: string }
 
 export function DetailPanel({
-  closeHref, returnTo, label, day, prev, next, children,
+  closeHref, returnTo, label, day, prev, next, of = "card", children,
 }: { closeHref: string; returnTo?: string; label: string;
   /** The day it belongs to, in words: on a phone the sheet covers the page's own heading. */
-  day?: string; prev?: PanelStep | null; next?: PanelStep | null; children: ReactNode }) {
+  day?: string; prev?: PanelStep | null; next?: PanelStep | null;
+  /** What the neighbours are, in the links' own words. */
+  of?: "card" | "event"; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
   /** A part of the page behind that a link in the panel leads to (data-close-to), in place of what opened the panel. */
@@ -151,16 +153,16 @@ export function DetailPanel({
           {day && <span className="detail__day" data-testid="panel-day">{day}</span>}
         </span>
         {(prev || next) && (
-          // Each is a panel link of its own (a new entry, so Back steps through the cards), and opens at its top.
-          <nav className="detail__steps" aria-label="Cards">
+          // Each is a panel link of its own (a new entry, so Back steps through them), and opens at its top.
+          <nav className="detail__steps" data-of={of === "event" ? of : undefined} aria-label={of === "event" ? "Events" : "Cards"}>
             {prev && (
-              <Link className="detail__step" href={prev.href} scroll={false} rel="prev" data-panel-link="" data-testid="panel-prev" aria-label={`Previous card: ${prev.name}`}>
-                Previous card
+              <Link className="detail__step" href={prev.href} scroll={false} rel="prev" data-panel-link="" data-testid="panel-prev" aria-label={`Previous ${of}: ${prev.name}`}>
+                {`Previous ${of}`}
               </Link>
             )}
             {next && (
-              <Link className="detail__step" href={next.href} scroll={false} rel="next" data-panel-link="" data-testid="panel-next" aria-label={`Next card: ${next.name}`}>
-                Next card
+              <Link className="detail__step" href={next.href} scroll={false} rel="next" data-panel-link="" data-testid="panel-next" aria-label={`Next ${of}: ${next.name}`}>
+                {`Next ${of}`}
               </Link>
             )}
           </nav>

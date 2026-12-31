@@ -266,7 +266,9 @@ test("the same release again: from the event to its other day, and from an answe
   await expect(answer.getByRole("heading", { name: "Your answer beside the day" })).toBeFocused();
   const again = answer.getByTestId("same-release");
   await expect(again.getByRole("heading")).toHaveText("Try it on another day");
-  expect(await answer.evaluate((a) => a.lastElementChild!.getAttribute("data-testid"))).toBe("same-release");
+  // The answer ends with the other days and then, last, the way back to the event.
+  expect(await answer.evaluate((a) => a.lastElementChild!.previousElementSibling!.getAttribute("data-testid"))).toBe("same-release");
+  await expect(answer.locator(":scope > :last-child").getByTestId("practise-back")).toHaveText("Back to the event");
   await expect(answer.locator("input, textarea, button, select")).toHaveCount(0);
   expect((await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze()).violations.map((v) => v.id)).toEqual([]);
   await largeTextAsSet(page);

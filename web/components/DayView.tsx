@@ -34,7 +34,7 @@ import { VerdictMark } from "@/components/VerdictMark";
 import { ReleasesLine } from "@/components/ReleasesLine";
 import { DayNotices } from "@/components/DayNotices";
 import { EventDetail } from "@/components/EventDetail";
-import { explainersOf, heldToday, isEventId, practiseHref } from "@/lib/events";
+import { eventHref, explainersOf, heldToday, isEventId, practiseHref } from "@/lib/events";
 import { surprisesOf } from "@/lib/surprises";
 import { industryDrivers, industryTickers, readLibrary, releaseLinksFrom } from "@/lib/boards-read";
 import { neighbours } from "@/lib/briefs";
@@ -162,6 +162,12 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const stepTo = (i: number) => {
     const c = pack.cards[i];
     return c ? { href: cardHref(date, c, at), name: cardName(c) } : null;
+  };
+  // The open event's, in the order of the day's list and by the name each has there: never how one came out.
+  const eventAt = openEvent && explainers ? explainers.items.indexOf(openEvent) : -1;
+  const eventStep = (i: number) => {
+    const e = explainers?.items[i];
+    return e ? { href: eventHref(date, e, at), name: e.name } : null;
   };
   // What the open card's call can be about.
   const openTarget = openCard >= 0 ? callTargetOf(pack.cards[openCard]!.check, pack.cards[openCard]!.lead.subject) : null;
@@ -328,7 +334,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       )}
       {openEvent && explainers && (
         <DetailPanel key={`event-${openEvent.id}`} closeHref={dayHref} returnTo={`event-${openEvent.id}`}
-          day={mediumDate(date)} label={`Event ${explainers.items.indexOf(openEvent) + 1} of ${explainers.items.length}`}>
+          day={mediumDate(date)} label={`Event ${eventAt + 1} of ${explainers.items.length}`}
+          of="event" prev={eventStep(eventAt - 1)} next={eventStep(eventAt + 1)}>
           <EventDetail e={openEvent} section={explainers} reading={readings.get(openEvent.id)}
             sources={shown ? written.brief.sources : []} date={date} dayCards={ids} canCall={canCall} cards={pack.cards} at={at} called={called}
             noCause={shown && noCause(written.brief) !== null}

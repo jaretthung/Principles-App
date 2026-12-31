@@ -61,7 +61,7 @@ async function PracticePage(props: Props) {
             <h2 id="practise-outcome">How it came out</h2>
             <Outcome e={e} r={r} sources={[]} quotes={false} />
           </section>
-          <StepPractice date={date} event={e.id} here={practiseHref(date, e)} who={whose(await currentReader())} markets={askedMarkets(r, called)} flat={plainNumber(r.flatSwings)}
+          <StepPractice date={date} event={e.id} here={practiseHref(date, e)} back={eventHref(date, e)} who={whose(await currentReader())} markets={askedMarkets(r, called)} flat={plainNumber(r.flatSwings)}
             moved={rowState(e) !== "pending"} held={heldMarkets(r, called)} note={<SwingNote plain />} />
         </>
       )}

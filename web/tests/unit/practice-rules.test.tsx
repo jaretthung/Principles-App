@@ -129,7 +129,7 @@ describe.each(offered)("%s", (key) => {
     const { e, r, section } = eventOf(rule, result);
     const asked = askedMarkets(r, called);
     const shown = shownOf(e, r, section, Object.fromEntries(asked.map((m) => [m.instrument, "up"])), "", called);
-    const page = text(renderToStaticMarkup(<Answer shown={shown} other={null} head={{ current: null }} note={<p>What a swing is</p>} here="/here" onAgain={() => {}} />));
+    const page = text(renderToStaticMarkup(<Answer shown={shown} other={null} head={{ current: null }} note={<p>What a swing is</p>} here="/here" back="/event" onAgain={() => {}} />));
     expect(shown.turned).toBe(turned);
     expect(shown.steps).toEqual([]);
     expect(shown.markets).toHaveLength(rule.steps.filter((s) => s.instrument).length);

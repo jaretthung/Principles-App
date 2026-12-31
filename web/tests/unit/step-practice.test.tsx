@@ -66,7 +66,7 @@ describe("the first screen", () => {
       expect(asked.length).toBeGreaterThan(2);
       // Everything the browser is given for it: the markets and the outcome.
       const html = renderToStaticMarkup(<Outcome e={e} r={r} sources={[]} quotes={false} />)
-        + renderToStaticMarkup(<StepPractice here="/here" who="me" date="2026-01-01" event={e.id} markets={asked} flat="0.5" />) + JSON.stringify(asked);
+        + renderToStaticMarkup(<StepPractice here="/here" back="/event" who="me" date="2026-01-01" event={e.id} markets={asked} flat="0.5" />) + JSON.stringify(asked);
       for (const s of r.steps) {
         expect(html).not.toContain(s.text);
         if (typeof s.observed?.move === "number") expect(html).not.toContain(Math.abs(s.observed.move).toFixed(2));
@@ -82,7 +82,7 @@ describe("the first screen", () => {
     expect(asked.map((m) => [m.instrument, m.kind])).toEqual([
       ["DGS2", "yield"], ["TLT", "price"], ["UUP", "price"], ["GLD", "price"], ["QQQ", "price"], ["SPY", "price"],
     ]);
-    const html = renderToStaticMarkup(<StepPractice here="/here" who="me" date="2026-01-01" event={e.id} markets={asked} flat="0.5" />);
+    const html = renderToStaticMarkup(<StepPractice here="/here" back="/event" who="me" date="2026-01-01" event={e.id} markets={asked} flat="0.5" />);
     expect(html.match(/type="radio"/g)).toHaveLength(asked.length * PICKS.length);
     expect(html).not.toContain("checked");
     expect(html).toContain("Your answer is sent to this site to be set beside the usual moves. It is not saved: reloading or closing this page empties it.");
@@ -231,10 +231,21 @@ describe("the reply", () => {
     expect(s.sized).toBe(true);
   });
 
+  it("ends with the way back to the event, after the other days when there are some", () => {
+    const { show, asked } = open(releases, "cpi-");
+    const day = { date: "2023-11-14", href: "/other-day", figure: null, out: null };
+    for (const other of [null, { state: "ok", of: "release", days: [day], more: false }, { state: "unread" }] as Parameters<typeof Answer>[0]["other"][]) {
+      const html = renderToStaticMarkup(<Answer shown={show(all(asked, "up"))} other={other} head={{ current: null }} here="/here" back="/event" onAgain={() => {}} />);
+      expect(html.match(/<a [^>]*href="[^"]*"/g)!.at(-1)).toContain('href="/event"');
+      expect(html).toMatch(/>Back to the event<.*<\/p><\/div>$/);
+      if (other?.state === "ok") expect(html.indexOf("/other-day")).toBeGreaterThan(0);
+    }
+  });
+
   it("never says right or wrong, counts nothing, and says the same whatever was picked", () => {
     for (const id of ["cpi-", "jolts", "jobless-claims"]) {
       const { show, asked } = open(releases, id);
-      const drawn = PICKS.map(([v, said]) => ({ said, html: renderToStaticMarkup(<Answer shown={show(all(asked, v))} other={null} head={{ current: null }} here="/here" onAgain={() => {}} />) }));
+      const drawn = PICKS.map(([v, said]) => ({ said, html: renderToStaticMarkup(<Answer shown={show(all(asked, v))} other={null} head={{ current: null }} here="/here" back="/event" onAgain={() => {}} />) }));
       // The reader's own word is the one thing that differs: no class, mark or sentence says how the pick did.
       const without = drawn.map(({ said, html }) => html.replaceAll(`<dt>You</dt><dd>${said}</dd>`, ""));
       expect(new Set(without).size).toBe(1);
@@ -290,7 +301,7 @@ describe("an answer kept for the visit", () => {
 
   it("drawing the page on the server keeps nothing: what it kept would be everybody's", () => {
     const set = vi.spyOn(Map.prototype, "set");
-    renderToStaticMarkup(<StepPractice here="/here" who="me" date="2026-01-01" event={e.id} markets={asked} flat="0.5" />);
+    renderToStaticMarkup(<StepPractice here="/here" back="/event" who="me" date="2026-01-01" event={e.id} markets={asked} flat="0.5" />);
     const keys = set.mock.calls.map(([k]) => k);
     set.mockRestore();
     expect(keys.filter((k) => typeof k === "string" && k.includes("2026-01-01"))).toEqual([]);
