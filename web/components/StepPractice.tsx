@@ -1,6 +1,8 @@
 "use client";
 import { useActionState, useEffect, useId, useRef } from "react";
 import { showUsual } from "@/app/days/[date]/practice/[event]/actions";
+import { SameRelease } from "@/components/SameRelease";
+import type { SameRelease as OtherReleaseDays } from "@/lib/same-release-shape";
 import { PICKS, REASON_LIMIT, pickField, type AskedMarket, type PracticeState, type Shown } from "@/lib/step-picks";
 
 const IDLE: PracticeState = { status: "idle" };
@@ -8,8 +10,8 @@ const IDLE: PracticeState = { status: "idle" };
 /**
  * "Name the usual moves", both screens. The first asks; it is given the markets' names and nothing else, so the page's
  * source holds no answer. The second is the server's reply to the posted form, in place of it:
- * it has no control, so an answer can't be changed once the usual direction is on screen. The form is a Server Action's,
- * so it works without the page's code; nothing is stored in either case.
+ * no control on it changes the answer once the usual direction is on screen, and its only links, at the end, lead to
+ * other days. The form is a Server Action's, so it works without the page's code; nothing is stored in either case.
  */
 export function StepPractice({ date, event, markets, flat, moved = true, held = null, note }: {
   date: string; event: string; markets: AskedMarket[];
@@ -32,7 +34,7 @@ export function StepPractice({ date, event, markets, flat, moved = true, held = 
     if (state.status === "refused") problem.current?.focus();
   }, [state]);
 
-  if (state.status === "shown") return <Answer shown={state.shown} head={head} note={note} />;
+  if (state.status === "shown") return <Answer shown={state.shown} other={state.other} head={head} note={note} />;
   const typed = state.status === "refused" ? state : null;
   return (
     <form action={action} className="practise" aria-labelledby={`${id}-title`} data-testid="practise-form">
@@ -66,7 +68,7 @@ export function StepPractice({ date, event, markets, flat, moved = true, held = 
   );
 }
 
-function Answer({ shown, head, note }: { shown: Shown; head: React.RefObject<HTMLHeadingElement | null>; note?: React.ReactNode }) {
+function Answer({ shown, other, head, note }: { shown: Shown; other: OtherReleaseDays | null; head: React.RefObject<HTMLHeadingElement | null>; note?: React.ReactNode }) {
   return (
     <div className="practise" data-testid="practise-answer">
       <h2 ref={head} tabIndex={-1}>Your answer beside the day</h2>
@@ -111,6 +113,7 @@ function Answer({ shown, head, note }: { shown: Shown; head: React.RefObject<HTM
       </section>
       <p className="event-caveat">{shown.caveat}</p>
       {shown.shared && <p className="notice">{shown.shared}</p>}
+      {other && <SameRelease other={other} headingId="practise-again" again />}
     </div>
   );
 }

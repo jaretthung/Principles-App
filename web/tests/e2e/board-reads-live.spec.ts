@@ -1,5 +1,9 @@
 import { expect, test, type Page, type Request, type Route } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { A11Y_TAGS } from "./a11y";
+import { largeTextAsSet } from "./card-bar";
 import { practiceOff } from "./practice";
+import { settled } from "./settled";
 
 // Live mode on 3117, against the second stand-in (MOCK_BOARDS=1 on 3132), which has the boards of migration 1400 and
 // counts each sign-in's board reads (tests/e2e/mock-supabase.mjs). The board is read once per table per request,
@@ -197,12 +201,88 @@ test("one stock's days: one light read for the open card, one for a name searche
 });
 
 test("someone who is not signed in is sent to sign in, and no stock's days are read for them", async ({ request }) => {
-  for (const path of ["/search?q=jnj", "/days/2024-07-16?card=volume-jnj"]) {
+  for (const path of ["/search?q=jnj", "/days/2024-07-16?card=volume-jnj", CPI_DAY]) {
     const res = await request.get(path, { maxRedirects: 0 });
     expect(res.status(), path).toBe(307);
     expect(res.headers().location, path).toContain("/sign-in");
     expect(await res.text(), path).not.toContain("streak-jnj");
   }
+});
+
+const RELEASE_DAYS = /->event_explainers->items->0->outcome/;
+const scenario = async (page: Page, token: string, name: string) =>
+  expect((await page.request.post(`${MOCK}/mock/brief-scenario?name=${name}`, { headers: { authorization: `Bearer ${token}` } })).status(), name).toBe(204);
+const CPI_DAY = "/days/2024-12-03?event=cpi-2026-02-25";
+
+test("one release's days: one light read for the open event and none elsewhere, and a read that fails or never answers is said", async ({ page }) => {
+  await signIn(page, "/days");
+  const token = await accessToken(page);
+  await quiet(page);
+  await scenario(page, token, "release-again");
+  const releaseReads = async (path: string) => {
+    const n = (await morningReads(page, token)).briefs_selects.length;
+    const res = await page.request.get(path);
+    expect(res.ok(), path).toBe(true);
+    return { html: await res.text(), n: (await morningReads(page, token)).briefs_selects.slice(n).filter((s) => RELEASE_DAYS.test(s)).length };
+  };
+  const event = await releaseReads(CPI_DAY);
+  expect(event.n).toBe(1);
+  expect(event.html).toContain('href="/days/2024-10-11?event=cpi-2024-10-11"');
+  // No event open, a card open, the practice page before its answer, and an event that did not pass the checks.
+  for (const path of ["/days/2024-12-03", "/days/2024-12-03?card=streak-jnj-200d", "/days/2024-12-03/practice/cpi-2026-02-25", "/days/2024-12-03?event=new-survey-2026-02-25"]) {
+    expect((await releaseReads(path)).n, path).toBe(0);
+  }
+  for (const name of ["events-fail", "events-hang"]) {
+    await scenario(page, token, name);
+    const broken = await releaseReads(CPI_DAY);
+    expect(broken.html, name).toContain("Other days: not available right now.");
+    expect(broken.html, name).toContain("How it came out");
+  }
+});
+
+test("the same release again: from the event to its other day, and from an answer to another try, in large text too", async ({ page }) => {
+  await signIn(page, "/days");
+  const token = await accessToken(page);
+  await scenario(page, token, "release-again");
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto(CPI_DAY);
+  const panel = page.locator("dialog.detail:modal");
+  const other = panel.getByTestId("same-release");
+  await expect(other.getByRole("heading")).toHaveText("This release on other days");
+  await expect(other.getByRole("listitem")).toHaveText("Oct 11, 2024Core CPI, m/m: 7% (previous 5%, revised to 6%)");
+  await settled(page);
+  expect((await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze()).violations.map((v) => v.id)).toEqual([]);
+  await largeTextAsSet(page);
+  expect(await panel.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
+  await other.getByRole("link").click();
+  await expect(page).toHaveURL(/\/days\/2024-10-11\?event=cpi-2024-10-11$/);
+
+  await page.goto("/days/2024-12-03/practice/cpi-2026-02-25");
+  const markets = page.getByTestId("practise-market");
+  await expect(markets.first()).toBeVisible();
+  for (let i = 0; i < await markets.count(); i++) await markets.nth(i).getByLabel("Up", { exact: true }).check();
+  await page.getByRole("button", { name: "Show how it went" }).click();
+  const answer = page.getByTestId("practise-answer");
+  await expect(answer.getByRole("heading", { name: "Your answer beside the day" })).toBeFocused();
+  const again = answer.getByTestId("same-release");
+  await expect(again.getByRole("heading")).toHaveText("Try it on another day");
+  expect(await answer.evaluate((a) => a.lastElementChild!.getAttribute("data-testid"))).toBe("same-release");
+  await expect(answer.locator("input, textarea, button, select")).toHaveCount(0);
+  expect((await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze()).violations.map((v) => v.id)).toEqual([]);
+  await largeTextAsSet(page);
+  // At this width and size the markets' three columns already pass the edge a little; the list adds nothing to it.
+  const [withList, without] = await again.evaluate((list: HTMLElement) => {
+    const wide = () => document.documentElement.scrollWidth;
+    const w = wide();
+    list.style.display = "none";
+    const n = wide();
+    list.style.display = "";
+    return [w, n];
+  });
+  expect(withList).toBe(without);
+  await again.getByRole("link").click();
+  await expect(page).toHaveURL(/\/days\/2024-10-11\/practice\/cpi-2024-10-11$/);
+  await expect(page.getByTestId("practise-form")).toBeVisible();
 });
 
 test("search reads nothing for an empty query, and each board once for a query (once per settled query)", async ({ page }) => {

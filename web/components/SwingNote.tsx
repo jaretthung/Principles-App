@@ -3,7 +3,7 @@ import { Term } from "./Term";
 /**
  * What "its usual daily swing" is: the same two sentences in every section that sets a move against it. `paths` is for
  * the past cases' chart, several paths with a day of their own each. `plain` leaves out the glossary's button, for the
- * practice reply: that screen has no control.
+ * practice reply: nothing on that screen is pressed but its links to other days.
  */
 export function SwingWords({ paths = false, plain = false }: { paths?: boolean; plain?: boolean }) {
   return (

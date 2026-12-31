@@ -3,6 +3,8 @@
  * so it holds no event's answer and nothing that works one out (that is lib/step-practice.ts, on the server only).
  */
 
+import type { SameRelease } from "./same-release-shape";
+
 /** A pick's value is the stored word for a step's usual direction, so the two are compared as they are. */
 export const PICKS = [
   ["up", "Up"],
@@ -52,4 +54,4 @@ export interface Shown {
 export type PracticeState =
   | { status: "idle" }
   | { status: "refused"; message: string; picks: Record<string, string>; reason: string }
-  | { status: "shown"; shown: Shown };
+  | { status: "shown"; shown: Shown; other: SameRelease | null };

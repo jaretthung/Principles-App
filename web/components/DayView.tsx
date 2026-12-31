@@ -38,6 +38,7 @@ import { explainersOf, heldToday, isEventId, practiseHref } from "@/lib/events";
 import { surprisesOf } from "@/lib/surprises";
 import { industryDrivers, industryTickers, readLibrary, releaseLinksFrom } from "@/lib/boards-read";
 import { neighbours } from "@/lib/briefs";
+import { sameRelease } from "@/lib/same-release";
 import { configOrError } from "@/lib/config";
 import type { Brief } from "@/lib/types";
 import { Term } from "@/components/Term";
@@ -95,6 +96,10 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   // The other days the open card's stock had one: a read only where a card is open, started here so it runs beside the
   // rest, given up on after a second (lib/stock-cards.ts). It never rejects.
   const otherRead = openCard >= 0 ? otherDays(pack.cards[openCard]!.ticker, date) : null;
+  // The same for the open event: the other days its release stood on (lib/same-release.ts). It never rejects.
+  const eventParam = cardParam ? undefined : one(sp.event);
+  const openEvent = isEventId(eventParam) ? explainers?.items.find((e) => e.id === eventParam) : undefined;
+  const releaseRead = openEvent && explainers ? sameRelease(openEvent, explainers.items, date, "event") : null;
   // The page's three other reads need only the brief, not each other, so they start together here and each is awaited
   // where it is used, in the order they were always awaited: the board's drivers, the day list, the library. Each read
   // is the same one, under the same condition, as when they ran one after the other (unit 8b). The day list is the only
@@ -150,8 +155,6 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   // Each release against its naive proxy, and the principles it tested (read only on a day with a release).
   const surprises = surprisesOf(pack);
   const links = libraryRead ? releaseLinksFrom(date, await libraryRead, nav_.newer === null) : ({ state: "none" } as const);
-  const eventParam = cardParam ? undefined : one(sp.event);
-  const openEvent = isEventId(eventParam) ? explainers?.items.find((e) => e.id === eventParam) : undefined;
   const refParam = cardParam || openEvent ? undefined : one(sp.ref);
   // The open card's neighbours, for the panel's Previous and Next.
   const stepTo = (i: number) => {
@@ -326,6 +329,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
           <EventDetail e={openEvent} section={explainers} reading={readings.get(openEvent.id)}
             sources={shown ? written.brief.sources : []} date={date} dayCards={ids} canCall={canCall} cards={pack.cards} at={at} called={called}
             noCause={shown && noCause(written.brief) !== null}
+            other={await releaseRead}
             practise={notOffered(openEvent, readings.get(openEvent.id)!, pack) ? undefined : practiseHref(date, openEvent)} />
         </DetailPanel>
       )}

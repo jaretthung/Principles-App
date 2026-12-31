@@ -18,8 +18,9 @@ import { DIFFER, IN_LINE, NOT_OFFERED, NO_DIRECTION, SAME, TURNED, askedMarkets,
 import type { Brief, DataPack } from "../../lib/types";
 
 const getBrief = vi.hoisted(() => vi.fn());
+const briefReleasesOf = vi.hoisted(() => vi.fn());
 const currentReader = vi.hoisted(() => vi.fn());
-vi.mock("../../lib/briefs", () => ({ getBrief }));
+vi.mock("../../lib/briefs", () => ({ getBrief, briefReleasesOf }));
 vi.mock("../../lib/auth", async (orig) => ({ ...(await orig<typeof import("../../lib/auth")>()), currentReader }));
 import { showUsual } from "../../app/days/[date]/practice/[event]/actions";
 
@@ -223,6 +224,7 @@ describe("the posted form, answered", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     getBrief.mockReset().mockResolvedValue(releases);
+    briefReleasesOf.mockReset().mockResolvedValue([]);
     currentReader.mockReset().mockResolvedValue({ kind: "fixtures" });
     process.env.MCA_DATA_SOURCE = "fixtures";
   });
@@ -263,6 +265,22 @@ describe("the posted form, answered", () => {
     expect(await showUsual(IDLE, post("2023-12-19", open(releases, "ppi-").e.id, {}))).toMatchObject({ status: "refused", message: NOT_OFFERED.reading });
     expect((await showUsual(IDLE, post("2023-12-19", "no-such-event", {}))).status).toBe("refused");
     expect((await showUsual(IDLE, post("../x", id, {}))).status).toBe("refused");
+  });
+
+  it("the release's other days are read once, and only for a form that is answered; if they can't be, the answer still comes", async () => {
+    const full = () => post("2023-12-19", id, fields(cpi.asked, "up"));
+    await showUsual(IDLE, post("2023-12-19", id, {}));
+    await showUsual(IDLE, post("2023-12-19", open(releases, "ppi-").e.id, {}));
+    currentReader.mockResolvedValueOnce(null);
+    await showUsual(IDLE, full());
+    expect(briefReleasesOf).not.toHaveBeenCalled();
+    briefReleasesOf.mockResolvedValue([{ date: "2023-11-14", id: "cpi-2023-11-14", outcome: null }]);
+    expect(await showUsual(IDLE, full())).toMatchObject({ status: "shown", other: { state: "ok", days: [{ href: "/days/2023-11-14/practice/cpi-2023-11-14" }] } });
+    expect(briefReleasesOf.mock.calls.map((c) => [c[0], c[2]])).toEqual([["CPI", "2023-12-19"]]);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    briefReleasesOf.mockRejectedValue(new Error("down"));
+    expect(await showUsual(IDLE, full())).toMatchObject({ status: "shown", other: { state: "unread" } });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("up");
   });
 
   it("cuts a reason that is too long", () => {
