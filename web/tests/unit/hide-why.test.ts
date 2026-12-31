@@ -249,3 +249,27 @@ describe("the derived day, in the page's code", () => {
     expect(dayOpenOn(D, ["a"])).toBe(false);
   });
 });
+
+describe("a browser that keeps nothing (storage blocked, or full)", () => {
+  afterEach(() => { reveal("2023-12-19", []); vi.unstubAllGlobals(); });
+  const D = "2023-12-19", before = JSON.stringify({ "2023-12-18": ["x"] });
+  const no = () => { throw new Error("no storage"); };
+
+  it("still opens what the reader asks for, for as long as the page is open", () => {
+    for (const getItem of [no, () => before]) {
+      vi.stubGlobal("localStorage", { getItem, setItem: no });
+      reveal(D, ["a"]);
+      reveal(D, ["b"]);
+      expect(revealedOn(D)).toEqual(new Set(["a", "b"]));
+      expect(cardsLeft(D, ["a", "b", "c"])).toBe(1);
+      expect(dayOpenOn(D, ["a", "b"])).toBe(true);
+      // Then a write works again: what is stored is the whole of it, and the page reads the store.
+      const store: Record<string, string> = {};
+      vi.stubGlobal("localStorage", { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; } });
+      reveal(D, ["c"]);
+      expect(JSON.parse(store["mca.revealed"]!)[D]).toEqual(["a", "b", "c"]);
+      store["mca.revealed"] = "{}";
+      expect(revealedOn(D)).toEqual(new Set());
+    }
+  });
+});

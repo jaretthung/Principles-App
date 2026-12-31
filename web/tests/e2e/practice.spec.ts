@@ -145,6 +145,23 @@ test("once the page's code runs, it answers the buttons and the head script stan
   await expect(page.locator("html")).toHaveAttribute("data-live", "");
 });
 
+for (const how of ["blocked", "full"] as const) {
+  test(`in a browser whose storage is ${how}, Show the explanation still opens the card, once the page's code runs too`, async ({ page }) => {
+    await page.addInitScript((h) => {
+      if (h === "blocked") Object.defineProperty(window, "localStorage", { get() { throw new DOMException("denied", "SecurityError"); } });
+      else Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); };
+    }, how);
+    await page.goto(`${DAY}?card=own-way-smh`);
+    await expect(page.locator("dialog.detail:modal")).toHaveCount(1); // the page's code runs
+    const panel = page.getByTestId("detail-panel");
+    await expect(panel.getByTestId("card-why")).toBeHidden();
+    await panel.getByTestId("why-show").click();
+    await expect(panel.getByTestId("card-why")).toBeVisible();
+    await expect(panel.getByTestId("card-answer")).toBeVisible();
+    await expect(panel.getByRole("heading", { level: 3, name: "Why it moved" })).toBeFocused();
+  });
+}
+
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 

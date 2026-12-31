@@ -182,7 +182,11 @@ export interface CallRecordedDetail { date: string; cardId: string }
 
 type Revealed = Record<string, string[]>;
 
+/** What was opened, whole, while the browser would not keep it (storage blocked or full): it lasts as long as the page. */
+let unkept: Revealed | null = null;
+
 function readRevealed(): Revealed {
+  if (unkept) return unkept;
   try {
     const v = JSON.parse(localStorage.getItem(REVEALED_KEY) ?? "{}") as unknown;
     return v && typeof v === "object" && !Array.isArray(v) ? (v as Revealed) : {};
@@ -244,15 +248,19 @@ export function markRevealed(): void {
 /** Fired when explanations are opened (a recorded call or "Show it"), so every gate and tile of the day follows. */
 export const REVEALED = "mca:revealed";
 
+function keepRevealed(all: Revealed): void {
+  const kept: Revealed = Object.fromEntries(Object.keys(all).sort().slice(-KEEP_DAYS).map((d) => [d, all[d]!]));
+  try {
+    localStorage.setItem(REVEALED_KEY, JSON.stringify(kept));
+    unkept = null;
+  } catch {
+    unkept = kept;
+  }
+}
+
 /** Remembers that these explanations were opened, for this browser; the newest days are kept. */
 export function reveal(date: string, keys: string[]): void {
   const all = readRevealed();
-  all[date] = [...new Set([...(all[date] ?? []), ...keys])];
-  const kept = Object.keys(all).sort().slice(-KEEP_DAYS);
-  try {
-    localStorage.setItem(REVEALED_KEY, JSON.stringify(Object.fromEntries(kept.map((d) => [d, all[d]]))));
-  } catch {
-    // Storage off: the gate still opens for this page.
-  }
+  keepRevealed({ ...all, [date]: [...new Set([...(all[date] ?? []), ...keys])] });
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(REVEALED, { detail: { date, keys } }));
 }
