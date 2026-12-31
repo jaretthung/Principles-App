@@ -54,8 +54,9 @@ const LATEST_ONLY = [
   "app/principles/page.tsx: Tonight’s board isn’t available",
   // A release's principles, on the principles page and on the latest day (lib/release-links.ts).
   "lib/library.ts: Today’s figure decided; measured from the stored history, this release falls on the other side of the principle’s threshold.",
-  // Not shown: how a stored reason begins, to know it by.
+  // Not shown: how a stored reason begins, or a stored note, to know it by.
   "components/DataQuality.tsx: no close today",
+  "lib/past-cases.ts: today's move is under",
 ];
 
 describe("wording the front end owns", () => {

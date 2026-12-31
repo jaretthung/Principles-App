@@ -51,9 +51,9 @@ describe("a step of the night that failed", () => {
     const none = panel({ ...base, cause_candidates: { items: [], more: 0, peers_by: null, peer_group: null, peers: 0 } } as unknown as Card);
     expect(none).toContain("No same-day candidates were found.");
     expect(none).not.toContain("did not finish");
-    // Its stored note, in the pack's words, and its rule.
+    // Why none was looked for, and its rule.
     const quiet = panel(cardOn("2024-05-07", "streak-axp"));
-    expect(quiet).toContain("Today's move is under 2 usual daily swings: no similar-move base.");
+    expect(quiet).toContain("None shown. The search goes by the size of the day’s price move and starts from about 2 usual daily swings; AXP’s was 1.3 that day.");
     expect(quiet).toContain("How these were chosen");
   });
 });

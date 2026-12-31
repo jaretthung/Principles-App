@@ -13,9 +13,12 @@ export const ADDS_UP_TEXT = "Moves add up over time: over 20 trading days, about
 
 const shown = (size: number) => num(Math.abs(size), 1);
 
-/** "10.9 times its usual daily swing"; one that prints as 0.0 is "under 0.1 times", never none. */
+/** "10.9"; one that prints as 0.0 is "under 0.1", never none. */
+export const sizeText = (size: number) => (shown(size) === "0.0" ? "under 0.1" : shown(size));
+
+/** "10.9 times its usual daily swing"; "under 0.1 times" where it prints as 0.0. */
 export function timesText(size: number, of: string = ITS_SWING): string {
-  return `${shown(size) === "0.0" ? "under 0.1" : shown(size)} times ${of}`;
+  return `${sizeText(size)} times ${of}`;
 }
 
 /** Where the pack stores the size alone, two decimals of it: "fell by 3.8 times its usual daily swing". */
