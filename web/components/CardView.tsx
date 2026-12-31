@@ -12,6 +12,7 @@ import { PastCases } from "./PastCases";
 import { drawsHistory, marksOn, type CaseStudy } from "@/lib/past-cases";
 import { SplitBar } from "./SplitBar";
 import { Segments } from "./Segments";
+import { LastCard, type AfterCards } from "@/components/LastCard";
 import { NameCause, WhatYouWrote } from "./NameCause";
 import { OtherDays } from "./OtherDays";
 import { PractiseAgain } from "./PractiseAgain";
@@ -134,7 +135,8 @@ export function CardTile({ card, rank, written, withheld = false, date, at, news
         </p>
       )}
       {spans?.change && <p className="card__spans" data-testid="tile-spans">{spans.change}</p>}
-      <CauseLineView line={line} />
+      {/* Where code wrote the brief no card has a cause: the day's story says so, once for all of them. */}
+      {line.kind !== "by_code" && <CauseLineView line={line} />}
       {(from || relation) && (
         <p className="card__sources tile__from">
           {from && <span data-testid="tile-sources">{from}</span>}{from && relation && " "}
@@ -215,7 +217,7 @@ function WhenMoved({ card, pack, retime, at }: { card: Card; pack?: FactsPack; r
   );
 }
 
-export function CardDetail({ card, rank, status, written, withheld = false, date, at = hrefFor({ kind: "day", date }), pack, call, caseParam, studies, news, retime, events = [], other }: CardProps & {
+export function CardDetail({ card, rank, status, written, withheld = false, date, at = hrefFor({ kind: "day", date }), pack, call, caseParam, studies, news, retime, events = [], other, after }: CardProps & {
   date: string;
   /** The path the day is shown at (see cardHref). */
   at?: string;
@@ -232,6 +234,8 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   events?: readonly EventExplainer[];
   /** The other days its stock or fund had a card; null or absent on a card about neither. */
   other?: OtherDaysRead | null;
+  /** The day's cards, and where the day goes on once all of them are open; absent where there is nothing to go on to. */
+  after?: { cards: readonly string[]; to: AfterCards };
 }) {
   const id = `detail-${cardId(card)}`;
   const lead = card.lead;
@@ -443,6 +447,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
 
         {!splitFirst && split}
       </WhyGate>
+      {after && <LastCard date={date} cards={after.cards} at={at} to={after.to} />}
     </article>
   );
 }

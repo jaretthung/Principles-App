@@ -5,7 +5,7 @@
 import { cardId } from "./describe";
 import { explainersOf, readEvent, type EventReading, type HeldToday } from "./events";
 import type { Brief, EventExplainers } from "./types";
-import { checkWritten } from "./written";
+import { checkWritten, noCause } from "./written";
 
 type Written = ReturnType<typeof checkWritten>;
 
@@ -20,4 +20,16 @@ export function readingsOf(explainers: EventExplainers | null, written: Written,
   return new Map((explainers?.items ?? []).map((e) => [e.id, readEvent(e, explainers!, written.state === "shown" ? {
     explainer: written.byEvent.get(e.id), refused: written.refused.get(e.id),
   } : undefined, held)]));
+}
+
+/** The head of the closed line that names the day's releases (components/ReleasesLine.tsx). */
+export const RELEASES_LEAD = "This day’s releases";
+
+/**
+ * Where the day goes on once its cards are open: its cause, as the brief heads it; its releases where code wrote the day
+ * or no brief is shown; nowhere where it has none. `id` is that part's place on the day's page.
+ */
+export function afterCards(written: Written, explainers: EventExplainers | null): { id: string; text: string } | null {
+  if (written.state === "shown" && noCause(written.brief) === null) return { id: "day-cause-title", text: written.brief.day_cause.label };
+  return explainers?.items.length ? { id: "events", text: RELEASES_LEAD } : null;
 }

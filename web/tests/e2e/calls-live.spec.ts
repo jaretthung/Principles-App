@@ -5,6 +5,7 @@ import { barOf, belowClose, closeFree, focusClearOfBar, largeText, largeTextAsSe
 import { settled } from "./settled";
 import { holdScripts } from "./hold-scripts";
 import { accessToken, auth } from "./live-reads";
+import { landsBelowMenu } from "./below-menu";
 
 // The stand-in this spec's server reads (playwright.config.ts: MOCK).
 const LIVE_MOCK = "http://127.0.0.1:3131";
@@ -327,4 +328,23 @@ test("with no calls yet, Your calls says how to make one and links to today's ca
   await expect(link).toHaveAttribute("href", "/");
   await link.click();
   await expect(page).toHaveURL(/^http:\/\/localhost:\d+\/$/);
+});
+
+test("where code wrote the day, its tiles do not repeat that no cause is given, and the last card leads to the releases, opened", async ({ page }, { project }) => {
+  test.skip(project.name === "live-dark", "nothing here depends on the colours");
+  await signIn(page, "/days/2024-12-03?card=volume-ktos");
+  await page.goto("/days/2024-12-03");
+  const none = "this brief was written by code.";
+  await expect(page.getByTestId("brief")).toContainText(none);
+  await expect(page.locator("article.tile").filter({ hasText: none })).toHaveCount(0);
+  const cards = await page.locator("[data-day]").evaluate((d) => JSON.parse(d.getAttribute("data-day-cards")!) as string[]);
+  await page.evaluate((ids) => localStorage.setItem("mca.revealed", JSON.stringify({ "2024-12-03": ids })), cards);
+  await page.goto(`/days/2024-12-03?card=${cards[0]}`);
+  await expect(page.locator("dialog.detail:modal")).toHaveCount(1);
+  await expect(page.getByTestId("releases")).not.toHaveAttribute("open", "");
+  await page.getByTestId("last-card").getByRole("link", { name: "This day’s releases" }).click();
+  await expect(page.locator("dialog.detail")).toHaveCount(0);
+  await expect(page.getByTestId("events-band")).toBeVisible();
+  await expect(page.getByTestId("releases-summary")).toBeFocused();
+  await landsBelowMenu(page.getByTestId("releases-summary"));
 });

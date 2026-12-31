@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { landsBelowMenu } from "./below-menu";
 import { settled } from "./settled";
 
 // The links between a card and an event (lib/day-links.ts), on the real day whose cards and events meet both ways
@@ -167,6 +168,31 @@ test("an event's own address, then a card: the day's line of releases, closed be
   // The focus moves after the event's panel would have opened the line, so the line is read after it.
   await expect(tile(page, "XLV")).toBeFocused();
   await expect(page.getByTestId("releases")).not.toHaveAttribute("open");
+});
+
+// The history, the focus and the scrolling after it are each engine's own. One window: a phone's.
+test("the last card's way on leaves a whole chain once and lands on the day's releases", async ({ page }, { project }) => {
+  test.skip(!["mobile-320", "webkit-320"].includes(project.name), "one window size");
+  await open(page, PATH);
+  // Every card but the one the chain ends on.
+  await page.evaluate(() => {
+    const day = document.querySelector("[data-day]")!, cards = JSON.parse(day.getAttribute("data-day-cards")!) as string[];
+    localStorage.setItem("mca.revealed", JSON.stringify({ [day.getAttribute("data-day")!]: cards.filter((c) => c !== "own-way-xlv") }));
+  });
+  await toXlv(page);
+  await expect(panel(page).getByTestId("last-card")).toHaveCount(0);
+  await show(page);
+  // This day has no brief, so its releases are what comes next.
+  const place = page.getByTestId("releases-summary");
+  await panel(page).getByTestId("last-card").getByRole("link", { name: "This day’s releases" }).click();
+  await onDay(page);
+  await expect(place).toBeFocused();
+  // Just below the pinned menu, and it stays there once the browser has done its own scrolling for the step back.
+  await landsBelowMenu(place);
+  await settled(page);
+  await landsBelowMenu(place);
+  await page.goForward();
+  await at(page, MDT);
 });
 
 test("Escape does as Close does, from either end", async ({ page }) => {

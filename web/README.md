@@ -212,6 +212,15 @@ call from now"; it opens by itself only to show an answer (a refusal).
   leaves the reader at the card's top. A day's story that was open only because
   every card was closes too; one the reader showed by its own button stays, and
   the line under the button says so first. Recorded calls are not touched.
+- **After the last card** (`components/LastCard.tsx`, `afterCards` in
+  `lib/day-events.ts`): in practice mode, once every card of the day is open, a
+  card's foot says so and leads to "What drove the day"; where code wrote the
+  day, or no brief is shown, to its releases; and says nothing where there are
+  none. It is a way on, never a count of what was got right. The link closes the
+  card and moves the focus to that part (`data-close-to`, `DetailPanel.tsx`).
+  Practice mode's line that causes stay hidden goes at the same moment. Where
+  code wrote the day, its story says once that no cause is given, and the tiles
+  do not repeat it.
 - **A stock's other days** (`lib/stock-cards.ts`, `components/OtherDays.tsx`)
   end the answer on a card about one stock or fund: the other days it had a
   card, the newest first, five at most, each with what flagged it. A title, a

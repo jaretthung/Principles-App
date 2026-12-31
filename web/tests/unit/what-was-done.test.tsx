@@ -119,17 +119,17 @@ describe("a brief written by code: there is no cause to tell", () => {
     // Never asked, so nobody looked. The other reasons can come after the model had searched (analyst nightly.py).
     ["incomplete", SOUGHT, GIVEN], ["guard_unread", SOUGHT, GIVEN],
     ["guard", GIVEN, SOUGHT], ["failed", GIVEN, SOUGHT], ["unreachable", GIVEN, SOUGHT], ["a reason added later", GIVEN, SOUGHT],
-  ])("reason %s: the day, its four tiles and an open card say it, and nothing says somebody read or looked", async (reason, said, not) => {
+  ])("reason %s: the day says it once, not on its tiles, an open card says it too, and nothing says somebody read or looked", async (reason, said, not) => {
     const row = rowOf(rendered, "2024-12-03");
     row.rendered!.fallback_reason = reason;
     const day = await page(row);
     expect(day).toContain(`What drove the day ${said}`);
-    expect(count(day, said)).toBe(1 + 4);
+    expect(count(day, said)).toBe(1);
     // The notice above the story gives the reason, in words for each one known.
     expect(day).toMatch(reason === "a reason added later" ? /Written by code, without the model\./ : /Written by code, without the model, because [a-z]/);
     // An open card adds it under the move and under why it moved.
     const open = await page(row, {}, { card: "volume-ktos" });
-    expect(count(open, said)).toBe(1 + 4 + 2);
+    expect(count(open, said)).toBe(1 + 2);
     for (const text of [day, open]) {
       expect(text).not.toMatch(LOOKED);
       expect(text).not.toContain(not);
