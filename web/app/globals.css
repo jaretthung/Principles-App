@@ -2018,7 +2018,7 @@ html[data-hide-why] .detail-card > .why-gate:not([data-open]):not([data-shown]) 
    scrolling leaves room. For the row with Close at its head what is moved to asks for the room itself: room on the sheet
    would move the card each time Close or Next takes the focus. */
 html[data-hide-why] dialog.detail:has(.detail-card > .why-gate:not([data-open]):not([data-shown])) { scroll-padding-bottom: var(--gate-bar-room); }
-.detail__body :is(a, button, summary, input, select, textarea, [tabindex], [id], .choice, .field, .call__status) { scroll-margin-top: var(--head-room); }
+.detail__body :is(a, button, summary, input, select, textarea, [tabindex], [id], .choice, .field, .call__status, .call__saved) { scroll-margin-top: var(--head-room); }
 dialog.detail { --gate-bar-room: 4.9rem; --head-room: 4.1rem; }
 /* On a phone held upright the bar's words take up to four lines in larger text, and there is the room for it. */
 @media (orientation: portrait) and (max-width: 26em) { dialog.detail { --gate-bar-room: 7rem; } }

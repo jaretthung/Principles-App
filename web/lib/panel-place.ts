@@ -68,6 +68,22 @@ export const placeHere = (returned = back): Place | null => (returned && !locati
 const HANDS = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
 
 /**
+ * Brings what the reader is to see into view: at once, and once more when the browser is through with the focus given just
+ * before. WebKit has a scroll queued to whatever holds the focus then, preventScroll or not. Whoever has begun to scroll,
+ * press or type is left alone. Returns what stops it.
+ */
+export function bringIntoView(show: () => void): () => void {
+  const stop = () => {
+    clearTimeout(later);
+    for (const t of HANDS) window.removeEventListener(t, stop, true);
+  };
+  const later = setTimeout(() => { stop(); show(); }, 0);
+  for (const t of HANDS) window.addEventListener(t, stop, { capture: true, passive: true });
+  show();
+  return stop;
+}
+
+/**
  * Puts a panel back to a place: at once when it has the length it had, else as soon as it does, within the limit; else
  * never. The link the reader left by takes the focus, so the keyboard goes on from what is on screen; the heading does
  * should that link be gone. Returns what stops it.

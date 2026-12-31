@@ -169,4 +169,29 @@ describe("putting it back", () => {
     expect(moved()).toEqual([]);
   });
 });
+
+describe("bringing something into view after giving it the focus", () => {
+  const bring = async () => { const show = vi.fn(); return { show, stop: (await load()).bringIntoView(show) }; };
+
+  it("at once, and once more when the browser's own scroll to the focus is through; then nothing is listened to", async () => {
+    const { show } = await bring();
+    expect(show).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(3000);
+    expect(show).toHaveBeenCalledTimes(2);
+    expect(HANDS.flatMap((x) => heard[x] ?? [])).toEqual([]);
+  });
+
+  it.each(["wheel", "touchstart", "pointerdown", "keydown"])("not again once the reader has begun: %s", async (t) => {
+    const { show } = await bring();
+    fire(t); vi.advanceTimersByTime(3000);
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(HANDS.flatMap((x) => heard[x] ?? [])).toEqual([]);
+  });
+
+  it("nor once the card is gone", async () => {
+    const { show, stop } = await bring();
+    stop(); vi.advanceTimersByTime(3000);
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+});
 const HANDS = ["wheel", "touchstart", "pointerdown", "keydown"];

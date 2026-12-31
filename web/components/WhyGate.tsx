@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CALL_RECORDED, DAY_KEY, MARKED, REVEALED, cardsLeft, dayOpenOn, markLive, markRevealed, revealedOn, reveal } from "@/lib/hide-why";
+import { bringIntoView } from "@/lib/panel-place";
 
 /**
  * What the bar offers while the explanation is hidden:
@@ -63,6 +64,8 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
   const wasOpen = useRef<boolean | null>(null);
   // Set when the reader opens it here; the move happens once the open state is on screen (the effect below).
   const goThere = useRef(false);
+  // A call recorded just now opened it: what came of the sending stands right above, and is shown with it.
+  const byCall = useRef(false);
   // A day gate opens for more than its own Show (the last card's, or another day gate's on the page): it moves focus
   // only when its own Show was clicked, so the reader is never pulled away from the card or panel they are in.
   const asked = useRef(false);
@@ -71,12 +74,13 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
     // From here on the page's code answers the buttons; the head script stands down (lib/hide-why.ts).
     markLive();
     const cards = cardsKey ? cardsKey.split(" ") : [];
-    const check = () => {
+    const check = (e?: Event) => {
       const now = isDay ? dayOpenOn(date, cards) : revealedOn(date).has(revealKey);
       if (isDay) setLeft(cardsLeft(date, cards));
       // Opened by the reader on this page (not already open when it loaded), while it was hidden: go to it.
       if (now && wasOpen.current === false && focusId && (!isDay || asked.current) && document.documentElement.hasAttribute("data-hide-why")) goThere.current = true;
       wasOpen.current = now;
+      if (e?.type === CALL_RECORDED) byCall.current = goThere.current;
       setOpen(now);
     };
     check();
@@ -89,9 +93,20 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
   useEffect(() => {
     if (!open || !goThere.current || !focusId) return;
     goThere.current = false;
-    const h = document.getElementById(focusId);
+    const h = document.getElementById(focusId), sheet = h?.closest("dialog");
+    const said = byCall.current ? [...(h?.closest(".detail-card")?.querySelectorAll(".call__saved") ?? [])].at(-1) : undefined;
+    byCall.current = false;
     h?.focus({ preventScroll: true });
-    h?.scrollIntoView({ block: "start" });
+    if (!h || !said || !sheet) {
+      // Not returned: newer browsers answer a scroll with a promise, and React would take that for this effect's clean-up.
+      h?.scrollIntoView({ block: "start" });
+      return;
+    }
+    return bringIntoView(() => {
+      said.scrollIntoView({ block: "start" });
+      // Only where both fit: what has the focus never stands off the screen.
+      if (h.getBoundingClientRect().bottom > sheet.getBoundingClientRect().bottom) h.scrollIntoView({ block: "start" });
+    });
   }, [open, focusId]);
 
   // data-why-*: the head script answers these before (or without) the page's code.
