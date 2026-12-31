@@ -1,6 +1,7 @@
 import { SwingNote } from "./SwingNote";
 import type React from "react";
 import Link from "next/link";
+import { LinkPending } from "@/components/LinkPending";
 import type { Card, EventExplainer, EventExplainers } from "@/lib/types";
 import { cardOfInstrument } from "@/lib/day-links";
 import { cardHref } from "./CardView";
@@ -167,7 +168,7 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
                             {" "}
                             <Link className="across" href={cardHref(date!, card, at)} scroll={false} data-panel-link="" data-testid="step-card"
                               aria-label={name ? (said ? `Card for ${s.instrument}, ${name}` : `Card for ${name}, ${s.instrument}`) : undefined}>
-                              Card for {said ? s.instrument : name ?? s.instrument}
+                              Card for {said ? s.instrument : name ?? s.instrument}<LinkPending />
                             </Link>
                           </>
                         )}

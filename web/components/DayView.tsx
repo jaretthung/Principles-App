@@ -254,7 +254,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       {pack.event_explainers?.error && (pack.events_today ?? []).length > 0 && (
         <p className="quiet-line events-none" data-testid="events-unexplained">
           This day’s scheduled events could not be explained. They are listed under{" "}
-          <Link href={`${dayHref}?ref=events`} scroll={false} data-panel-link="">Events</Link>.
+          <Link href={`${dayHref}?ref=events`} scroll={false} data-panel-link="">Events<LinkPending /></Link>.
         </p>
       )}
 

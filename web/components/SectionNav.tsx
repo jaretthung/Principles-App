@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LinkPending } from "@/components/LinkPending";
 
 /**
  * The page's sections, kept in reach while scrolling. Only sections the day
@@ -15,7 +16,7 @@ export function SectionNav({ links }: { links: { href: string; label: string }[]
             {l.href.startsWith("#") ? (
               <a href={l.href}>{l.label}</a>
             ) : (
-              <Link href={l.href} scroll={false} data-panel-link="">{l.label}</Link>
+              <Link href={l.href} scroll={false} data-panel-link="">{l.label}<LinkPending /></Link>
             )}
           </li>
         ))}

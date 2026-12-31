@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { panelHistory } from "@/lib/panel-history";
 import { placeHere, putBack } from "@/lib/panel-place";
+import { LinkPending } from "./LinkPending";
 
 /**
  * A card's or a reference section's detail, over the day page: a side
@@ -168,12 +169,12 @@ export function DetailPanel({
           <nav className="detail__steps" data-of={of === "event" ? of : undefined} aria-label={of === "event" ? "Events" : "Cards"}>
             {prev && (
               <Link className="detail__step" href={prev.href} scroll={false} rel="prev" data-panel-link="" data-testid="panel-prev" aria-label={`Previous ${of}: ${prev.name}`}>
-                {`Previous ${of}`}
+                {`Previous ${of}`}<LinkPending />
               </Link>
             )}
             {next && (
               <Link className="detail__step" href={next.href} scroll={false} rel="next" data-panel-link="" data-testid="panel-next" aria-label={`Next ${of}: ${next.name}`}>
-                {`Next ${of}`}
+                {`Next ${of}`}<LinkPending />
               </Link>
             )}
           </nav>

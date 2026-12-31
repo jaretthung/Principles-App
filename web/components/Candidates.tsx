@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LinkPending } from "@/components/LinkPending";
 import type { CandidateItem, Card, EventExplainer } from "@/lib/types";
 import { eventOfCandidate } from "@/lib/day-links";
 import { eventHref } from "@/lib/events";
@@ -40,7 +41,7 @@ export function Candidates({ card, date, at, pack, events, headingId }: {
                 {" "}
                 <Link className="across" href={eventHref(date, e, at)} scroll={false} data-panel-link="" data-testid="candidate-event"
                   aria-label={`About this event: ${typeof it.name === "string" && it.name.trim() ? it.name.trim() : e.name}`}>
-                  About this event
+                  About this event<LinkPending />
                 </Link>
               </>
             )}

@@ -45,7 +45,7 @@ function Toggle({ label, options, wide }: { label: string; options: { href: stri
   return (
     <nav className={wide ? "toggle toggle--four" : "toggle"} aria-label={label}>
       {options.map((o) => (
-        <Link key={o.href} href={o.href} scroll={false} className="toggle__opt" aria-current={o.on ? "true" : undefined}>{o.text}</Link>
+        <Link key={o.href} href={o.href} scroll={false} className="toggle__opt" aria-current={o.on ? "true" : undefined}>{o.text}<LinkPending /></Link>
       ))}
     </nav>
   );
@@ -67,7 +67,7 @@ function OneColumn({ label, shown, columns, children }: {
         {/* Always in the same order, so the link just used stays where it is, with the focus on it. */}
         <ul>
           {columns.map((c) => (
-            <li key={c.key}><Link href={c.href} scroll={false} aria-current={c.key === shown ? "true" : undefined}>{c.text}</Link></li>
+            <li key={c.key}><Link href={c.href} scroll={false} aria-current={c.key === shown ? "true" : undefined}>{c.text}<LinkPending /></Link></li>
           ))}
         </ul>
       </nav>
@@ -140,6 +140,7 @@ function SortHead({ k, q, unit, sortable, off }: { k: ReturnKey; q: Query; unit:
             {what ? `, ${what}` : ""}
             {on ? ", sorted " : ", select to sort "}{unusual ? "most unusual first" : "largest first"}{on ? "; select to undo" : ""}
           </span>
+          <LinkPending />
         </Link>
       ) : (
         <>{name}{what && <span className="visually-hidden">, {what}</span>}</>

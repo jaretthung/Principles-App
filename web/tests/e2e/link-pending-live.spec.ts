@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { accessToken, clickReads, readDelay, reads, signIn, track } from "./live-reads";
+import { codeHolds } from "./settled";
 import { STEP_MS, withCleanup, within } from "./steps";
 
 // Live mode on 3117, against the second stand-in (MOCK_BOARDS=1 on 3132), which logs every /rest/v1 request per
@@ -125,6 +126,30 @@ test("a fast click never shows the mark", async ({ page }) => {
     // nothing: it was set to 0 above, which is the stand-in's default for every sign-in (mock-supabase.mjs).
     await cdp.send("Animation.setPlaybackRate", { playbackRate: 1 });
   });
+});
+
+test("a tile whose card is slow to come is marked, on its name; pressing another tile moves the mark there", async ({ page }) => {
+  await signIn(page, "/days");
+  const token = await accessToken(page);
+  await page.goto("/days/2024-10-11");
+  const tiles = page.locator("article.tile a.tile__link");
+  await codeHolds(tiles.nth(1));
+  await readDelay(page, token, 300); // a card's reads, about 2 s
+  await withCleanup(async () => {
+    /** The tiles whose names carry the mark's line now. */
+    const marked = () => tiles.evaluateAll((all) => all.flatMap((a, i) => (getComputedStyle(a).textDecorationThickness === "3px" ? [i] : [])));
+    expect(await marked()).toEqual([]);
+    const first = (await tiles.first().boundingBox())!;
+    await tiles.first().click();
+    await expect.poll(marked, { intervals: [50] }).toEqual([0]);
+    const { width, height } = (await tiles.first().boundingBox())!;
+    expect({ width, height }, "the mark takes no room").toEqual({ width: first.width, height: first.height });
+    await tiles.nth(1).click();
+    await expect.poll(marked, { intervals: [50] }).toEqual([1]);
+    await expect(page.locator("dialog.detail:modal")).toHaveCount(1, { timeout: STEP_MS });
+    await expect(page).toHaveURL(new RegExp(`${(await tiles.nth(1).getAttribute("href"))!.replace("?", "\\?")}$`));
+    expect(await marked(), "gone with the answer").toEqual([]);
+  }, () => readDelay(page, token, 0));
 });
 
 test("the mark costs no read: a /morning view's background reads and each click's reads are as before", async ({ page }) => {

@@ -1,5 +1,6 @@
 import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
+import { LinkPending } from "@/components/LinkPending";
 import type { Section } from "./Ctx";
 
 /**
@@ -20,6 +21,7 @@ export function ReferenceBand({ sections, date, at = hrefFor({ kind: "day", date
             <Link className="ref-tile" href={`${at}?ref=${s.id}`} scroll={false} data-panel-link="">
               <span className="ref-tile__title">{s.title}</span>
               <span className="ref-tile__hint">{s.hint}</span>
+              <LinkPending />
             </Link>
           </li>
         ))}
