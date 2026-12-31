@@ -245,7 +245,7 @@ export function markRevealed(): void {
   }
 }
 
-/** Fired when explanations are opened (a recorded call or "Show it"), so every gate and tile of the day follows. */
+/** Fired when explanations are opened (a recorded call or "Show it") or a card is hidden again, so every gate and tile of the day follows. */
 export const REVEALED = "mca:revealed";
 
 function keepRevealed(all: Revealed): void {
@@ -263,4 +263,19 @@ export function reveal(date: string, keys: string[]): void {
   const all = readRevealed();
   keepRevealed({ ...all, [date]: [...new Set([...(all[date] ?? []), ...keys])] });
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(REVEALED, { detail: { date, keys } }));
+}
+
+/**
+ * Takes a card off this browser's opened list, to be practised again: its explanation, tile and bar go back to hidden,
+ * and so does a day's story that was open only because every card was. One the reader showed by its own button stays.
+ */
+export function hideAgain(date: string, cardId: string): void {
+  const all = readRevealed();
+  keepRevealed({ ...all, [date]: (all[date] ?? []).filter((k) => k !== cardId) });
+  // The head script's own mark for "opened on an earlier visit": the gates' state in React knows nothing of it.
+  const open = revealedOn(date);
+  for (const g of document.querySelectorAll<HTMLElement>(".why-gate[data-shown][data-why-date]")) {
+    if (g.dataset.whyDate === date && !open.has(g.dataset.whyKey ?? "")) g.removeAttribute("data-shown");
+  }
+  window.dispatchEvent(new CustomEvent(REVEALED, { detail: { date, keys: [] } }));
 }

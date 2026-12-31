@@ -6,6 +6,7 @@ import { settled } from "./settled";
 // On a phone the bar pinned at the foot of an open card lies over the card's own facts, so it is one row of buttons;
 // the sentence that asks the reader to decide stands in its place in the card. In both engines, at its own widths.
 const PHONES = [[320, 568], [390, 844]] as const;
+const WIDE = [1280, 900] as const;
 const CARD = "/days/2024-10-11?card=size-acn";
 // Code wrote this day's brief, so its cards ask no cause: the sentence stands there, and the bar holds one button.
 const BY_CODE = "/days/2024-12-03?card=volume-ktos";
@@ -38,20 +39,40 @@ test("the pinned bar is one row with its buttons whole, and grows only with the 
 
 // The question (components/NameCause.tsx): the button is the way to it from anywhere in the card.
 test("Name the cause first takes the reader to its box, clear of the row with Close and of the bar", async ({ page }) => {
-  await page.goto(CARD);
-  await settled(page);
-  await sheet(page).getByTestId("why-name").click();
-  const box = sheet(page).getByRole("textbox", { name: "Why do you think it moved?" });
-  await expect(box).toBeFocused();
-  await page.waitForTimeout(100); // Safari's engine scrolls just after the focus
-  // The label too, not only the box: it is what the reader is asked.
-  await expect.poll(() => belowClose(page, '[data-testid="why-ask"] label')).toBeGreaterThanOrEqual(0);
-  const bar = () => sheet(page).getByTestId("why-bar").evaluate((e) => getComputedStyle(e).position);
-  expect(await bar(), "while the reader types").toBe("static");
-  expect(await sheet(page).evaluate((d) => {
-    const at = d.querySelector('[data-testid="why-ask"] textarea')!.getBoundingClientRect(), bar = d.querySelector('[data-testid="why-bar"]')!.getBoundingClientRect();
-    return at.bottom <= innerHeight && (bar.top >= at.bottom || bar.bottom <= at.top);
-  })).toBe(true);
+  for (const size of [...PHONES, WIDE]) {
+    await open(page, size);
+    await sheet(page).getByTestId("why-name").click();
+    const box = sheet(page).getByRole("textbox", { name: "Why do you think it moved?" });
+    await expect(box).toBeFocused();
+    await page.waitForTimeout(100); // Safari's engine scrolls just after the focus
+    // The label too, not only the box: it is what the reader is asked.
+    await expect.poll(() => belowClose(page, '[data-testid="why-ask"] label')).toBeGreaterThanOrEqual(0);
+    const bar = () => sheet(page).getByTestId("why-bar").evaluate((e) => getComputedStyle(e).position);
+    expect(await bar(), `${size}, while the reader types`).toBe("static");
+    expect(await sheet(page).evaluate((d) => {
+      const at = d.querySelector('[data-testid="why-ask"] textarea')!.getBoundingClientRect(), bar = d.querySelector('[data-testid="why-bar"]')!.getBoundingClientRect();
+      return at.bottom <= innerHeight && (bar.top >= at.bottom || bar.bottom <= at.top);
+    })).toBe(true);
+  }
+});
+
+// Pressed deep in the card (components/PractiseAgain.tsx): the text above and below it goes, and the sheet with it.
+test("Practise this card again leaves the reader at the card's top, its heading clear of the row with Close, the bar pinned", async ({ page }) => {
+  for (const size of [...PHONES, WIDE]) {
+    await open(page, size);
+    await sheet(page).getByTestId("why-show").click();
+    const again = sheet(page).getByRole("button", { name: "Practise this card again" });
+    await again.click();
+    await expect(again).toBeHidden();
+    await expect(sheet(page).locator("#panel-title")).toBeFocused();
+    await page.waitForTimeout(100); // Safari's engine scrolls just after the focus
+    await expect.poll(() => sheet(page).evaluate((d) => d.scrollTop)).toBe(0);
+    expect(await belowClose(page, "#panel-title")).toBeGreaterThanOrEqual(0);
+    expect(await sheet(page).evaluate((d) => {
+      const bar = d.querySelector('[data-testid="why-bar"]')!.getBoundingClientRect();
+      return getComputedStyle(d.querySelector('[data-testid="why-bar"]')!).position === "sticky" && bar.bottom <= innerHeight + 1 && bar.top > innerHeight / 2;
+    })).toBe(true);
+  }
 });
 
 test("nothing that takes the focus is under the bar, forwards or backwards, in large text too", async ({ page }) => {

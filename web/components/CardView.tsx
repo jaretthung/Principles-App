@@ -13,6 +13,7 @@ import { drawsHistory, marksOn, type CaseStudy } from "@/lib/past-cases";
 import { SplitBar } from "./SplitBar";
 import { Segments } from "./Segments";
 import { NameCause, WhatYouWrote } from "./NameCause";
+import { PractiseAgain } from "./PractiseAgain";
 import { WrittenWhy } from "./WrittenBrief";
 import { YourCall, type YourCallProps } from "./YourCall";
 import { WhyGate } from "./WhyGate";
@@ -409,6 +410,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
           {fitAgain && <p className="card__later" data-testid="card-retime-fit">{fitAgain}</p>}
 
           <Candidates card={card} date={date} at={at} pack={pack} events={events} headingId={`${id}-cands`} />
+          <PractiseAgain date={date} cardId={cardId(card)} noCause={!asks} records={canRecord} />
         </section>
       </WhyGate>
 
