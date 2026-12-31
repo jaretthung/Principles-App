@@ -276,8 +276,10 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   const whyId = `${id}-why`;
   const callId = `${id}-call`;
   const askId = `${id}-ask`;
-  // The model looked for a cause here, so the reader is asked for one first; not where code wrote the brief or nothing is written yet.
-  const asks = !!written && !written.none;
+  // The reader is asked for a cause first where the answer has something to set it beside: a cause the model looked for,
+  // or, where code wrote the brief, what else is listed for the day. Not where nothing is written yet.
+  const besides = (cands?.items.length ?? 0) > 0;
+  const asks = !!written && (!written.none || besides);
   const line = causeLine(card, written?.card, withheld, written?.none, { named, date });
   const between = Boolean(pack || card.past_cases || card.similar_trigger || call);
   // How much of the move there is to explain comes before the guess, where the flag is the day's own move. An own-way
@@ -392,13 +394,13 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
       )}
 
       {asks && <NameCause key={`${date} ${askId}`} id={askId} date={date} cardId={cardId(card)} />}
-      {call && <div id={callId} className="card__call"><YourCall {...call} asked={asks} /></div>}
+      {call && <div id={callId} className="card__call"><YourCall {...call} asked={asks} noCause={!!written?.none} /></div>}
 
       {/* The answer. In practice mode its bar sits right under the call. */}
       <WhyGate date={date} revealKey={cardId(card)} bar={asks ? "ask" : canRecord && !call?.over ? "record" : "decide"} askId={askId} over={call?.over} noCause={!!written?.none} focusId={whyId} callId={callId}>
         <section className="card__why" aria-labelledby={whyId} data-testid="card-why">
           <h3 id={whyId} className="card__why-head" tabIndex={-1}>Why it moved</h3>
-          {asks && <WhatYouWrote date={date} cardId={cardId(card)} found={written.card.basis !== "unexplained"} besides={(candidatesOf(card)?.items.length ?? 0) > 0} />}
+          {asks && <WhatYouWrote date={date} cardId={cardId(card)} found={written.none ? "none given" : written.card.basis !== "unexplained"} besides={besides} />}
           {written && (
             <p className="card__takeaway" data-testid="card-takeaway"><Segments segs={written.card.title} sources={written.sources} /></p>
           )}
@@ -410,7 +412,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
           {fitAgain && <p className="card__later" data-testid="card-retime-fit">{fitAgain}</p>}
 
           <Candidates card={card} date={date} at={at} pack={pack} events={events} headingId={`${id}-cands`} />
-          <PractiseAgain date={date} cardId={cardId(card)} noCause={!asks} records={canRecord} />
+          <PractiseAgain date={date} cardId={cardId(card)} noCause={!written || !!written.none} records={canRecord} />
         </section>
       </WhyGate>
 

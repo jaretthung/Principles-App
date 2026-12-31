@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
-import { largeTextAsSet } from "./card-bar";
+import { barOf, largeTextAsSet } from "./card-bar";
 import { holdScripts } from "./hold-scripts";
 import { settled } from "./settled";
 
@@ -51,6 +51,24 @@ test("where no cause was found it says so; nothing typed, or only spaces, leaves
     await expect(panel(page).getByTestId("card-why")).toBeVisible();
     await expect(echo(page)).toHaveCount(0);
   }
+});
+
+// Code wrote this day's brief, and this card lists what else happened (tests/unit/name-cause.test.tsx has the ones that don't).
+test("where code wrote the brief the words are set beside what else happened, and the card says no cause is given", async ({ page }) => {
+  await open(page, NONE_FOUND);
+  const usual = await barOf(page);
+  await open(page, "/days/2024-12-03?card=streak-jnj-200d");
+  const bar = await barOf(page);
+  expect(bar.buttons.map((b) => [b.name, b.whole])).toEqual([["Name the cause first", true], ["Show the rest", true]]);
+  expect(bar).toMatchObject({ rows: 1, sideways: 0 });
+  expect(bar.height, "no higher than on a card the model wrote").toBeLessThanOrEqual(usual.height);
+  await panel(page).getByTestId("why-name").click();
+  await expect(box(page)).toBeFocused();
+  await box(page).fill("Results at a rival");
+  await panel(page).getByTestId("why-show").click();
+  const why = panel(page).getByTestId("card-why");
+  await expect(why).toContainText(/What you wrote.*Results at a rival.*There is no cause here to compare it with\. Set it beside what else happened that day\. The page does not judge it\..*No cause is given: this brief was written by code\..*Also on this day/s);
+  await expect(panel(page).getByTestId("cause-candidates").getByRole("listitem")).toHaveCount(2);
 });
 
 test("the words are each card's own while the page is open, and in no request, address or store; a reload forgets them", async ({ page }) => {

@@ -3,13 +3,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import fixtures from "@/fixtures/briefs.json";
 import rendered from "@/fixtures/rendered-briefs.json";
 import type { Card } from "@/lib/types";
+import { candidatesOf } from "@/lib/summary";
 import { noCause, type Rendered } from "@/lib/written";
 import { CardDetail } from "@/components/CardView";
 import { compareLine } from "@/components/NameCause";
 import { againLine } from "@/components/PractiseAgain";
 import type { YourCallProps } from "@/components/YourCall";
 
-/* "Why do you think it moved?": asked where the model looked for a cause, and nowhere else. What the reader types, and
+/* "Why do you think it moved?": asked where the answer has something to set it beside: a cause the model
+   looked for, or what else a brief written by code lists for the day. What the reader types, and
    what becomes of it, is the browser's (tests/e2e/name-cause.spec.ts). */
 
 vi.mock("next/navigation", async (orig) => ({
@@ -18,8 +20,8 @@ vi.mock("next/navigation", async (orig) => ({
 }));
 
 const ASK = "Why do you think it moved?", OPENS = "Recording a call also shows the explanation.";
-const cardOn = (date: string, id: string) =>
-  (fixtures.briefs.find((b) => b.date === date)!.data_pack.cards as unknown as Card[]).find((c) => c.id === id)!;
+const cardsOf = (date: string) => fixtures.briefs.find((b) => b.date === date)!.data_pack.cards as unknown as Card[];
+const cardOn = (date: string, id: string) => cardsOf(date).find((c) => c.id === id)!;
 function draw(date: string, id: string, over: Partial<YourCallProps> | null = {}, write = true) {
   const brief = (rendered as unknown as { briefs: { date: string; rendered: Rendered }[] }).briefs.find((b) => b.date === date)!.rendered;
   const written = write ? { card: brief.cards.find((c) => c.id === id)!, sources: brief.sources, none: noCause(brief) } : undefined;
@@ -43,7 +45,20 @@ describe("the question before the call", () => {
     }
   });
 
-  it("is not asked where code wrote the brief, or where nothing is written: those cards keep their bar and their words", () => {
+  // 2024-12-03 is written by code; of its four cards one lists anything else for the day.
+  it("where code wrote the brief it stands on the card that lists what else happened, and no word there promises an explanation", () => {
+    const listed = cardsOf("2024-12-03").filter((c) => candidatesOf(c)?.items.length).map((c) => c.id);
+    expect(listed).toEqual(["streak-jnj-200d"]);
+    for (const c of cardsOf("2024-12-03")) expect(draw("2024-12-03", c.id!).includes(ASK), c.id).toBe(listed.includes(c.id));
+    const html = draw("2024-12-03", "streak-jnj-200d");
+    expect(barOf(html)).toBe("|Name the cause first|Show the rest|");
+    expect(html).toContain("Recording a call also shows the rest of this card.");
+    expect(html).not.toMatch(/the explanation|Before reading why/);
+    expect(html).toContain("No cause is given: this brief was written by code.");
+    expect(html).toContain("Hides the rest of this card again.");
+  });
+
+  it("is not asked where code wrote the brief and lists nothing else, or where nothing is written: those cards keep their bar and their words", () => {
     const code = draw("2024-12-03", "volume-ktos"), unwritten = draw("2024-10-11", "size-acn", {}, false);
     for (const html of [code, unwritten]) {
       expect(html).not.toContain(ASK);
@@ -91,6 +106,8 @@ describe("how to use the reader's words", () => {
     expect(compareLine(true, false)).toBe(compareLine(true, true));
     expect(compareLine(false, true)).toBe("No cause was found to compare it with. Set it beside what else happened that day. The page does not judge it.");
     expect(compareLine(false, false)).toBe("No cause was found to compare it with. The page does not judge it.");
+    // Code wrote the brief: nothing was found wanting, so it does not say that nothing was found.
+    expect(compareLine("none given", true)).toBe("There is no cause here to compare it with. Set it beside what else happened that day. The page does not judge it.");
   });
 });
 
