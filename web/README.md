@@ -190,9 +190,10 @@ call from now"; it opens by itself only to show an answer (a refusal).
 
 - **"Why do you think it moved?"** (`components/NameCause.tsx`) stands before the
   call while the card's explanation is hidden, on cards whose cause the model
-  looked for: not where code wrote the brief, nor where nothing is written yet
-  or it is held back. The pinned bar offers "Name the cause first" beside "Show
-  the explanation". Once the explanation shows, by a call or on request, the
+  looked for, and, where code wrote the brief, on cards that list what else
+  happened that day: not where nothing is written yet or it is held back. The
+  pinned bar offers "Name the cause first" beside "Show the explanation" ("Show
+  the rest" where code wrote it). Once it shows, by a call or on request, the
   box is gone and the reader's words stand under "Why it moved" as "What you
   wrote". They are never judged, scored, sent or saved: the box has no name and
   stands outside the form, and the words live in the page's memory, by day and

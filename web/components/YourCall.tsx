@@ -41,6 +41,8 @@ export interface YourCallProps {
   over?: boolean;
   /** The card first asks why it moved (components/NameCause.tsx), so the form says what recording does, not what to ask oneself. */
   asked?: boolean;
+  /** Code wrote the brief: what recording shows is the rest of the card, not an explanation. */
+  noCause?: boolean;
   /** Funds to suggest as a benchmark. */
   benchmarks: string[];
   /** False on the synthetic copy: the form shows, disabled, with a note. */
@@ -81,7 +83,7 @@ function FromNow({ over, open, children }: { over: boolean; open: boolean; child
  * form posting to a Server Action, so it works without JavaScript; the
  * database decides whether it is kept.
  */
-export function YourCall({ date, cardId, target, startsAt, over = false, asked = false, benchmarks, enabled, readerOnly = false, base: known = null }: YourCallProps) {
+export function YourCall({ date, cardId, target, startsAt, over = false, asked = false, noCause = false, benchmarks, enabled, readerOnly = false, base: known = null }: YourCallProps) {
   const { instruments } = target;
   // What followed days like the card's answers a call made on that day, not one that starts now: it stays above, in its own section.
   const base = over ? null : known;
@@ -123,7 +125,7 @@ export function YourCall({ date, cardId, target, startsAt, over = false, asked =
     [hint, errors[k] ? `${id}-${k}-error` : null].filter(Boolean).join(" ") || undefined;
 
   const canRecord = enabled && !readerOnly;
-  const opens = asked && canRecord ? "Recording a call also shows the explanation." : null;
+  const opens = asked && canRecord ? `Recording a call also shows the ${noCause ? "rest of this card" : "explanation"}.` : null;
 
   return (
     <section className="call" aria-labelledby={`${id}-title`} data-testid="your-call">

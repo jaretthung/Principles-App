@@ -48,10 +48,16 @@ export function NameCause({ id, date, cardId }: { id: string; date: string; card
   );
 }
 
+/**
+ * Whether a cause stands below, reported or inferred. False where the basis is "No cause found", though a reading may
+ * stand there too; "none given" where code wrote the brief, which says so itself: nothing there was looked for and missed.
+ */
+type Found = boolean | "none given";
+
 /** How to use the reader's words: beside the cause below, or where none was found beside what else is listed. */
-export const compareLine = (found: boolean, besides: boolean) =>
-  `${found ? "Compare it with the cause below."
-    : `No cause was found to compare it with.${besides ? " Set it beside what else happened that day." : ""}`} The page does not judge it.`;
+export const compareLine = (found: Found, besides: boolean) =>
+  `${found === true ? "Compare it with the cause below."
+    : `${found ? "There is no cause here to compare it with." : "No cause was found to compare it with."}${besides ? " Set it beside what else happened that day." : ""}`} The page does not judge it.`;
 
 /** What the reader typed for this card, on this page; nothing where they typed only spaces. */
 export const useWords = (date: string, cardId: string) =>
@@ -60,8 +66,7 @@ export const useWords = (date: string, cardId: string) =>
 /** Under "Why it moved": the reader's words as typed, then how to use them. Nothing where nothing was typed. */
 export function WhatYouWrote({ date, cardId, found, besides }: {
   date: string; cardId: string;
-  /** A cause stands below, reported or inferred. Not where the basis is "No cause found", though a reading may stand there too. */
-  found: boolean;
+  found: Found;
   /** Below, the card lists what else happened that day. */
   besides: boolean;
 }) {

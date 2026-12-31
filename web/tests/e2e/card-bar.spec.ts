@@ -8,7 +8,8 @@ import { settled } from "./settled";
 const PHONES = [[320, 568], [390, 844]] as const;
 const WIDE = [1280, 900] as const;
 const CARD = "/days/2024-10-11?card=size-acn";
-// Code wrote this day's brief, so its cards ask no cause: the sentence stands there, and the bar holds one button.
+// Code wrote this day's brief and this card lists nothing else for the day, so it asks no cause: the sentence stands there,
+// and the bar holds one button.
 const BY_CODE = "/days/2024-12-03?card=volume-ktos";
 // A release's panel (3109) and one under "More about the day" (3122, playwright.config.ts): the same sheet, with no bar at the foot.
 const OTHERS = ["http://localhost:3109/days/2023-12-19?event=cpi-2026-02-25", "http://localhost:3122/days/2026-11-24?ref=sectors"];
