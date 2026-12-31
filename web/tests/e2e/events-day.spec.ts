@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { settled } from "./settled";
 import { SIDES_RELEASE } from "../../lib/library";
 import eventsLib from "../../fixtures/events-day-library-synthetic.json" with { type: "json" };
 import { stored } from "../stored";
@@ -53,6 +54,76 @@ test("the releases are one closed line above the cards that names them; a releas
   await expect(page).toHaveURL(new RegExp(`/days/${DAY}$`));
   await expect(line).toHaveAttribute("open", "");
   await expect(page.locator(`${row("cpi")} .event-row__name`)).toBeFocused();
+});
+
+/** The day's events as its list has them: each one's id and name, in order. */
+const listed = (page: Page) => page.locator(".event-row__name").evaluateAll((as) => as.map((a) => ({ id: a.id.replace(/^event-/, ""), name: a.textContent! })));
+const panel = (page: Page) => page.locator("dialog.detail:modal");
+const shows = async (page: Page, e: { id: string; name: string }, n: number, of: number) => {
+  await expect(page).toHaveURL(new RegExp(`\\?event=${e.id}$`));
+  await expect(panel(page).locator(".detail__label")).toHaveText(`Event ${n} of ${of}`);
+  await expect(panel(page).getByRole("heading", { name: e.name, exact: true })).toBeFocused();
+};
+
+test("Next event and Previous event walk the day's list, each from its top; Back finds the one before where it was left; Close leads to the event last read", async ({ page }) => {
+  await page.goto(URL);
+  const all = await listed(page);
+  expect(all.length).toBeGreaterThan(3);
+  await openReleases(page);
+  await page.locator(`${row("cpi")} .event-row__name`).click();
+  const from = all.findIndex((e) => e.id.startsWith("cpi-"));
+  await shows(page, all[from]!, from + 1, all.length);
+  let left = 0;
+  for (const i of [from + 1, from + 2]) {
+    await settled(page);
+    left = await panel(page).evaluate((d) => { d.scrollTop = d.scrollHeight; return d.scrollTop; });
+    // Named as the day's list names it, and nothing more: not how it came out.
+    await expect(panel(page).getByRole("navigation", { name: "Events" }).getByTestId("panel-next")).toHaveAccessibleName(`Next event: ${all[i]!.name}`);
+    await panel(page).getByTestId("panel-next").click();
+    await shows(page, all[i]!, i + 1, all.length);
+    await settled(page);
+    expect(await panel(page).evaluate((d) => d.scrollTop)).toBe(0);
+  }
+  await expect(panel(page).getByTestId("panel-prev")).toHaveAccessibleName(`Previous event: ${all[from + 1]!.name}`);
+  // Practice mode holds back what it holds back when the event is opened from the day.
+  await expect(panel(page).getByTestId("why-bar")).toBeVisible();
+  await expect(panel(page).getByTestId("event-chain")).toBeHidden();
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`\\?event=${all[from + 1]!.id}$`));
+  await expect(panel(page).getByTestId("panel-next")).toBeFocused();
+  await settled(page);
+  expect(left).toBeGreaterThan(0);
+  expect(Math.abs(await panel(page).evaluate((d) => d.scrollTop) - left)).toBeLessThanOrEqual(1);
+  await panel(page).getByTestId("panel-next").click();
+  await shows(page, all[from + 2]!, from + 3, all.length);
+  await panel(page).getByTestId("detail-close").click();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/days/${DAY}$`));
+  await expect(page.locator(`[id="event-${all[from + 2]!.id}"]`)).toBeFocused();
+  await page.goBack();
+  expect(page.url()).not.toContain("event=");
+});
+
+test("an event's own address, Next twice, Close: the day, once, its line open at the event last read; the first has no Previous and the last no Next", async ({ page }) => {
+  await page.goto(URL);
+  const all = await listed(page), last = all.length - 1;
+  await page.goto(`${URL}?event=${all[last - 2]!.id}`);
+  await shows(page, all[last - 2]!, last - 1, all.length);
+  for (const i of [last - 1, last]) {
+    await panel(page).getByTestId("panel-next").click();
+    await shows(page, all[i]!, i + 1, all.length);
+  }
+  await expect(panel(page).getByTestId("panel-next")).toHaveCount(0);
+  await panel(page).getByTestId("detail-close").click();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/days/${DAY}$`));
+  await expect(page.locator(`[id="event-${all[last]!.id}"]`)).toBeFocused();
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/days/${DAY}$`));
+  await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+  await page.goto(`${URL}?event=${all[0]!.id}`);
+  await shows(page, all[0]!, 1, all.length);
+  await expect(panel(page).getByTestId("panel-prev")).toHaveCount(0);
 });
 
 test("each release: the consensus lead first, then its series against the proxy, on one shared scale", async ({ page }) => {

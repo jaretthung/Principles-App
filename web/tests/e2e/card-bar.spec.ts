@@ -105,6 +105,27 @@ test("nothing that takes the focus is under the row with Close in the other pane
   }
 });
 
+// The row is pinned from 19em up. There, on a day of ten events or more, an event's place and its two steps are at their
+// widest beside Close, in the letters that stand in until the site's own have come. In two rows it would cover more than
+// what the reader moves to is kept clear of.
+test("where the row with Close is pinned, an event's Previous and Next stay beside Close in larger text", async ({ page }) => {
+  await page.route(/\.woff2/, (r) => r.abort());
+  for (const [percent, width] of [[125, 382], [150, 458], [200, 610]] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(OTHERS[0]!.replace("cpi-", "fomc-"));
+    await settled(page);
+    await largeTextAsSet(page, percent);
+    const at = await sheet(page).evaluate((d) => {
+      d.querySelector(".detail__label")!.textContent = "Event 10 of 12";
+      const row = d.querySelector(".detail__bar")!;
+      return { pinned: getComputedStyle(row).position, steps: row.querySelectorAll(".detail__step").length, height: row.getBoundingClientRect().height,
+        room: parseFloat(getComputedStyle(d.querySelector(".detail__body a")!).scrollMarginTop), sideways: d.scrollWidth - d.clientWidth };
+    });
+    expect(at, `${width}, text at ${percent}%`).toMatchObject({ pinned: "sticky", steps: 2, sideways: 0 });
+    expect(at.height, `${width}, text at ${percent}%`).toBeLessThanOrEqual(at.room);
+  }
+});
+
 test("the row with Close hides nothing the reader is taken to, and the card stays where it is when Close takes the focus", async ({ page }) => {
   for (const size of [...PHONES, [1280, 800]] as const) {
     await open(page, size);
