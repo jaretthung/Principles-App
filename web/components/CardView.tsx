@@ -77,7 +77,8 @@ export const cardHref = (date: string, card: Card, at = hrefFor({ kind: "day", d
 
 /** Name, the move as one figure, and how rare it was: the tile and the panel share these. */
 function Figures({ card, r, rarityOnly = false }: { card: Card; r: Rarity; rarityOnly?: boolean }) {
-  const move = rarityOnly ? null : moveText(card.lead);
+  // On two lines a name keeps its figure: "SPY −4.42%," then "TLT −4.25%", joined by a no-break space.
+  const move = rarityOnly ? null : moveText(card.lead)?.replace(/ (?=[+\u2212]\d)/g, "\u00a0");
   const badge = rarityBadge(r, card.lead.n_history);
   if (!move && !badge) return null;
   return (
