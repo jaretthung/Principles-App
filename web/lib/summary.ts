@@ -3,7 +3,7 @@
  * page already shows when the card is open. Nothing here is a new statistic.
  */
 import type { CandidateItem, Card, CardCandidates, CheckResult } from "./types";
-import { dollars, mediumDate, monthDay, num, pct, rarity, type Rarity } from "./format";
+import { dayBeside, dollars, num, pct, rarity, type Rarity } from "./format";
 import { withUnits } from "./events";
 import { isCitation, type Segment, type WrittenCard } from "./written";
 
@@ -160,7 +160,7 @@ export const timeKnown = (i: Pick<CandidateItem, "time_et">): boolean =>
 function whenText(i: CandidateItem, day?: string): string | null {
   const when = typeof i.when === "string" && i.when.trim() ? i.when.trim() : null;
   if (!when || !day || typeof i.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(i.date)) return when;
-  return when.replace(i.date, i.date.slice(0, 4) === day.slice(0, 4) ? monthDay(i.date) : mediumDate(i.date));
+  return when.replace(i.date, dayBeside(i.date, day));
 }
 
 /**
