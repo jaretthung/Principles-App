@@ -329,12 +329,32 @@ async function fixtureBrief(brief: Brief): Promise<Brief> {
   return { ...brief, written: await fixtureWritten(brief.date) };
 }
 
-/** The trading days either side of `date` that have briefs. */
+/** The dates of a read of the date column alone. An answer that is no list of dates is a failure, never "no such day". */
+function datesOf({ data, error }: { data: unknown; error: { message: string } | null }): string[] {
+  if (error) throw new Error(`Could not load the day list: ${error.message}`);
+  if (!Array.isArray(data) || !data.every((r) => typeof (r as { date?: unknown } | null)?.date === "string")) {
+    throw new Error("Could not load the day list: the answer held no dates");
+  }
+  return (data as { date: string }[]).map((r) => r.date);
+}
+
+/**
+ * The trading days either side of a stored `date`. Live, two reads side by side, each of one row and the date alone:
+ * the day list opens every stored day for its counts, which a page about one day never shows. Either failing fails both.
+ */
 export async function neighbours(date: string): Promise<{ newer: string | null; older: string | null }> {
-  const dates = (await listBriefs()).map((b) => b.date); // newest first
-  const i = dates.indexOf(date);
-  if (i === -1) return { newer: null, older: null };
-  return { newer: dates[i - 1] ?? null, older: dates[i + 1] ?? null };
+  await requireReader();
+  if (dataSource() === "supabase") {
+    const { createClient } = await import("./supabase/server");
+    const db = await createClient();
+    const [newer, older] = await Promise.all([
+      db.from("briefs").select("date").gt("date", date).order("date", { ascending: true }).limit(1),
+      db.from("briefs").select("date").lt("date", date).order("date", { ascending: false }).limit(1),
+    ]);
+    return { newer: datesOf(newer)[0] ?? null, older: datesOf(older)[0] ?? null };
+  }
+  const dates = (await fixtureBriefs()).map((b) => b.date); // newest first
+  return { newer: dates.findLast((d) => d > date) ?? null, older: dates.find((d) => d < date) ?? null };
 }
 
 /**

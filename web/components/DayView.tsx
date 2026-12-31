@@ -101,9 +101,9 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const openEvent = isEventId(eventParam) ? explainers?.items.find((e) => e.id === eventParam) : undefined;
   const releaseRead = openEvent && explainers ? sameRelease(openEvent, explainers.items, date, "event") : null;
   // The page's three other reads need only the brief, not each other, so they start together here and each is awaited
-  // where it is used, in the order they were always awaited: the board's drivers, the day list, the library. Each read
-  // is the same one, under the same condition, as when they ran one after the other (unit 8b). The day list is the only
-  // one that can fail the page, and still does so at its own await; the other two never reject (boards-read's
+  // where it is used, in the order they were always awaited: the board's drivers, the days either side, the library. Each
+  // read is under the same condition as when they ran one after the other (unit 8b). The days either side are the only
+  // one that can fail the page, and still do so at their own await; the other two never reject (boards-read's
   // guarded()). The handler below is a separate, discarded one: it only marks a failure as handled if the page fails
   // first and leaves a read unawaited. Every await below sees the read's own promise, so a failure still surfaces there.
   const driversRead = strip ? industryDrivers() : null;
