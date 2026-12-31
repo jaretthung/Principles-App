@@ -283,6 +283,23 @@ test("the same release again: from the event to its other day, and from an answe
   await again.getByRole("link").click();
   await expect(page).toHaveURL(/\/days\/2024-10-11\/practice\/cpi-2024-10-11$/);
   await expect(page.getByTestId("practise-form")).toBeVisible();
+
+  // Back finds the answer, and the list it was left by; the next reader on this tab finds neither.
+  await page.goBack();
+  await expect(again.getByRole("link")).toBeVisible();
+  await page.evaluate(() => { (window as unknown as { samePage?: boolean }).samePage = true; });
+  await page.getByRole("button", { name: "Sign out" }).filter({ visible: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/sign-in\?next=/);
+  await page.getByLabel("Email address").fill("owner@example.com");
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  await page.getByLabel("Six-digit code").fill("246810");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/days\/2024-12-03\/practice\/cpi-2026-02-25$/);
+  await expect(page.getByTestId("practise-form")).toBeVisible();
+  await expect(answer).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { samePage?: boolean }).samePage)).toBe(true);
 });
 
 test("search reads nothing for an empty query, and each board once for a query (once per settled query)", async ({ page }) => {

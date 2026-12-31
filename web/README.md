@@ -238,6 +238,13 @@ call from now"; it opens by itself only to show an answer (a refusal).
   address must stay under the 8,000 characters the client warns at
   (`tests/unit/same-release.test.tsx`).
 
+- **An answer to "Name the usual moves" is kept for the visit**
+  (`components/StepPractice.tsx`), in the page's memory alone, by reader, day and
+  event: the words and picks before they are sent, and the server's reply after. Back
+  finds it and leaves the reader's place and focus alone; "Answer again, from
+  empty" empties that one event, and a reload or a sign-out empties all. A reply
+  for prices that have not moved yet is not kept, only what was picked.
+
 - **What a call can be about** follows the card's check
   (`callTargetOf`, from analyst/schema/principles_and_views.md, "For the
   forms"): a pair card offers only "A beats or trails B"; the fear gauge

@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EventDetail, Outcome } from "../../components/EventDetail";
-import { StepPractice } from "../../components/StepPractice";
+import { StepPractice, lasting } from "../../components/StepPractice";
 import { readingsOf, writtenOf } from "../../lib/day-events";
 import { explainersOf, heldToday } from "../../lib/events";
 import { calledOn } from "../../lib/names";
@@ -66,7 +66,7 @@ describe("the first screen", () => {
       expect(asked.length).toBeGreaterThan(2);
       // Everything the browser is given for it: the markets and the outcome.
       const html = renderToStaticMarkup(<Outcome e={e} r={r} sources={[]} quotes={false} />)
-        + renderToStaticMarkup(<StepPractice date="2026-01-01" event={e.id} markets={asked} flat="0.5" />) + JSON.stringify(asked);
+        + renderToStaticMarkup(<StepPractice here="/here" who="me" date="2026-01-01" event={e.id} markets={asked} flat="0.5" />) + JSON.stringify(asked);
       for (const s of r.steps) {
         expect(html).not.toContain(s.text);
         if (typeof s.observed?.move === "number") expect(html).not.toContain(Math.abs(s.observed.move).toFixed(2));
@@ -82,10 +82,10 @@ describe("the first screen", () => {
     expect(asked.map((m) => [m.instrument, m.kind])).toEqual([
       ["DGS2", "yield"], ["TLT", "price"], ["UUP", "price"], ["GLD", "price"], ["QQQ", "price"], ["SPY", "price"],
     ]);
-    const html = renderToStaticMarkup(<StepPractice date="2026-01-01" event={e.id} markets={asked} flat="0.5" />);
+    const html = renderToStaticMarkup(<StepPractice here="/here" who="me" date="2026-01-01" event={e.id} markets={asked} flat="0.5" />);
     expect(html.match(/type="radio"/g)).toHaveLength(asked.length * PICKS.length);
     expect(html).not.toContain("checked");
-    expect(html).toContain("Your answer is sent to this site to be set beside the usual moves. It is not saved.");
+    expect(html).toContain("Your answer is sent to this site to be set beside the usual moves. It is not saved: reloading or closing this page empties it.");
     // "Your calls" are recorded, so nothing here is named a call (the planner's ruling).
     expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(/\bcalls?\b/i);
     // Words before picks: the reason stands above the first market (the planner's ruling).
@@ -214,6 +214,26 @@ describe("which events are offered", () => {
     expect([true, null, false].map((c) => notOffered(e, r, day(c)))).toEqual([null, null, "incomplete"]);
     expect(notOffered({ ...e, status: "fail" }, r, day(true))).toBe("withheld");
     expect(notOffered(e, { ...r, guard: { fired: true, text: "not judged: x" } }, day(true))).toBe("guard");
+  });
+});
+
+describe("an answer kept for the visit", () => {
+  const { asked, show, e } = open(releases, "cpi-");
+  const reply = (over: object = {}, other: Parameters<typeof lasting>[0]["other"] = null) => ({ status: "shown" as const, shown: { ...show(all(asked, "up")), ...over }, other });
+
+  it("the reply as it came, without a list that could not be read; not one for prices that have not moved yet", () => {
+    const list = { state: "ok" as const, of: "release" as const, days: [], more: false };
+    expect(lasting(reply({}, list))).toEqual(reply({}, list));
+    expect(lasting(reply({}, { state: "unread" }))).toEqual(reply({}, null));
+    expect(lasting(reply({ pending: "No move yet." }))).toBeUndefined();
+  });
+
+  it("drawing the page on the server keeps nothing: what it kept would be everybody's", () => {
+    const set = vi.spyOn(Map.prototype, "set");
+    renderToStaticMarkup(<StepPractice here="/here" who="me" date="2026-01-01" event={e.id} markets={asked} flat="0.5" />);
+    const keys = set.mock.calls.map(([k]) => k);
+    set.mockRestore();
+    expect(keys.filter((k) => typeof k === "string" && k.includes("2026-01-01"))).toEqual([]);
   });
 });
 

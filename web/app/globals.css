@@ -3478,5 +3478,6 @@ p.day-quiz { font-size: var(--step--1); color: var(--ink-2); max-width: var(--pr
 .practise__facts { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 .practise__facts dt { font-size: var(--step--1); color: var(--ink-2); }
 .practise__facts dd { margin: 0; font-weight: 650; }
+.practise__afresh { display: inline-block; padding-block: 2px; }
 .practise__kind { font-weight: 400; color: var(--ink-2); }
 .practise__swings { display: block; font-weight: 400; font-size: var(--step--1); color: var(--ink-2); }

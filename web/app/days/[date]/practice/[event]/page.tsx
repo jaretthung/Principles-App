@@ -7,13 +7,15 @@ import { Outcome } from "@/components/EventDetail";
 import { LinkPending } from "@/components/LinkPending";
 import { StepPractice } from "@/components/StepPractice";
 import { SwingNote } from "@/components/SwingNote";
+import { currentReader } from "@/lib/auth";
 import { getBrief } from "@/lib/briefs";
 import { configOrError } from "@/lib/config";
 import { readingsOf, writtenOf } from "@/lib/day-events";
 import { isIsoDate } from "@/lib/entities";
-import { eventHref, explainersOf, heldToday, isEventId, plainNumber, rowState } from "@/lib/events";
+import { eventHref, explainersOf, heldToday, isEventId, plainNumber, practiseHref, rowState } from "@/lib/events";
 import { mediumDate } from "@/lib/format";
 import { calledOn, pageNames } from "@/lib/names";
+import { whose } from "@/lib/page-memory";
 import { NOT_OFFERED, askedMarkets, heldMarkets, notOffered } from "@/lib/step-practice";
 
 type Props = { params: Promise<{ date: string; event: string }> };
@@ -59,7 +61,7 @@ async function PracticePage(props: Props) {
             <h2 id="practise-outcome">How it came out</h2>
             <Outcome e={e} r={r} sources={[]} quotes={false} />
           </section>
-          <StepPractice date={date} event={e.id} markets={askedMarkets(r, called)} flat={plainNumber(r.flatSwings)}
+          <StepPractice date={date} event={e.id} here={practiseHref(date, e)} who={whose(await currentReader())} markets={askedMarkets(r, called)} flat={plainNumber(r.flatSwings)}
             moved={rowState(e) !== "pending"} held={heldMarkets(r, called)} note={<SwingNote plain />} />
         </>
       )}

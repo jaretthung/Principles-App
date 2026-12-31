@@ -262,6 +262,28 @@ test("a second tab after a sign-out in the first: its sign-in page names nobody,
   await expect(calls(page)).toHaveCount(0);
 });
 
+test("a second tab left open: a practice page opened there for the next reader has nothing of the first one's answer", async ({ page, context }, { project }) => {
+  test.skip(project.name !== "live-desktop", "nothing here depends on the width or the colours");
+  const words = page.getByLabel(/^Say why/), line = page.getByRole("link", { name: /^Name the usual moves/ });
+  await signIn(page);
+  await expect(accountLine(page)).toContainText(OWNER);
+  await page.goto("/days/2024-12-03?event=cpi-2026-02-25");
+  await markPage(page);
+  await line.click();
+  await words.fill("My own guess");
+  await page.goBack();
+  await expect(page.locator("dialog.detail:modal")).toHaveCount(1);
+  await line.click();
+  await expect(words).toHaveValue("My own guess");
+  await page.goBack();
+  await expect(page.locator("dialog.detail:modal")).toHaveCount(1);
+
+  await anotherReader(context);
+  await line.click();
+  await loadedAnew(page);
+  await expect(words).toHaveValue("");
+});
+
 test("an address with no account reads exactly like one with an account", async ({ page }) => {
   await page.goto("/sign-in");
   await askForCode(page, "stranger@example.com");
