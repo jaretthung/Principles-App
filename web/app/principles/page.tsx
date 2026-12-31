@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { forReader } from "@/components/ForReader";
 import { configOrError } from "@/lib/config";
-import { listBriefs } from "@/lib/briefs";
+import { listBriefDates } from "@/lib/briefs";
 import { BRIEF_DAYS, readLibrary } from "@/lib/boards-read";
 import { libraryView, sentenceStart, type Claim } from "@/lib/library";
 import { historyOf, labelsTableIndex, sinceOf } from "@/lib/principles";
@@ -27,9 +27,9 @@ type Props = { searchParams: Promise<{ claim?: string | string[] }> };
 async function PrinciplesPage({ searchParams }: Props) {
   const sp = await searchParams;
   const claimParam = Array.isArray(sp.claim) ? sp.claim[0] : sp.claim;
-  const [lib, briefs] = await Promise.all([readLibrary(claimParam), listBriefs()]);
-  const briefDates = new Set(briefs.map((b) => b.date));
-  const latest = briefs[0]?.date ?? null;
+  const [lib, dates] = await Promise.all([readLibrary(claimParam), listBriefDates()]);
+  const briefDates = new Set(dates);
+  const latest = dates[0] ?? null;
 
   if (lib.state !== "ok") {
     // No history and no board: say which, in the same lines as the board alone; only a failed read is "isn’t available".

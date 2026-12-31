@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { forReader } from "@/components/ForReader";
 import { configOrError } from "@/lib/config";
-import { listBriefs } from "@/lib/briefs";
+import { listBriefDates } from "@/lib/briefs";
 import { boardCards } from "@/lib/board-cards";
 import { BRIEF_DAYS, readIndustries } from "@/lib/boards-read";
 import { delta, longDate, num } from "@/lib/format";
@@ -622,13 +622,13 @@ function SectionNav({ board }: { board: IndustryBoard }) {
 /** Returns, measured co-movement and signal ratios for every sector, industry and commodity fund. */
 async function IndustriesPage({ searchParams }: Props) {
   const asked = readQuery(await searchParams);
-  // The board's cards are read once its date is known, beside the day list, and before anything is drawn: the links
-  // are in the page's first HTML, so no row grows after it shows.
-  const [[read, cards], briefs] = await Promise.all([
+  // The board's cards are read once its date is known, beside the stored days' dates, and before anything is drawn: the
+  // links are in the page's first HTML, so no row grows after it shows.
+  const [[read, cards], dates] = await Promise.all([
     readIndustries().then(async (r) => [r, r.state === "ok" ? await boardCards(r.value.date) : new Map<string, string>()] as const),
-    listBriefs(),
+    listBriefDates(),
   ]);
-  const latest = briefs[0]?.date ?? null;
+  const latest = dates[0] ?? null;
   const askedFund = asked.fund;
   return (
     <div className="industries wide">
@@ -645,7 +645,7 @@ async function IndustriesPage({ searchParams }: Props) {
           <div className="library__meta">
             <p data-testid="industries-asof">
               After the close on{" "}
-              {briefs.some((b) => b.date === read.value.date)
+              {dates.includes(read.value.date)
                 ? <Link href={hrefFor({ kind: "day", date: read.value.date })} data-testid="asof-day">{longDate(read.value.date)}</Link>
                 : longDate(read.value.date)}.
             </p>

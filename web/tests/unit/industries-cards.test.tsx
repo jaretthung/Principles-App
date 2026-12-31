@@ -13,7 +13,7 @@ vi.mock("server-only", () => ({}));
 const { date, board } = ind.industry_board[0]!;
 const refs = vi.hoisted(() => ({ read: null as unknown as (date: string) => Promise<unknown[]> }));
 vi.mock("@/lib/boards-read", () => ({ BRIEF_DAYS: 10, readIndustries: async () => ({ state: "ok", value: { date, board } }) }));
-vi.mock("@/lib/briefs", () => ({ listBriefs: async () => [], briefCardRefs: (d: string) => refs.read(d) }));
+vi.mock("@/lib/briefs", () => ({ listBriefDates: async () => [], briefCardRefs: (d: string) => refs.read(d) }));
 
 async function page(read: (date: string) => Promise<CardRef[]>, sp: Record<string, string> = {}) {
   refs.read = read;

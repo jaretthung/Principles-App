@@ -201,6 +201,20 @@ export async function listBriefs(verdict?: Verdict): Promise<BriefSummary[]> {
 }
 
 /**
+ * The day list's dates and nothing else of it, newest first: what a page needs to link to days without showing them.
+ * Live, the database opens no stored day for it.
+ */
+export async function listBriefDates(): Promise<string[]> {
+  await requireReader();
+  if (dataSource() === "supabase") {
+    const { createClient } = await import("./supabase/server");
+    const db = await createClient();
+    return datesOf(await db.from("briefs").select("date").order("date", { ascending: false }).limit(LIST_LIMIT));
+  }
+  return (await fixtureBriefs()).map((b) => b.date);
+}
+
+/**
  * The newest trading day with a brief, or null when there is none: where `/`
  * and the "Today" link go. Live, it reads one date and nothing else.
  */

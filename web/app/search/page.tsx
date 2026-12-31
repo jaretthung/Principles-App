@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { forReader } from "@/components/ForReader";
 import { requireReader } from "@/lib/auth";
-import { listBriefs } from "@/lib/briefs";
+import { listBriefDates } from "@/lib/briefs";
 import { readIndustries, readLibrary } from "@/lib/boards-read";
 import {
   CARDS_LEAD, KIND_HEAD, KIND_ORDER, MORE_TEXT, UNREAD_TEXT, announce, cleanQuery, dayItems, find, fundItems, principleItems, termItems,
@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Search" };
 
 /**
  * Results for ?q=, rendered on the server, so a plain form submit works with script off. An empty query reads
- * nothing. A query reads what the pages it links to read, each once: the day list, the library (current versions and
+ * nothing. A query reads what its links lead to, each once: the stored days' dates, the library (current versions and
  * tonight's board), tonight's industries board, and the days whose cards are about a stock or fund it names. A source
  * that can't be read says so in place of its results. ?stock= beside the query, a ticker, keeps the cards to that one's
  * (a card's "See every day"); a new search from the field drops it.
@@ -28,7 +28,7 @@ async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string
   if (!q) return <SearchLanded q="" said={null} />;
 
   const [days, lib, ind, cards] = await Promise.all([
-    listBriefs().then((rows) => rows.map((r) => r.date)).catch((e: unknown) => {
+    listBriefDates().catch((e: unknown) => {
       console.error(`[search] day list read failed, shown as unread: ${e instanceof Error ? e.message : String(e)}`);
       return null;
     }),

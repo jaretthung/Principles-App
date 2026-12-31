@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import fixtures from "@/fixtures/briefs.json";
 
-// The day before and the day after a stored day, with the database replaced: two reads of one row, the date alone.
-// Neither opens a stored day, as the day list must.
+// The dates the pages need from the stored days, with the database replaced: the day before and the day after (two
+// reads of one row, the date alone) and the dates by themselves. Neither opens a stored day, as the day list must.
 const mode = { value: "supabase" as "supabase" | "fixtures" };
 const requireReader = vi.fn(async () => ({ kind: "owner" }));
 vi.mock("@/lib/auth", () => ({ requireReader: () => requireReader() }));
@@ -41,7 +41,7 @@ beforeEach(() => {
   instead = () => undefined;
   requireReader.mockReset().mockResolvedValue({ kind: "owner" });
 });
-const { LIST_LIMIT, neighbours } = await import("@/lib/briefs");
+const { LIST_LIMIT, listBriefDates, neighbours } = await import("@/lib/briefs");
 const at = (i: number) => STORED.at(i)!;
 
 describe("the day before and the day after", () => {
@@ -80,6 +80,7 @@ describe("the day before and the day after", () => {
   it("reads nothing before the reader's right to read is known", async () => {
     requireReader.mockRejectedValue(new Error("to sign-in"));
     await expect(neighbours(at(100))).rejects.toThrow("to sign-in");
+    await expect(listBriefDates()).rejects.toThrow("to sign-in");
     expect(asked).toEqual([]);
   });
 
@@ -88,5 +89,26 @@ describe("the day before and the day after", () => {
     const days = fixtures.briefs.map((b) => b.date).sort();
     for (const [i, d] of days.entries()) expect(await neighbours(d), d).toEqual({ newer: days[i + 1] ?? null, older: days[i - 1] ?? null });
     expect(asked).toEqual([]);
+  });
+});
+
+describe("the dates by themselves", () => {
+  it("are the newest 250, newest first, the date column alone", async () => {
+    expect(await listBriefDates()).toEqual([...STORED].reverse().slice(0, 250));
+    expect(asked).toEqual(["briefs, select date, newest first, limit 250"]);
+  });
+
+  it("a failed read says what the day list says, and an answer that is no list is a failure too", async () => {
+    instead = () => ({ data: null, error: { message: "canceling statement" } });
+    await expect(listBriefDates()).rejects.toThrow("Could not load the day list: canceling statement");
+    instead = () => ({ data: null, error: null });
+    await expect(listBriefDates()).rejects.toThrow(/^Could not load the day list: /);
+  });
+
+  it("no stored day is an empty list, not a failure; the sample days, newest first", async () => {
+    instead = () => ({ data: [], error: null });
+    expect(await listBriefDates()).toEqual([]);
+    mode.value = "fixtures";
+    expect(await listBriefDates()).toEqual(fixtures.briefs.map((b) => b.date).sort().reverse());
   });
 });
