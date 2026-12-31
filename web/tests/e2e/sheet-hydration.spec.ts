@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { recordFrames } from "./frame-record";
 import { openCases } from "./folds";
 import { holdScripts } from "./hold-scripts";
-import { settled } from "./settled";
+import { codeHolds, settled } from "./settled";
 
 // A card's sheet drawn by the server is open before the page's code runs; once it runs, the sheet becomes a modal
 // dialog (components/DetailPanel.tsx). On a slow phone the reader is already in the sheet by then, so that step must not
@@ -324,6 +324,45 @@ test("Next card tapped before the page's code runs, too: Close shows the day, an
 
 // Without every sign that the day is right behind it, a card's page load is the start of its walk, and Close puts the
 // day in its place: going back from there would leave the app, or do nothing.
+// Reached by a link inside the site, not by its address: the router was there before the day, and heard Back first. The
+// count of cards behind was then one too many, and Close went past the day.
+test("on a day reached inside the site: Next card, Back, Close shows the day, and one Back leaves it; the same after another day's card", async ({ page }, { project }) => {
+  test.skip(!["mobile-320", "webkit-320"].includes(project.name), "one window size");
+  const DAY = /\/days\/2024-12-03$/, HD = /\?card=own-way-hd$/, JNJ = /\?card=streak-jnj-200d$/;
+  const card = async (url: RegExp) => { await expect(page).toHaveURL(url); await expect(modal(page)).toHaveCount(1); };
+  /** From JNJ's card: the next one, back, and Close. */
+  const nextBackClose = async () => {
+    await page.getByTestId("panel-next").click();
+    await card(HD);
+    await page.goBack();
+    await card(JNJ);
+    await expect(page.getByTestId("panel-next")).toBeVisible();
+    await page.getByTestId("detail-close").click();
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(page).toHaveURL(DAY);
+    await expect(page.locator("#card-streak-jnj-200d a.tile__link")).toBeFocused();
+  };
+  await page.goto("/days");
+  const day = page.locator('main a[href="/days/2024-12-03"]').first();
+  await codeHolds(day); // so the day opens in place
+  await day.click();
+  await expect(page).toHaveURL(DAY);
+  await page.locator("#card-streak-jnj-200d a.tile__link").click();
+  await card(JNJ);
+  await nextBackClose();
+
+  await page.locator("#card-streak-jnj-200d a.tile__link").click();
+  await card(JNJ);
+  await sheet(page).getByTestId("why-show").click();
+  await sheet(page).locator('a[href^="/days/2024-07-16?card="]').first().click();
+  await card(/2024-07-16\?card=/);
+  await page.goBack();
+  await card(JNJ);
+  await nextBackClose();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/days$/);
+});
+
 test("a card's address opened from elsewhere: Close shows the day, and Back goes to the page before", async ({ page }) => {
   await page.goto("/days");
   await page.goto("/days/2023-12-19?card=own-way-xlv");
