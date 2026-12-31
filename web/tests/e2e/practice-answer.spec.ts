@@ -92,6 +92,41 @@ test("the answer's three facts stand side by side on a phone, and turn under one
   }
 });
 
+// Each engine scrolls to a question left out in its own way. It sets its own two windows, so it runs once in each.
+test("sent with a question left out, the page stops where its market's name shows; a press on an answer never moves the page", async ({ page }, { project }) => {
+  test.skip(!["mobile-320", "webkit-320"].includes(project.name), "sets its own windows");
+  await page.goto(CPI);
+  await codeHolds(page.getByTestId("practise-form"));
+  const send = page.getByRole("button", { name: "Show how it went" });
+  /** Every question answered but one, the button at the window's foot. */
+  const allBut = (k: number) => page.getByTestId("practise-form").evaluate((f, k) => {
+    f.querySelectorAll("fieldset").forEach((m, i) => { m.querySelectorAll("input")[1]!.checked = i !== k; });
+    f.querySelector("button")!.scrollIntoView({ block: "end" });
+  }, k);
+  /** Two drawn frames on: the question's name and first answer whole in the window, and that answer with the focus. */
+  const shown = (k: number) => page.getByTestId("practise-market").nth(k).evaluate((m, k) => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const name = m.querySelector("legend")!.getBoundingClientRect(), first = m.querySelector("input")!;
+    done({ question: k, name: name.top >= 0 && name.bottom <= innerHeight, answer: first.getBoundingClientRect().bottom <= innerHeight, focus: document.activeElement === first });
+  }))), k);
+  for (const [width, height] of [[390, 844], [320, 568]] as const) {
+    await page.setViewportSize({ width, height });
+    if (width === 320) await largeTextAsSet(page);
+    for (const k of PICKS.keys()) {
+      await allBut(k);
+      await send.click();
+      await expect.poll(() => shown(k), `at ${width}px`).toEqual({ question: k, name: true, answer: true, focus: true });
+    }
+    // The last one is still to answer. Its first answer's words just under the window's top edge, its name above it.
+    const words = page.getByTestId("practise-market").last().locator("label span").first();
+    const place = () => page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(Math.round(scrollY))))));
+    await words.evaluate((e) => scrollBy({ top: e.getBoundingClientRect().top - 4, behavior: "instant" }));
+    const at = await place();
+    await words.click();
+    await expect(page.getByTestId("practise-market").last().getByLabel("Up", { exact: true })).toBeChecked();
+    expect(await place(), `after a press at ${width}px`).toBe(at);
+  }
+});
+
 test("a form sent again after a refusal keeps the whole reason, and is answered", async ({ page }) => {
   await page.goto(CPI);
   const form = page.getByTestId("practise-form");
