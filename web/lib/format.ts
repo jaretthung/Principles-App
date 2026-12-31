@@ -287,6 +287,11 @@ export function monthDay(iso: string): string {
   });
 }
 
+/** A day named on another day's page: "Nov 23", with its year where that is not the page's: "Dec 31, 2025". */
+export function dayBeside(iso: string, page: string): string {
+  return iso.slice(0, 4) === page.slice(0, 4) ? monthDay(iso) : mediumDate(iso);
+}
+
 /** "a", "a and b", "a, b and c". */
 export function andList(items: string[]): string {
   if (items.length <= 1) return items.join("");
