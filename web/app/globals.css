@@ -2063,6 +2063,14 @@ html[data-hide-why] dialog.detail:has(:is(.call__form, .why-ask) :is(input, sele
 .candidates__part > h5 { margin: 0; font-size: var(--step-0); font-weight: 600; }
 .candidates__part > ul { margin-top: var(--space-2); }
 .candidates__label { font-style: italic; color: var(--ink); }
+/* The other days this card's stock had a card: a date, and what flagged it beside it. */
+.other-days > * + * { margin-top: var(--space-2); }
+.other-days > h4 + * { margin-top: var(--space-1); }
+.other-days h4 { margin: 0; font-size: var(--step-0); font-weight: 650; }
+.other-days ul { margin: 0; padding: 0; list-style: none; }
+.other-days li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-height: 2rem; }
+.other-days li > a { min-width: 6.5em; }
+.other-days a { display: inline-flex; align-items: center; min-height: 24px; }
 /* Between a move and an event, in either panel: a control of its own after the sentence, at least 24px tall. */
 .across { display: inline-flex; align-items: center; min-height: 24px; white-space: nowrap; }
 
@@ -2183,7 +2191,7 @@ html[data-hide-why] .why-gate--story:not([data-open]):not([data-shown]) > .why-g
 .why-gate__body > .candidates,
 .why-gate__body > .members { margin-top: var(--space-5); }
 .card__why > * + * { margin-top: var(--space-2); }
-.card__why > .candidates { margin-top: var(--space-5); }
+.card__why > :is(.candidates, .other-days) { margin-top: var(--space-5); }
 .card__why-head:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 /* On the tiles: the writer's title (it may name the cause) and the one-line cause wait with the rest; the pack's
    own sentence about the move stands in for the title. */

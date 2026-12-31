@@ -13,6 +13,7 @@ import { drawsHistory, marksOn, type CaseStudy } from "@/lib/past-cases";
 import { SplitBar } from "./SplitBar";
 import { Segments } from "./Segments";
 import { NameCause, WhatYouWrote } from "./NameCause";
+import { OtherDays } from "./OtherDays";
 import { PractiseAgain } from "./PractiseAgain";
 import { WrittenWhy } from "./WrittenBrief";
 import { YourCall, type YourCallProps } from "./YourCall";
@@ -29,6 +30,7 @@ import { beside, breadthOf, cardSpans, type FactsPack } from "@/lib/card-facts";
 import { CLOCK_ONLY, FIVE_MINUTES, cameOut, movedAt, movedSoFar } from "@/lib/when-moved";
 import { spyGapText } from "@/lib/benchmark";
 import { cardIs, namedOn, type Named } from "@/lib/names";
+import type { OtherDays as OtherDaysRead } from "@/lib/stock-cards";
 
 const SHOWN_MEMBERS = 8;
 
@@ -213,7 +215,7 @@ function WhenMoved({ card, pack, retime, at }: { card: Card; pack?: FactsPack; r
   );
 }
 
-export function CardDetail({ card, rank, status, written, withheld = false, date, at = hrefFor({ kind: "day", date }), pack, call, caseParam, studies, news, retime, events = [] }: CardProps & {
+export function CardDetail({ card, rank, status, written, withheld = false, date, at = hrefFor({ kind: "day", date }), pack, call, caseParam, studies, news, retime, events = [], other }: CardProps & {
   date: string;
   /** The path the day is shown at (see cardHref). */
   at?: string;
@@ -228,6 +230,8 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   retime?: Retime | null;
   /** The day's events, for a candidate's link to its panel. */
   events?: readonly EventExplainer[];
+  /** The other days its stock or fund had a card; null or absent on a card about neither. */
+  other?: OtherDaysRead | null;
 }) {
   const id = `detail-${cardId(card)}`;
   const lead = card.lead;
@@ -412,6 +416,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
           {fitAgain && <p className="card__later" data-testid="card-retime-fit">{fitAgain}</p>}
 
           <Candidates card={card} date={date} at={at} pack={pack} events={events} headingId={`${id}-cands`} />
+          {other && card.ticker && <OtherDays days={other} ticker={card.ticker} name={is?.name ?? card.ticker} headingId={`${id}-other`} />}
           <PractiseAgain date={date} cardId={cardId(card)} noCause={!written || !!written.none} records={canRecord} />
         </section>
       </WhyGate>

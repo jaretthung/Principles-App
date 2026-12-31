@@ -2,6 +2,7 @@ import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
 import { LinkPending } from "@/components/LinkPending";
 import { readCaseStudies } from "@/lib/case-studies";
+import { otherDays } from "@/lib/stock-cards";
 import { readCardRetime } from "@/lib/retimes-read";
 import type { Card } from "@/lib/types";
 import { currentReader, isInvitedReader } from "@/lib/auth";
@@ -88,6 +89,12 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const strip = marketStrip(pack, date);
   // A day with a release that passed shows which principles it tested, from tonight's library board.
   const hasRelease = (explainers?.items ?? []).some((e) => e.status === "pass" && e.kind === "release");
+  // At most one panel, from the URL. An unknown id opens nothing.
+  const cardParam = one(sp.card);
+  const openCard = cardParam ? pack.cards.findIndex((c) => cardId(c) === cardParam) : -1;
+  // The other days the open card's stock had one: a read only where a card is open, started here so it runs beside the
+  // rest, given up on after a second (lib/stock-cards.ts). It never rejects.
+  const otherRead = openCard >= 0 ? otherDays(pack.cards[openCard]!.ticker, date) : null;
   // The page's three other reads need only the brief, not each other, so they start together here and each is awaited
   // where it is used, in the order they were always awaited: the board's drivers, the day list, the library. Each read
   // is the same one, under the same condition, as when they ran one after the other (unit 8b). The day list is the only
@@ -138,8 +145,6 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
     news: pack.news,
   });
 
-  // At most one panel, from the URL. An unknown id opens nothing.
-  const cardParam = one(sp.card);
   // Each event as the page reads it: with the writer's words and what code accepted when the brief passed.
   const readings = readingsOf(explainers, written, held);
   // Each release against its naive proxy, and the principles it tested (read only on a day with a release).
@@ -148,7 +153,6 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const eventParam = cardParam ? undefined : one(sp.event);
   const openEvent = isEventId(eventParam) ? explainers?.items.find((e) => e.id === eventParam) : undefined;
   const refParam = cardParam || openEvent ? undefined : one(sp.ref);
-  const openCard = cardParam ? pack.cards.findIndex((c) => cardId(c) === cardParam) : -1;
   // The open card's neighbours, for the panel's Previous and Next.
   const stepTo = (i: number) => {
     const c = pack.cards[i];
@@ -296,6 +300,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
             caseParam={one(sp.case)}
             studies={studies}
             retime={retime}
+            other={await otherRead}
             events={explainers?.items}
             call={{
               date,

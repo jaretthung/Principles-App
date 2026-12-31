@@ -128,20 +128,25 @@ describe("what the live region says", () => {
   const ok = (n: number, more = false): Found => ({ state: "ok", shown: Array.from({ length: n }, () => ({}) as Item), more });
 
   it("the number shown, never more, naming the query", () => {
-    expect(announce("oil", { day: ok(0), principle: ok(2), fund: ok(1), term: ok(0) })).toBe("3 results for “oil”.");
-    expect(announce("xle", { day: ok(0), principle: ok(0), fund: ok(1), term: ok(0) })).toBe("1 result for “xle”.");
-    expect(announce("zzz", { day: ok(0), principle: ok(0), fund: ok(0), term: ok(0) })).toBe("No results for “zzz”.");
+    expect(announce("oil", { day: ok(0), card: ok(0), principle: ok(2), fund: ok(1), term: ok(0) })).toBe("3 results for “oil”.");
+    expect(announce("xle", { day: ok(0), card: ok(0), principle: ok(0), fund: ok(1), term: ok(0) })).toBe("1 result for “xle”.");
+    expect(announce("zzz", { day: ok(0), card: ok(0), principle: ok(0), fund: ok(0), term: ok(0) })).toBe("No results for “zzz”.");
   });
 
   it("when a kind is capped: the shown count, and the line with no number", () => {
-    expect(announce("2024", { day: ok(PER_KIND, true), principle: ok(0), fund: ok(0), term: ok(0) }))
+    expect(announce("2024", { day: ok(PER_KIND, true), card: ok(0), principle: ok(0), fund: ok(0), term: ok(0) }))
       .toBe(`${PER_KIND} results for “2024”. More match; add a word to narrow.`);
   });
 
+  it("what a kind says besides its results is said too, after the count", () => {
+    expect(announce("nike", { day: ok(0), card: { ...ok(0), notes: ["No card on the days stored: Nike (NKE)."] } as Found, principle: ok(0), fund: ok(0), term: ok(0) }))
+      .toBe("No results for “nike”. No card on the days stored: Nike (NKE).");
+  });
+
   it("a kind that wasn't read is said, and “no results” is never claimed for it", () => {
-    expect(announce("oil", { day: ok(0), principle: { state: "unread" }, fund: ok(0), term: ok(0) }))
+    expect(announce("oil", { day: ok(0), card: ok(0), principle: { state: "unread" }, fund: ok(0), term: ok(0) }))
       .toBe("No results for “oil” in what could be searched. Principles couldn’t be searched.");
-    expect(announce("oil", { day: ok(1), principle: ok(0), fund: { state: "unread" }, term: ok(0) }))
+    expect(announce("oil", { day: ok(1), card: ok(0), principle: ok(0), fund: { state: "unread" }, term: ok(0) }))
       .toBe("1 result for “oil”. Funds couldn’t be searched.");
   });
 });
@@ -168,8 +173,9 @@ describe("terms", () => {
     expect(find(terms, "luck").shown.map((t) => t.key)).not.toContain("p-value");
   });
 
-  it("the hint says terms are searched by name", () => {
+  it("the hint says terms are searched by name, and which cards are found", () => {
     expect(HINT).toMatch(/terms by name/);
-    expect(KIND_ORDER).toEqual(["day", "principle", "fund", "term"]);
+    expect(HINT).toMatch(/Cards about a pair or the whole market aren’t searched/);
+    expect(KIND_ORDER).toEqual(["day", "card", "principle", "fund", "term"]);
   });
 });

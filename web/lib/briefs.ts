@@ -14,7 +14,7 @@ import { writtenByCode, type Rendered, type WrittenRow } from "./written";
 import { spyOf } from "./day-list";
 import { readConfig } from "./config";
 import { requireReader } from "./auth";
-import { CARD_REFS_SELECT, cardRefsFromRow, cardRefsOfPack, type CardRef } from "./card-refs";
+import { CARD_REFS_SELECT, STOCK_CARDS_SELECT, cardRefsFromRow, cardRefsOfPack, stockCardsFromRows, type CardRef, type StockCard } from "./card-refs";
 import { EVENT_IDS_SELECT, eventIdsFromRow, eventIdsOfPack } from "./events";
 
 export type DataSource = "fixtures" | "supabase";
@@ -246,6 +246,28 @@ export async function briefCardRefs(date: string): Promise<CardRef[]> {
     return row ? cardRefsFromRow(row) : [];
   }
   return cardRefsOfPack((await fixtureBriefs()).find((b) => b.date === date)?.data_pack);
+}
+
+/**
+ * The cards one ticker had, newest day first, on at most `days` days, `except` left out. Live, the database picks the
+ * days whose cards hold the ticker and returns each card's id, ticker and check: never a title, a cause or a size. The
+ * ticker comes from the names file, never from what a reader typed.
+ */
+export async function briefCardsOf(ticker: string, days: number, except?: string): Promise<StockCard[]> {
+  await requireReader();
+  if (dataSource() === "supabase") {
+    const { createClient } = await import("./supabase/server");
+    const db = await createClient();
+    // As text: the client writes an array as a Postgres array, and this column is JSON.
+    let q = db.from("briefs").select(STOCK_CARDS_SELECT).contains("data_pack->cards", JSON.stringify([{ ticker }]));
+    if (except) q = q.neq("date", except);
+    const { data, error } = await q.order("date", { ascending: false }).limit(days);
+    if (error) throw new Error(`Could not read ${ticker}'s cards: ${error.message}`);
+    return stockCardsFromRows((data ?? []) as unknown as Record<string, unknown>[], ticker);
+  }
+  const all = await Promise.all((await fixtureBriefs()).filter((b) => b.date !== except).map((b) => fixtureBrief(b)));
+  const rows = all.map((b) => Object.fromEntries([["date", b.date], ...b.data_pack.cards.flatMap((c, i) => [[`c${i}`, c.id], [`t${i}`, c.ticker], [`k${i}`, c.check]])]));
+  return stockCardsFromRows(rows.filter((r) => stockCardsFromRows([r], ticker).length > 0).slice(0, days), ticker);
 }
 
 /** One day's brief, or null if there is none for that date. */

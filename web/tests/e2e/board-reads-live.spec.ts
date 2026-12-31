@@ -162,6 +162,49 @@ test("the industries page reads its day's card ids and tickers once, light; when
   }
 });
 
+// One stock's days (lib/briefs.ts briefCardsOf): each card's id, ticker and check, never a pack.
+const STOCK_CARDS = /^date,c0:data_pack->cards->0->>id,.*k7:data_pack->cards->7->>check$/;
+
+test("one stock's days: one light read for the open card, one for a name searched, and a read that fails or never answers is said", async ({ page }) => {
+  await signIn(page, "/days");
+  const token = await accessToken(page);
+  await quiet(page);
+  const stockReads = async (path: string) => {
+    const n = (await morningReads(page, token)).briefs_selects.length;
+    const res = await page.request.get(path);
+    expect(res.ok(), path).toBe(true);
+    return { html: await res.text(), n: (await morningReads(page, token)).briefs_selects.slice(n).filter((s) => STOCK_CARDS.test(s)).length };
+  };
+  // Eight tiles; a pair's card; one stock's card, its answer hidden or not: the server is not told.
+  for (const day of ["2024-07-16", "2024-12-03"]) expect((await stockReads(`/days/${day}`)).n, day).toBe(0);
+  expect((await stockReads("/days/2024-07-16?card=broken-pair-spy-tlt")).n).toBe(0);
+  const card = await stockReads("/days/2024-07-16?card=volume-jnj");
+  expect(card.n).toBe(1);
+  expect(card.html).toContain('href="/days/2024-12-03?card=streak-jnj-200d"');
+  const found = await stockReads("/search?q=jnj");
+  expect(found.n).toBe(1);
+  expect(found.html).toContain('href="/days/2024-07-16?card=volume-jnj"');
+
+  for (const name of ["cards-fail", "cards-hang"]) {
+    expect((await page.request.post(`${MOCK}/mock/brief-scenario?name=${name}`, { headers: { authorization: `Bearer ${token}` } })).status(), name).toBe(204);
+    const broken = await stockReads("/days/2024-07-16?card=volume-jnj");
+    expect(broken.html, name).toContain("Other days: not available right now.");
+    expect(broken.html, name).toContain("Why it moved");
+    const search = await stockReads("/search?q=jnj");
+    expect(search.html, name).toContain("Cards can’t be searched right now.");
+    expect(search.html, name).not.toContain("No card on the days stored");
+  }
+});
+
+test("someone who is not signed in is sent to sign in, and no stock's days are read for them", async ({ request }) => {
+  for (const path of ["/search?q=jnj", "/days/2024-07-16?card=volume-jnj"]) {
+    const res = await request.get(path, { maxRedirects: 0 });
+    expect(res.status(), path).toBe(307);
+    expect(res.headers().location, path).toContain("/sign-in");
+    expect(await res.text(), path).not.toContain("streak-jnj");
+  }
+});
+
 test("search reads nothing for an empty query, and each board once for a query (once per settled query)", async ({ page }) => {
   await signIn(page, "/search");
   await expect(page.getByTestId("search-input")).toBeVisible();
