@@ -101,9 +101,10 @@ describe("QuizPanel in an archived conversation", () => {
 });
 
 describe("QuizStart", () => {
-  it("with no open quiz, a button", () => {
+  it("with no open quiz, a button, greyed in the server's page: before its code arrives a press would do nothing", () => {
     const html = renderToStaticMarkup(<QuizStart openThread={null} />);
-    expect(html).toMatch(/<button[^>]*>Quiz me<\/button>/);
+    expect(html).toMatch(/<button[^>]* disabled=""[^>]*>Quiz me<\/button>/);
+    expect(renderToStaticMarkup(<QuizStart openThread={null} day="2024-12-03" label="Quiz me on this day" />)).toMatch(/<button[^>]* disabled=""[^>]*>Quiz me on this day<\/button>/);
   });
   it("with a quiz open elsewhere, a link to it", () => {
     const html = renderToStaticMarkup(<QuizStart openThread={ITEM} />);

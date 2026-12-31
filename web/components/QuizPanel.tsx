@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { gradeLine, MANAGE_WORDS, postQuiz, QUIZ_WORDS, quizRefusalLine, type GradeShown, type QuizShown } from "@/lib/tutor/chat-view";
 import { GRADE_WORDS, MARK_NAMES, MARK_ORDER, scoreWord } from "@/lib/tutor/grade-words";
+import { useWordsAlreadyThere } from "@/lib/arrival";
 import { longDate } from "@/lib/format";
 
 /** The answer route's cap, in characters (answer.ts ANSWER_MAX_CHARS; a unit test keeps them equal). */
@@ -203,6 +204,10 @@ export function QuizPanel({ quiz, archived = false }: { quiz: QuizShown; archive
   const router = useRouter();
   const [answer, setAnswer] = useState("");
   const [confidence, setConfidence] = useState("");
+  const answerBox = useRef<HTMLTextAreaElement>(null);
+  const confidenceBox = useRef<HTMLInputElement>(null);
+  useWordsAlreadyThere(answerBox, setAnswer);
+  useWordsAlreadyThere(confidenceBox, setConfidence);
   const [note, setNote] = useState<string | null>(null);
   const [grading, setGrading] = useState(false);
   // A grade the ceilings refuse for a stored answer can't succeed by trying again: Grade it goes (planner 19:43Z, b).
@@ -299,6 +304,7 @@ export function QuizPanel({ quiz, archived = false }: { quiz: QuizShown; archive
           <p id="tutor-quiz-answer-hint" className="tutor-composer__hint">{QUIZ_WORDS.answerHint}</p>
           <textarea
             id="tutor-quiz-answer"
+            ref={answerBox}
             className="tutor-composer__box"
             rows={6}
             maxLength={ANSWER_MAX_CHARS}
@@ -310,6 +316,7 @@ export function QuizPanel({ quiz, archived = false }: { quiz: QuizShown; archive
           <label htmlFor="tutor-quiz-confidence" className="tutor-composer__label">{QUIZ_WORDS.confidenceLabel}</label>
           <input
             id="tutor-quiz-confidence"
+            ref={confidenceBox}
             className="tutor-quiz__confidence"
             type="number"
             inputMode="numeric"

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { codeHolds } from "./settled";
 
 // The tutor in live mode, on 3120, against the stand-in for Supabase with the chat tables (3134) and the fake
 // Anthropic API (3133): no real model, no key. One shared conversation store, so the tests run in order and each
@@ -110,6 +111,105 @@ const turnPosts = (page: Page) => {
   });
   return posts;
 };
+
+/** Keeps the page's code away until the returned function is called: until then the page is the server's HTML. */
+async function holdCode(page: Page): Promise<() => void> {
+  let go!: () => void;
+  const gate = new Promise<void>((done) => { go = done; });
+  await page.route("**/_next/static/**/*.js", async (route) => { await gate; await route.continue(); });
+  return go;
+}
+/** Every request of the page from now on that is not a plain read, as path and body. */
+function sent(page: Page): { path: string; body: unknown }[] {
+  const out: { path: string; body: unknown }[] = [];
+  page.on("request", (q) => { if (q.method() !== "GET") out.push({ path: new URL(q.url()).pathname, body: q.postDataJSON() }); });
+  return out;
+}
+
+test("words typed before the page's code: 0 requests when it arrives, Send comes alive, and one press sends them once", async ({ page }) => {
+  await signIn(page, "/tutor");
+  const go = await holdCode(page);
+  const out = sent(page);
+  await page.goto("/tutor", { waitUntil: "commit" });
+  const starters = page.locator(".tutor-starter"), send = page.getByRole("button", { name: "Send" });
+  await expect(starters).toHaveCount(3);
+  const quizMe = page.getByRole("button", { name: "Quiz me" });
+  for (const s of [...await starters.all(), quizMe]) await expect(s).toBeDisabled();
+  await composer(page).pressSequentially("Why did yields fall?");
+  await expect(send).toBeDisabled();
+  // A press on a greyed button is dropped, not kept for later.
+  await starters.first().click({ force: true });
+  await send.click({ force: true });
+  await quizMe.click({ force: true });
+
+  go();
+  await codeHolds(composer(page));
+  await expect(send).toBeEnabled();
+  for (const s of [...await starters.all(), quizMe]) await expect(s).toBeEnabled();
+  await expect(composer(page)).toHaveValue("Why did yields fall?");
+  expect(out, "sent by the arrival").toEqual([]);
+
+  await send.click();
+  await expect(status(page)).toHaveText("Answer ready");
+  expect(out).toEqual([{ path: "/tutor/api/turn", body: { text: "Why did yields fall?" } }]);
+});
+
+test("a quiz answered before the page's code: 0 requests when it arrives, and one press sends the answer and its confidence", async ({ page }) => {
+  await signIn(page, "/tutor");
+  const { thread } = (await (await page.request.post(`${MOCK}/mock/tutor-seed?name=quiz-day&day=2023-12-19&reasoning=0`)).json()) as { thread: string };
+  const go = await holdCode(page);
+  const out = sent(page);
+  await page.goto(`/tutor?thread=${thread}`, { waitUntil: "commit" });
+  const answer = page.getByLabel("Your answer", { exact: true }), sure = page.getByLabel("How sure are you of your answer, 0 to 100?");
+  await answer.pressSequentially("Long bonds fell.");
+  await sure.pressSequentially("70");
+  const send = page.getByRole("button", { name: "Send my answer" });
+  await expect(send).toBeDisabled();
+
+  go();
+  await codeHolds(answer);
+  await expect(send).toBeEnabled();
+  await expect(answer).toHaveValue("Long bonds fell.");
+  await expect(sure).toHaveValue("70");
+  expect(out, "sent by the arrival").toEqual([]);
+
+  await send.click();
+  await expect(quiz(page)).toHaveAttribute("data-quiz-state", "graded");
+  expect(out).toEqual([{ path: "/tutor/api/quiz/answer", body: { thread, answer: "Long bonds fell.", confidence: 70 } }]);
+});
+
+test("Back to words left in the box: they are there, Send is alive, 0 requests; spaces alone keep it greyed, and a press inside the site shows no greyed button", async ({ page }) => {
+  await signIn(page, "/tutor");
+  const out = sent(page);
+  const send = page.getByRole("button", { name: "Send" });
+  for (const [words, alive] of [["What moved the dollar?", true], ["   ", false]] as const) {
+    await page.goto("/tutor");
+    await codeHolds(composer(page));
+    await composer(page).fill(words);
+    await page.goto("/days");
+    await page.goBack();
+    await expect(composer(page)).toHaveValue(words);
+    await codeHolds(composer(page));
+    await expect(send).toBeEnabled({ enabled: alive });
+  }
+  expect(out, "sent by coming back").toEqual([]);
+
+  // Drawn in the browser, Quiz me and the suggested questions are live from their first drawing: greyed is for a page without its code.
+  await page.goto("/days");
+  const link = page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Tutor" });
+  await codeHolds(link);
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { seen: string[] }).seen = seen;
+    const look = () => document.querySelectorAll<HTMLButtonElement>(".tutor-starter, .tutor-quiz-start").forEach((b) => seen.push(b.disabled ? "greyed" : "live"));
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["disabled"] });
+  });
+  await link.click();
+  await expect(page.locator(".tutor-starter, button.tutor-quiz-start")).toHaveCount(4);
+  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+  expect(seen.length).toBeGreaterThan(0);
+  expect(new Set(seen)).toEqual(new Set(["live"]));
+});
 
 test("Stop: the answer stops showing, the page says it may still finish, Reload is offered, and the box is ready again", async ({ page }) => {
   await signIn(page, "/tutor");

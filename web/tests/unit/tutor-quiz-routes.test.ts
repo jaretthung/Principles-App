@@ -3,8 +3,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth", () => ({ requireReader: vi.fn(async () => ({ kind: "owner" })) }));
-import { getBrief, listBriefs } from "@/lib/briefs";
-import type { Brief, BriefSummary } from "@/lib/types";
+import { getBrief, listBriefDates } from "@/lib/briefs";
+import type { Brief } from "@/lib/types";
 import { dayOut } from "@/lib/tutor/day-tools";
 import { noStoredCause } from "@/lib/tutor/grade";
 import { handleQuizSkip, handleQuizStart, type QuizDeps, type QuizRouteClient } from "@/lib/tutor/quiz";
@@ -101,17 +101,17 @@ const post = (path: string, body: unknown, headers: Record<string, string> = {})
 const start = (body: unknown = {}, h?: Record<string, string>) => post("/tutor/api/quiz/start", body, h);
 const skip = (body: unknown) => post("/tutor/api/quiz/skip", body);
 
-let days: BriefSummary[];
+let days: string[];
 let shown: string[];
 let notShown: string[];
 const briefs = new Map<string, Brief>();
 beforeAll(async () => {
-  days = await listBriefs();
-  for (const d of days) briefs.set(d.date, (await getBrief(d.date))!);
+  days = await listBriefDates();
+  for (const d of days) briefs.set(d, (await getBrief(d))!);
   // Every fixture day shows its written brief; the second newest is made one with none, so the picker must pass it.
-  briefs.get(days[1]!.date)!.written = null;
-  shown = days.filter((d) => dayOut(briefs.get(d.date)!).written === "shown").map((d) => d.date);
-  notShown = days.filter((d) => !shown.includes(d.date)).map((d) => d.date);
+  briefs.get(days[1]!)!.written = null;
+  shown = days.filter((d) => dayOut(briefs.get(d)!).written === "shown");
+  notShown = days.filter((d) => !shown.includes(d));
 });
 
 function setup(over: Partial<QuizDeps> = {}) {
@@ -121,7 +121,7 @@ function setup(over: Partial<QuizDeps> = {}) {
     env: ENV,
     fixtures: false,
     supabase: async () => db,
-    dayList: async () => days,
+    dayDates: async () => days,
     brief: async (date) => {
       reads.push(date);
       return structuredClone(briefs.get(date) ?? null);
@@ -252,7 +252,7 @@ describe("POST /tutor/api/quiz/start: the picker", () => {
   });
 
   it("nothing left to ask: none_left", async () => {
-    const s = setup({ dayList: async () => days.filter((d) => notShown.includes(d.date)) });
+    const s = setup({ dayDates: async () => days.filter((d) => notShown.includes(d)) });
     expect(await body(await handleQuizStart(start(), s.deps))).toEqual({ ok: false, reason: "none_left" });
   });
 });

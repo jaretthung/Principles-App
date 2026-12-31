@@ -19,6 +19,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { UndoSave } from "@/components/TutorActions";
 import { TutorAnswer } from "@/components/TutorAnswer";
+import { useCodeHere, useWordsAlreadyThere } from "@/lib/arrival";
 import { mediumDate } from "@/lib/format";
 import {
   CHAT_WORDS,
@@ -94,6 +95,8 @@ export function TutorChat({ threadId, messages, archived, day, quizThread }: Tut
   // Set from the first press until the turn ends: state from this render can't stop a second press in the same tick.
   const inFlight = useRef(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  useWordsAlreadyThere(box, setDraft);
+  const here = useCodeHere();
 
   // Opening another conversation clears this one's draft and notes. A thread the turn in flight just created is the
   // same conversation, so its saved cards and closing line stay.
@@ -244,7 +247,7 @@ export function TutorChat({ threadId, messages, archived, day, quizThread }: Tut
               <ul className="tutor-starters" aria-labelledby="tutor-starters">
                 {STARTERS.map((s) => (
                   <li key={s}>
-                    <button type="button" className="tutor-starter" onClick={() => { setDraft(s); box.current?.focus(); }}>
+                    <button type="button" className="tutor-starter" disabled={!here} onClick={() => { setDraft(s); box.current?.focus(); }}>
                       {s}
                     </button>
                   </li>
