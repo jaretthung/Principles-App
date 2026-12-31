@@ -31,10 +31,25 @@ test("a card's panel goes move, history, your call, then why and the evidence; h
   expect([...order].sort((a, b) => a - b)).toEqual(order);
   // No call can be saved here, so the bar asks the reader to decide, then offers the explanation.
   await expect(panel.getByTestId("why-bar")).toHaveAttribute("data-bar", "decide");
-  await expect(panel.getByTestId("why-lead")).toHaveText("Decide what you think happens next, then show the explanation.");
+  await expect(panel.getByTestId("why-lead")).toHaveText("Decide why you think it moved, then show the explanation.");
   await expect(panel.getByTestId("why-lead")).toBeVisible();
   await expect(panel.getByTestId("why-record")).toHaveCount(0);
   await expectNoA11yViolations(page);
+});
+
+test("a day that is over says so in the form and gives no figure for a call; the newest day asks, with its figures", async ({ page }) => {
+  await page.goto("/days/2024-10-11?card=size-acn");
+  const call = page.getByTestId("your-call");
+  await expect(call.getByTestId("call-ask")).toHaveText("This day is over.");
+  await expect(call.getByRole("group", { name: "ACN from now" })).toBeVisible();
+  await expect(call.getByTestId("call-base")).toHaveCount(0);
+  // What followed days like it is still told, in its own section above.
+  await expect(page.getByTestId("trigger-short").getByRole("listitem")).toHaveCount(3);
+
+  await page.goto("/days/2024-12-03?card=own-way-hd");
+  await expect(call.getByTestId("call-ask")).toHaveText("Before reading why: where does it go from here?");
+  await expect(call.getByRole("group", { name: "HD from here" })).toBeVisible();
+  await expect(call.getByTestId("call-base-line")).toHaveCount(4);
 });
 
 test("the benchmark field shows only for a call against one; a pair card offers only that", async ({ page }) => {
@@ -46,7 +61,7 @@ test("the benchmark field shows only for a call against one; a pair card offers 
   const pair = await firstCardId(page, "2024-07-16");
   await page.goto(`/days/2024-07-16?card=${pair}`);
   const pairCall = page.getByTestId("your-call");
-  await expect(pairCall.getByRole("group", { name: "SPY from here" }).getByRole("radio")).toHaveCount(2);
+  await expect(pairCall.getByRole("group", { name: "SPY from now" }).getByRole("radio")).toHaveCount(2);
   await expect(pairCall.getByRole("radio", { name: "Up" })).toHaveCount(0);
   await expect(pairCall.getByLabel("Benchmark", { exact: true })).toHaveValue("TLT");
 });

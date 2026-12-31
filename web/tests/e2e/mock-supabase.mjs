@@ -101,6 +101,8 @@
 //                          cards-fail: the read of a day's card ids and tickers answers the same 500, every other as usual;
 //                          cards-hang: that read is never answered, every other as usual;
 //                          no-strip: every day's pack without display.glance, so no Markets today strip is shown;
+//                          newest-YYYY-MM-DD: that day is the newest stored, and its next close is a day ahead of the
+//                            stand-in's clock, so its calls are not over (every fixture day's is long past);
 //                          none: as usual again.
 //   POST /mock/calls-scenario?name=N  for the caller's sign-in only, what GET market_views answers instead:
 //                          empty: no calls, as for an owner who has recorded none yet; none: as usual again.
@@ -175,7 +177,7 @@ const morningReads = new Map(); // access token -> { morning_briefs, briefs, bri
 const allReads = new Map(); // access token -> [{ at, method, path, query }] (GET /mock/reads)
 const readDelay = new Map(); // access token -> ms (POST /mock/read-delay)
 const noCalls = new Set(); // access tokens whose GET market_views answers no calls (POST /mock/calls-scenario)
-const briefScenario = new Map(); // access token -> "list-fails" | "cards-fail" | "cards-hang" | "no-strip" (POST /mock/brief-scenario)
+const briefScenario = new Map(); // access token -> "list-fails" | "cards-fail" | "cards-hang" | "no-strip" | "newest-<date>" (POST /mock/brief-scenario)
 const readsOf = (t) => morningReads.get(t) ?? morningReads.set(t, { morning_briefs: 0, briefs: 0, briefs_selects: [] }).get(t);
 const countRead = (t, table) => { readsOf(t)[table] += 1; };
 
@@ -313,8 +315,8 @@ createServer(async (req, res) => {
   }
   if (req.method === "POST" && path === "/mock/brief-scenario") {
     const name = url.searchParams.get("name");
-    if (!tokens.has(bearer(req)) || !["list-fails", "cards-fail", "cards-hang", "no-strip", "none"].includes(name)) {
-      return send(res, 400, { message: "a signed-in caller and name: list-fails, cards-fail, cards-hang, no-strip or none" });
+    if (!tokens.has(bearer(req)) || !(["list-fails", "cards-fail", "cards-hang", "no-strip", "none"].includes(name) || briefs.some((b) => name === `newest-${b.date}`))) {
+      return send(res, 400, { message: "a signed-in caller and name: list-fails, cards-fail, cards-hang, no-strip, newest- and a stored day, or none" });
     }
     if (name === "none") briefScenario.delete(bearer(req));
     else briefScenario.set(bearer(req), name);
@@ -440,6 +442,11 @@ createServer(async (req, res) => {
     let rows = canRead(caller(req)) ? [...briefs] : [];
     if (scenario === "no-strip") {
       rows = rows.map((b) => ({ ...b, data_pack: { ...b.data_pack, display: { ...b.data_pack.display, glance: undefined } } }));
+    }
+    if (scenario?.startsWith("newest-")) {
+      const newest = scenario.slice("newest-".length), next = new Date(Date.now() + 86_400_000).toISOString();
+      rows = rows.filter((b) => b.date <= newest).map((b) => b.date !== newest ? b
+        : { ...b, data_pack: { ...b.data_pack, session: { ...b.data_pack.session, next_date: next.slice(0, 10), next_close: next } } });
     }
     // The tutor stand-in may ask for a day to be served with its sample written brief (its quiz-day seed).
     if (TUTOR_MODULE) {

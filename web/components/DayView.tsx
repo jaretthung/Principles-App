@@ -7,7 +7,7 @@ import type { Card } from "@/lib/types";
 import { currentReader, isInvitedReader } from "@/lib/auth";
 import { cardAnchor, cardId, cardName, relationOf } from "@/lib/describe";
 import { baseRateOf } from "@/lib/base-rate";
-import { callTargetOf } from "@/lib/calls";
+import { callTargetOf, dayIsOver } from "@/lib/calls";
 import { readingsOf, writtenOf } from "@/lib/day-events";
 import { notOffered } from "@/lib/step-practice";
 import { BriefEnd, BriefTop, BriefWithheld } from "@/components/WrittenBrief";
@@ -307,6 +307,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
               }),
               startsAt: pack.session?.next_date && pack.session.next_close
                 ? { date: pack.session.next_date, close: pack.session.next_close } : null,
+              over: dayIsOver(nav_.newer, pack.session, liveMode ? Date.now() : null),
               benchmarks: pack.glance.map((g) => g.ticker),
               enabled: liveMode,
               readerOnly,

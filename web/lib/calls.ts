@@ -83,6 +83,18 @@ export interface CallTarget {
 
 const NO_TARGET: CallTarget = { instruments: [] };
 
+/**
+ * Whether a day is over for a call: a newer day is stored, or the close its calls would have started at has passed. A
+ * call always starts at the first market close after it is recorded, whatever day its card is of, so from then on it is
+ * about now and not about that day. `now` is the request's time, in ms; null on the synthetic copy, whose days are all
+ * long past and where no call is recorded: there only a newer day counts.
+ */
+export function dayIsOver(newer: string | null, session: { next_close?: string } | null | undefined, now: number | null): boolean {
+  if (newer !== null) return true;
+  const next = session?.next_close ? Date.parse(session.next_close) : NaN;
+  return now !== null && Number.isFinite(next) && now >= next;
+}
+
 export function callTargetOf(check: string, subject: string): CallTarget {
   switch (check) {
     case "broken_pair": {

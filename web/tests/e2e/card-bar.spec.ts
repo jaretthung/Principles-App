@@ -10,7 +10,7 @@ const CARD = "/days/2024-10-11?card=size-acn";
 // A release's panel (3109) and one under "More about the day" (3122, playwright.config.ts): the same sheet, with no bar at the foot.
 const OTHERS = ["http://localhost:3109/days/2023-12-19?event=cpi-2026-02-25", "http://localhost:3122/days/2026-11-24?ref=sectors"];
 const sheet = (page: Page) => page.getByTestId("detail-panel");
-const LEAD = "Decide what you think happens next, then show the explanation.";
+const LEAD = "Decide why you think it moved, then show the explanation.";
 
 test.beforeEach(({}, info) => {
   test.skip(!["desktop", "webkit"].includes(info.project.name), "sets its own widths, 320 and 390");

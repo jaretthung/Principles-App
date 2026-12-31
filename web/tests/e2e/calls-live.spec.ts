@@ -28,6 +28,42 @@ async function signIn(page: Page, from: string) {
   await expect(page.getByTestId("detail-panel")).toBeVisible();
 }
 
+/**
+ * Makes `date` the newest stored day for this sign-in, its next close still ahead (the stand-in's newest-<date>), and
+ * opens one of its cards: every fixture day is long past, so on the live server each of them is over for a call.
+ */
+async function openNewest(page: Page, date: string, card: string) {
+  const r = await page.request.post(`${LIVE_MOCK}/mock/brief-scenario?name=newest-${date}`, auth(await accessToken(page)));
+  expect(r.status()).toBe(204);
+  await page.goto(`/days/${date}?card=${card}`);
+  // The page's code has run and nothing moves, so a test may measure at once.
+  await expect(page.locator("dialog.detail:modal")).toHaveCount(1);
+  await settled(page);
+  await expect(page.getByTestId("detail-panel").getByTestId("why-bar")).toHaveAttribute("data-bar", "record");
+}
+
+test("a day that is over: the form says a call would be about now, and the bar offers the explanation alone; on a day that is not, the call's own start is said", async ({ page }) => {
+  await signIn(page, "/days/2024-10-11?card=size-acn");
+  const panel = page.getByTestId("detail-panel"), call = panel.getByTestId("your-call");
+  await expect(call.getByTestId("call-ask")).toHaveText("This day is over. A call recorded now starts at the next market close, so it is about ACN from now, not from Oct 11, 2024.");
+  await expect(call.getByRole("group", { name: "ACN from now" })).toBeVisible();
+  await expect(call.getByTestId("call-base")).toHaveCount(0);
+  await expect(panel.getByTestId("why-bar")).toHaveAttribute("data-bar", "decide");
+  await expect(panel.getByTestId("why-record")).toHaveCount(0);
+  await expect(panel.getByTestId("why-lead")).toHaveText("Decide why you think it moved, then show the explanation.");
+  await expectNoA11yViolations(page);
+  // The newest fixture day is over too: its next close passed long ago, though no newer day is stored.
+  await page.goto("/days/2024-12-03?card=own-way-hd");
+  await expect(call.getByTestId("call-ask")).toContainText("This day is over.");
+
+  await openNewest(page, "2024-10-11", "size-acn");
+  await expect(call.getByTestId("call-ask")).toHaveText("Before reading why: where does it go from here?");
+  await call.getByRole("radio", { name: "Up" }).check();
+  await call.getByLabel("Reason, in a line").fill("Momentum");
+  await call.getByRole("button", { name: "Record my call" }).click();
+  await expect(call.getByTestId("call-status")).toContainText(/Recorded: ACN up over 5 trading days\. It starts at the close of [A-Z][a-z]{2} \d{1,2}, \d{4}\./);
+});
+
 test("a call is recorded, said back in words, and listed under Your calls", async ({ page }) => {
   await signIn(page, "/days/2024-10-11?card=size-acn");
   const call = page.getByTestId("your-call");
@@ -73,6 +109,7 @@ test("a call is recorded, said back in words, and listed under Your calls", asyn
 
 test("with the explanation held back, recording a call opens that card's own, and only that card's", async ({ page }) => {
   await signIn(page, "/days/2024-10-11?card=size-acn");
+  await openNewest(page, "2024-10-11", "size-acn");
   const panel = page.getByTestId("detail-panel");
   // Practice mode is on at first, and a call can be recorded here, so the bar offers both.
   await expect(panel.getByTestId("cause-candidates")).toBeHidden();
@@ -131,6 +168,7 @@ test("typing begun before the page's code runs goes on into the same field after
 
 test("the base rate by the form follows the horizon picked, moves nothing, and is gone for a call it does not answer", async ({ page }) => {
   await signIn(page, "/days/2024-10-11?card=size-acn");
+  await openNewest(page, "2024-10-11", "size-acn");
   const call = page.getByTestId("your-call");
   const visible = () => call.getByTestId("call-base-line").evaluateAll((ps) =>
     ps.filter((p) => getComputedStyle(p).visibility === "visible").map((p) => ({ h: p.getAttribute("data-horizon"), text: p.textContent })));
@@ -158,6 +196,7 @@ test("the base rate by the form follows the horizon picked, moves nothing, and i
 
 test("the pinned bar: Record your call takes the reader to the form, and while they are in it the bar is not pinned, with nothing moving", async ({ page }) => {
   await signIn(page, "/days/2024-10-11?card=size-acn");
+  await openNewest(page, "2024-10-11", "size-acn");
   const sheet = page.getByTestId("detail-panel");
   await settled(page);
   const bar = sheet.getByTestId("why-bar");
@@ -189,8 +228,9 @@ test("on a phone the pinned bar holds both ways forward, whole, in one row, and 
   const words = [[card, "Record your call to see why", "Show the explanation"], ["/days/2024-12-03?card=volume-ktos", "Record your call to see more", "Show the rest"]] as const;
   for (const [[card, ...names], [width, height]] of words.flatMap((w) => ([[320, 568], [390, 844]] as const).map((size) => [w, size] as const))) {
     await page.setViewportSize({ width, height });
-    await page.goto(card);
-    await settled(page);
+    // Only a day that is not over offers the call in the bar.
+    const [, day, id] = /^\/days\/([\d-]+)\?card=(.+)$/.exec(card)!;
+    await openNewest(page, day!, id!);
     const buttons = names.map((name) => ({ name, whole: true, thumb: true, px: 14 }));
     expect(await barOf(page), `${width}px`).toEqual({ height: expect.any(Number), rows: 1, buttons, sideways: 0 });
     expect((await barOf(page)).height, `${width}px`).toBeLessThanOrEqual(64);
@@ -224,7 +264,7 @@ test("with no calls yet, Your calls says how to make one and links to today's ca
 
   await page.goto("/calls");
   const empty = page.getByTestId("calls-empty");
-  await expect(empty).toHaveText("No calls yet. Open a flagged card on any day and record your call before reading why. Start with today’s cards");
+  await expect(empty).toHaveText("No calls yet. Open a flagged card on the newest day and record your call before reading why. Start with today’s cards");
   await expect(page.getByTestId("calls")).toHaveCount(0);
   await expect(page.getByTestId("call-row")).toHaveCount(0);
   await expectNoA11yViolations(page);

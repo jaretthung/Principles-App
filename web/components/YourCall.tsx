@@ -37,6 +37,8 @@ export interface YourCallProps {
   target: CallTarget;
   /** The close a call written now would start at, from the pack, while it is still ahead. */
   startsAt?: { date: string; close: string } | null;
+  /** The card's day is over (lib/calls.ts, dayIsOver): a call recorded now is about now, not about that day. */
+  over?: boolean;
   /** Funds to suggest as a benchmark. */
   benchmarks: string[];
   /** False on the synthetic copy: the form shows, disabled, with a note. */
@@ -63,8 +65,10 @@ const DIRECTION_TEXT = [
  * form posting to a Server Action, so it works without JavaScript; the
  * database decides whether it is kept.
  */
-export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, readerOnly = false, base = null }: YourCallProps) {
+export function YourCall({ date, cardId, target, startsAt, over = false, benchmarks, enabled, readerOnly = false, base: known = null }: YourCallProps) {
   const { instruments } = target;
+  // What followed days like the card's answers a call made on that day, not one that starts now: it stays above, in its own section.
+  const base = over ? null : known;
   const [state, action, pending] = useActionState<CallState, FormData>(recordCall, IDLE);
   const id = useId();
   useEffect(() => {
@@ -105,7 +109,11 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
   return (
     <section className="call" aria-labelledby={`${id}-title`} data-testid="your-call">
       <h3 id={`${id}-title`}>Your call</h3>
-      <p className="quiet-line">Before reading why: where does it go from here?</p>
+      <p className="quiet-line" data-testid="call-ask">
+        {!over ? "Before reading why: where does it go from here?"
+          : <>This day is over.{enabled && !readerOnly && <> A call recorded now starts at the next market close, so it is about{" "}
+            {instruments.join(" or ")} from now, not from {mediumDate(date)}.</>}</>}
+      </p>
       <div className="call__practice"><PracticeSwitch /></div>
       {readerOnly ? (
         <p className="call__off" data-testid="call-reader">
@@ -137,7 +145,7 @@ export function YourCall({ date, cardId, target, startsAt, benchmarks, enabled, 
           )}
 
           <fieldset className="choice" aria-describedby={described("direction")}>
-            <legend>{instruments.length === 1 ? `${name(first)} from here` : "Direction"}</legend>
+            <legend>{instruments.length === 1 ? `${name(first)} from ${over ? "now" : "here"}` : "Direction"}</legend>
             {directions.map(([v, label]) => (
               <label key={v} className="choice__item">
                 <input type="radio" name="direction" value={v} defaultChecked={typed.direction === v} data-off-base={base && (v === "over" || v === "under") ? "" : undefined} /> {label}

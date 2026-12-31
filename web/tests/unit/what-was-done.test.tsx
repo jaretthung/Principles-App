@@ -174,7 +174,7 @@ describe("a brief written by code: there is no cause to tell", () => {
     expect(day).toContain("What drove the day No cause found Our reading, not confirmed by a source This is a made-up market used for testing, so no news drove the day.");
     expect(day).toContain("Practice mode: the day’s story stays hidden until you have shown every card, or choose to show it.");
     expect(day).toContain(" is on: causes stay hidden until you choose to show them.");
-    expect(day).toContain("Decide what you think happens next, then show the explanation.");
+    expect(day).toContain("Decide why you think it moved, then show the explanation.");
     const w = row.rendered!.cards.find((c) => c.basis === "unexplained" && c.reading.length > 0)!;
     expect(causeLine(cardOn("2024-10-11", w.id), w)).toMatchObject({ kind: "reading", label: "Our reading, not confirmed by a source" });
   });

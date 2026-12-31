@@ -182,7 +182,11 @@ before reading why: up or down, or beating or trailing a benchmark, over 1, 5,
 confirmation says when the call starts: "the close of <date>" from the pack's
 `session.next_close` while that close is ahead, otherwise "the next market
 close". A call is never edited or deleted, and the form says so before it is
-sent.
+sent. A day is over once a newer day is stored or the close its calls would
+have started at has passed (`lib/calls.ts`, `dayIsOver`). On its cards the form
+says that a call recorded now is about now, leaves out what followed days like
+that one (it stays in its own section above), and the bar offers the
+explanation alone, under a line that asks why it moved.
 
 - **What a call can be about** follows the card's check
   (`callTargetOf`, from analyst/schema/principles_and_views.md, "For the
