@@ -156,7 +156,7 @@ describe("the reply", () => {
     expect(turned.markets.map((m) => m.why)).toEqual(code.r.steps.slice(1).map((x) => LEAD.opposite + x.text));
     expect(turned.basis).toBe("This result is read against the consensus.");
     const panel = renderToStaticMarkup(<EventDetail e={code.e} section={code.section} reading={code.r} />);
-    expect([...panel.matchAll(/reading points (\w+)\./g)].map((m) => m[1])).toEqual(usual(code).map((w) => w.toLowerCase()));
+    expect([...panel.matchAll(/Usual direction on a result like this: (\w+)\./g)].map((m) => m[1])).toEqual(usual(code).map((w) => w.toLowerCase()));
   });
 
   it("a market with no usual direction: that is the answer, and its move is given without being called usual or not", () => {

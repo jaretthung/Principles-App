@@ -76,8 +76,8 @@ describe("events today: words", () => {
     expect(withUnits(178.255, "thousands")).toBe("178.3 thousand");
     expect(withUnits(0.207, "%")).toBe("0.21%");
     expect(withUnits(4.3, "%")).toBe("4.3%");
-    expect(usuallyText("up")).toBe("This day’s reading points up.");
-    expect(usuallyText("little change")).toBe("This day’s reading points to little change.");
+    expect(usuallyText("up")).toBe("Usual direction on a result like this: up.");
+    expect(usuallyText("little change")).toBe("Usual on a result like this: little change.");
     expect(usuallyText("no fixed direction")).toBe("This step has no fixed direction.");
     expect(usuallyText(null)).toBeNull();
   });
@@ -165,8 +165,9 @@ describe("events today: the panel", () => {
     expect(text(render(item("fomc")))).toContain("No number is read by code for this event.");
     const claims = text(render(item("jobless-claims")));
     expect(claims).toContain("Markets rarely move much on this release.");
-    expect(claims).toContain("This step has no fixed direction. SPY moved −1.20% , 1.3 times its usual daily swing : not judged: no fixed direction .");
-    expect(claims).not.toContain("points no fixed direction");
+    expect(claims).toContain("SPY moved −1.20% , 1.3 times its usual daily swing : not judged: no fixed direction .");
+    // Said once: the verdict says it.
+    expect(claims).not.toContain("This step has no fixed direction");
   });
 
   it("the size guard is printed once at the top of the chain, as given; none on an ordinary day", () => {
