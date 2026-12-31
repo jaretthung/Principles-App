@@ -15,6 +15,13 @@ import { placeHere, putBack } from "@/lib/panel-place";
  * (or stays on a control in it the reader is already using), Escape or the
  * backdrop closes it, and focus returns to what opened it.
  */
+/**
+ * How long after the panel is put on screen a press on the page's dark cover does nothing, in ms. What opened the panel
+ * can lie right under that cover (a tile on a wide screen), and so does the second press of a double click on it, which
+ * would close what the first had just opened. Only the cover waits: Close, Escape and Back act at once.
+ */
+const COVER_WAITS = 500;
+
 /** A neighbour the panel's bar links to (Previous card and Next card, or an event's): where it goes and what it is called. */
 export interface PanelStep { href: string; name: string }
 
@@ -29,6 +36,8 @@ export function DetailPanel({
   const router = useRouter();
   /** A part of the page behind that a link in the panel leads to (data-close-to), in place of what opened the panel. */
   const leadsTo = useRef<string | null>(null);
+  /** When this panel was put over the page, by the clock a press is stamped with. Once: an effect run again keeps it. */
+  const shown = useRef<number | null>(null);
 
   // Before the panel is painted, not after: a dialog on screen that is not modal yet doesn't hear Escape, and one pressed
   // in that moment was lost, with the panel left open. A loading page or a Suspense boundary put above the panel would
@@ -53,6 +62,7 @@ export function DetailPanel({
     const reading = d.querySelector<HTMLElement>(".gloss-pop:popover-open");
     if (d.open) d.close();
     d.showModal();
+    shown.current ??= performance.now();
     for (const s of d.getAnimations()) if (slide === undefined) s.finish(); else if (slide !== null) s.currentTime = slide;
     // An address with a place in it opens there. A sheet already scrolled is left as it is: on a full load the browser
     // has scrolled it to the place itself before this runs, and the reader may have scrolled on from there. Only a
@@ -140,7 +150,8 @@ export function DetailPanel({
       data-testid="detail-panel"
       onCancel={(e) => { e.preventDefault(); close(); }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) return close();
+        // The cover: the dialog's own box is all bar and body. When the press was made counts, not when it is heard.
+        if (e.target === e.currentTarget) return e.timeStamp - (shown.current ?? 0) < COVER_WAITS ? undefined : close();
         const on = (e.target as Element).closest<HTMLElement>("a[data-close-to]");
         if (!on || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();

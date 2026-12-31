@@ -224,6 +224,74 @@ for (const cards of [1, 2]) {
   });
 }
 
+// A tile lies under the page's dark cover once its card is open beside it, and a press on the cover closes the card. So a
+// double click on a tile, or an impatient second press, shut what the first one had opened.
+test.describe("a second press on a tile, where its card opens beside the page", () => {
+  /**
+   * Presses a tile, and the same place again as soon as the card is there. Says how long after the card was put on
+   * screen the second press came, by the page's own clock, and whether it was the cover that took it.
+   */
+  async function twice(page: Page, press: (x: number, y: number) => Promise<void>) {
+    await page.goto("/days/2023-12-19");
+    const link = page.locator("article.tile a.tile__link").first();
+    await codeHolds(link);
+    await link.evaluate((a) => a.scrollIntoView({ block: "center", behavior: "instant" }));
+    await page.evaluate(() => {
+      const w = window as unknown as { __put: number; __second: { after: number; cover: boolean } | null };
+      const show = HTMLDialogElement.prototype.showModal;
+      HTMLDialogElement.prototype.showModal = function () { w.__put = performance.now(); show.call(this); };
+      w.__second = null;
+      document.addEventListener("click", (e) => {
+        if (document.querySelector("dialog.detail:modal")) w.__second ??= { after: e.timeStamp - w.__put, cover: (e.target as Element).matches("dialog.detail") };
+      }, true);
+    });
+    const b = (await link.boundingBox())!;
+    const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+    await press(x, y);
+    await page.locator("dialog.detail:modal").waitFor(); // looked for in every frame, so the second press comes soon after
+    await press(x, y);
+    const second = await page.waitForFunction(() => (window as unknown as { __second: { after: number; cover: boolean } | null }).__second);
+    return (await second.jsonValue())!;
+  }
+  /** The card stays, and an ordinary press beside it, once it has stood a while, closes it. A press that came late, on a slow machine, shows nothing: again. */
+  async function staysThenCloses(page: Page, press: (x: number, y: number) => Promise<void>) {
+    const tries: number[] = [];
+    do {
+      const { after, cover } = await twice(page, press);
+      expect(cover, "the second press falls on the cover").toBe(true);
+      tries.push(Math.round(after));
+    } while (tries.at(-1)! > 450 && tries.length < 5);
+    expect(tries.at(-1), `a second press within 450 ms of the card; the tries: ${tries.join(", ")}`).toBeLessThanOrEqual(450);
+    // Past the half second, and with the card at rest: what the second press did would show by now.
+    await page.waitForTimeout(700);
+    await settled(page);
+    await expect(page.locator("dialog.detail:modal")).toHaveCount(1);
+    await expect(page).toHaveURL(/card=own-way-smh$/);
+    await press(40, 450);
+    await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/days\/2023-12-19$/);
+  }
+
+  test("by mouse: the card stays open; a press beside it later closes it, and Escape closes one at once", async ({ page }, { project }) => {
+    test.skip(project.name.endsWith("320"), "the sheet covers the page there: nothing is beside it");
+    const press = (x: number, y: number) => page.mouse.click(x, y);
+    await staysThenCloses(page, press);
+    await page.locator("article.tile a.tile__link").first().click();
+    await expect(page.locator("dialog.detail:modal")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+  });
+
+  // Left out of WebKit by its tag, though it opens no DevTools session: there the one by mouse is enough.
+  test.describe("by touch", () => {
+    test.use({ hasTouch: true });
+    test("the card stays open, and a tap beside it later closes it", { tag: "@cdp" }, async ({ page }, { project }) => {
+      test.skip(project.name.endsWith("320"), "the sheet covers the page there: nothing is beside it");
+      await staysThenCloses(page, (x, y) => page.touchscreen.tap(x, y));
+    });
+  });
+});
+
 // A tap while the page's code is taking over: React answers it in place, before the page's own effects have run.
 test.describe("a panel link tapped as the page's code takes over", () => {
   const DAY = "/days/2023-12-19";
