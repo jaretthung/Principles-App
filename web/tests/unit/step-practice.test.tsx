@@ -356,6 +356,17 @@ describe("the posted form, answered", () => {
     expect(JSON.stringify(got)).not.toMatch(/usual daily|usually|Hotter|bp\b/);
   });
 
+  it("a refusal repeats no field and no answer that the page does not offer", async () => {
+    const odd = () => post("2023-12-19", id, { ...fields(cpi.asked.slice(1), "up"), [pickField("MADEUP")]: "up", [pickField(cpi.asked[0]!.instrument)]: "sideways", note: "up" });
+    const got = [await showUsual(IDLE, odd())];
+    getBrief.mockRejectedValueOnce(new Error("no"));
+    got.push(await showUsual(IDLE, odd()));
+    currentReader.mockResolvedValueOnce(null);
+    got.push(await showUsual(IDLE, odd()));
+    expect(got.map((g) => g.status === "refused" && g.picks)).toEqual([fields(cpi.asked.slice(1), "up"), {}, {}]);
+    expect(JSON.stringify(got)).not.toMatch(/MADEUP|sideways|note/);
+  });
+
   it("nobody signed in, or an account without access, is refused before the day is read; an invited reader is not", async () => {
     const full = () => post("2023-12-19", id, fields(cpi.asked, "up"));
     for (const who of [null, { kind: "user", email: "a@b.c", access: "none", guest: false }, { kind: "user", email: "a@b.c", access: "unknown", guest: false }]) {
