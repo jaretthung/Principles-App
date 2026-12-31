@@ -125,6 +125,53 @@ test("the owner signs in with the emailed code, reads live briefs, and signs out
   await expect(page).toHaveURL(/\/sign-in$/);
 });
 
+for (const [way, leave] of [
+  ["signs out", (page: Page) => page.getByRole("button", { name: "Sign out" }).click()],
+  // Its cookies gone, the next link leads to the sign-in page by itself.
+  ["is signed out by a session that ends", async (page: Page) => { await page.context().clearCookies(); await page.getByRole("banner").locator('a[href="/days"]').click(); }],
+] as const) test(`what a reader typed on a card is gone for the next one on the same tab, once the first ${way}`, async ({ page }, { project }) => {
+  test.skip(project.name !== "live-desktop", "nothing here depends on the width or the colours");
+  // The stand-in's second reader with a code of their own (tests/e2e/mock-supabase.mjs).
+  const NEXT_READER = "a.rather.long.name.for.an.address.in.a.header@example.com";
+  const words = page.getByRole("textbox", { name: "Why do you think it moved?" });
+  const day = page.locator('[data-testid="day-row"] a[href="/days/2024-10-11"]').first();
+  const openCard = async () => {
+    await day.click();
+    await page.locator('article.tile[data-card-id="size-acn"] a.tile__link').click();
+    await expect(page.locator("dialog.detail:modal")).toHaveCount(1);
+  };
+  const backToList = async () => {
+    await page.goBack();
+    await expect(page.locator("dialog.detail")).toHaveCount(0);
+    await page.goBack();
+    await expect(day).toBeVisible();
+  };
+  await signIn(page);
+  await expect(accountLine(page)).toContainText(OWNER);
+  // Only a page never loaded again on the way can fail this: a load empties the page's memory by itself.
+  await page.evaluate(() => { (window as unknown as { samePage?: boolean }).samePage = true; });
+  await openCard();
+  await words.fill("My own guess");
+  // Another page and back: the words are kept, for the one who typed them.
+  await backToList();
+  await openCard();
+  await expect(words).toHaveValue("My own guess");
+  await backToList();
+
+  await leave(page);
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+  await askForCode(page, NEXT_READER);
+  await page.getByLabel("Six-digit code").fill(CODE);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(accountLine(page)).toContainText(NEXT_READER);
+  await openCard();
+  expect(await page.evaluate(() => (window as unknown as { samePage?: boolean }).samePage)).toBe(true);
+  await expect(words).toHaveValue("");
+  await page.getByTestId("detail-panel").getByTestId("why-show").click();
+  await expect(page.getByTestId("card-why")).toBeVisible();
+  await expect(page.getByTestId("what-you-wrote")).toHaveCount(0);
+});
+
 test("an address with no account reads exactly like one with an account", async ({ page }) => {
   await page.goto("/sign-in");
   await askForCode(page, "stranger@example.com");

@@ -197,7 +197,10 @@ call from now"; it opens by itself only to show an answer (a refusal).
   box is gone and the reader's words stand under "Why it moved" as "What you
   wrote". They are never judged, scored, sent or saved: the box has no name and
   stands outside the form, and the words live in the page's memory, by day and
-  card, until a reload.
+  card, until a reload or a sign-out. Signing out does not reload the page, so
+  whatever the page remembers of its reader is emptied by the Sign out button
+  and again by the sign-in page (`lib/page-memory.ts`); anything new that
+  remembers what a reader typed or picked hands its emptying in there.
 - **"Practise this card again"** (`components/PractiseAgain.tsx`) ends "Why it
   moved" in practice mode. It takes the card off this browser's opened list, so
   its explanation, tile and bar go back to hidden, empties the box above, and
@@ -850,7 +853,8 @@ npm run e2e
   For "Why do you think it moved?" (`name-cause.spec.ts`): the words are shown
   back under the cause as typed, on that card only, with what is typed before
   the page's code runs; a marked word is in no request, address or store, and a
-  reload forgets it.
+  reload forgets it. The next reader on the same tab finds nothing of it
+  (`sign-in.spec.ts`).
 
   For a stock's other days (`other-days.spec.ts`, `search.spec.ts`): they wait
   with the answer, and the card each leads to is still closed.
