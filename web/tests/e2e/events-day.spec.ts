@@ -216,6 +216,62 @@ test("an event can always be practised: beside Show while its chain waits, on a 
   await ownLine();
 });
 
+test("a practice answer is kept for the visit: the draft and the reply on Back, emptied by its own link or a reload, never stored", async ({ page }) => {
+  const words = page.getByLabel(/^Say why/), markets = page.getByTestId("practise-market"), answer = page.getByTestId("practise-answer");
+  const PICKED = ["Up", "Down", "Little change", "Could go either way", "Down", "Up"];
+  const picked = () => page.locator('[data-testid="practise-form"] input[type=radio]:checked').evaluateAll((all) => all.map((r) => r.closest("label")!.textContent!.trim()));
+  await practiceOff(page);
+  const toEvent = async (id: string) => {
+    await page.goBack();
+    await expect(page.locator("dialog.detail:modal")).toHaveCount(1);
+    await page.getByTestId("detail-close").click();
+    await expect(page.locator("dialog.detail")).toHaveCount(0);
+    await page.locator(`${row(id)} .event-row__name`).click();
+    await page.getByTestId("practise-line").click();
+    await expect(page).toHaveURL(new RegExp(`/practice/${id}-2026-02-25$`));
+  };
+  await page.goto(`${URL}?event=cpi-2026-02-25`);
+  await page.getByTestId("practise-line").click();
+  await words.fill("Cooler prices");
+  await markets.nth(0).getByLabel("Up", { exact: true }).check();
+  await markets.nth(1).getByLabel("Down", { exact: true }).check();
+  // Before it is sent: Back and Forward find it as it stood.
+  await page.goBack();
+  await expect(page.locator("dialog.detail:modal")).toHaveCount(1);
+  await page.goForward();
+  await expect(words).toHaveValue("Cooler prices");
+  expect(await picked()).toEqual(["Up", "Down"]);
+  // Another event has its own, empty; and it keeps nothing of this one.
+  await toEvent("jobless-claims");
+  await expect(words).toHaveValue("");
+  expect(await picked()).toEqual([]);
+  await words.fill("Fewer claims");
+
+  await toEvent("cpi");
+  for (const [i, p] of PICKED.entries()) await markets.nth(i).getByLabel(p, { exact: true }).check();
+  await page.getByRole("button", { name: "Show how it went" }).click();
+  await expect(answer.getByRole("heading", { name: "Your answer beside the day" })).toBeFocused();
+  const said = await answer.innerText();
+  expect(said).toContain("Your answer is not saved: reloading or closing this page empties it.");
+  await toEvent("cpi");
+  await expect(answer).toBeVisible();
+  expect(await answer.innerText()).toBe(said);
+  // Not one that just arrived: the reader's place is their own.
+  await expect(answer.getByRole("heading", { name: "Your answer beside the day" })).not.toBeFocused();
+  expect(await page.evaluate(() => [Object.keys(localStorage).filter((k) => k !== "mca.hideWhy"), Object.keys(sessionStorage)].flat().filter((k) => (localStorage.getItem(k) ?? sessionStorage.getItem(k) ?? "").includes("Cooler")))).toEqual([]);
+
+  await answer.getByRole("link", { name: "Answer again, from empty" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Name the usual moves" })).toBeFocused();
+  await expect(answer).toHaveCount(0);
+  await expect(words).toHaveValue("");
+  expect(await picked()).toEqual([]);
+  // This event's only.
+  await toEvent("jobless-claims");
+  await expect(words).toHaveValue("Fewer claims");
+  await page.reload();
+  await expect(words).toHaveValue("");
+});
+
 test("the lines: the library's words, fired as the board says it, not fired with the analyst's reason", async ({ page }) => {
   await practiceOff(page);
   await page.goto(URL);

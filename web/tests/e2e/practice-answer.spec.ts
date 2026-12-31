@@ -40,6 +40,28 @@ test("CPI is answered before it is shown: nothing of the answer in the page, the
   await expect(answer).toHaveCount(0);
 });
 
+// The history and the scrolling are each engine's own. One window: a phone's, whose menu stands at the foot of every place.
+test("Back to an answer finds it where the reader left it, and takes them nowhere", async ({ page }, { project }) => {
+  test.skip(!["mobile-320", "webkit-320"].includes(project.name), "one window size");
+  await page.goto(CPI);
+  const markets = page.getByTestId("practise-market"), answer = page.getByTestId("practise-answer");
+  for (const [i, p] of PICKS.entries()) await markets.nth(i).getByLabel(p, { exact: true }).check();
+  await page.getByRole("button", { name: "Show how it went" }).click();
+  await expect(answer.getByRole("heading", { name: "Your answer beside the day" })).toBeFocused();
+  // Safari's engine may scroll to what took the focus only after it has it: two drawn frames, then the reader's own scroll.
+  const drawn = () => page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(Math.round(scrollY))))));
+  await drawn();
+  await answer.getByTestId("practise-steps").evaluate((s) => s.scrollIntoView({ block: "start", behavior: "instant" }));
+  const left = await drawn();
+  expect(left).toBeGreaterThan(500);
+  await page.getByRole("link", { name: "Industries" }).filter({ visible: true }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: "Industries" })).toBeVisible();
+  await page.goBack();
+  await expect(answer).toBeVisible();
+  await expect.poll(drawn, "the answer's place").toBe(left);
+  await expect(answer.getByRole("heading", { name: "Your answer beside the day" })).not.toBeFocused();
+});
+
 test("a form sent again after a refusal keeps the whole reason, and is answered", async ({ page }) => {
   await page.goto(CPI);
   const form = page.getByTestId("practise-form");
