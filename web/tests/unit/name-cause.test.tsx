@@ -66,7 +66,7 @@ describe("the question before the call", () => {
       expect(html).toContain("Before reading why: where does it go from here?");
     }
     expect(barOf(code)).toBe("|Record your call to see more|Show the rest|");
-    expect(barOf(unwritten)).toBe("|Record your call to see why|Show the explanation|");
+    expect(barOf(unwritten)).toBe("|Record your call to see more|Show the rest|");
   });
 
   it("the box can be in no request: it has no name and stands outside every form", () => {

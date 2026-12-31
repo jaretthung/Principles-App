@@ -40,7 +40,7 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
   holds?: "why" | "chain";
   /** The event bar: the page that asks the reader first (app/days/[date]/practice), beside Show. */
   practise?: string;
-  /** Code wrote the brief: a card's bar promises the rest of the card, not an explanation, and an event's names no story that waits with it. */
+  /** Nothing written, held back, or written by code: a card's bar promises the rest of the card, not an explanation, and an event's names no story that waits with it. */
   noCause?: boolean;
   className?: string;
   /** A card's day is over: a call made now says nothing about that day, so the lead asks why it moved, not what comes next. */
@@ -135,8 +135,9 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
   return (
     <div className={className ? `why-gate ${className}` : "why-gate"} data-open={open ? "" : undefined} data-why-date={date} data-why-key={revealKey}
       data-testid={bar ? "why-gate" : "why-gate-more"}>
+      {/* "decide" and "record" stand only where no explanation is written: a card that has one asks for a cause ("ask"). */}
       {/* In its own place in the card, not in the pinned bar: pinned, it would cover two more lines of the card's facts. */}
-      {bar === "decide" && <p className="why-gate__lead" data-testid="why-lead">Decide {over ? "why you think it moved" : "what you think happens next"}, then show {noCause ? "the rest" : "the explanation"}.</p>}
+      {bar === "decide" && <p className="why-gate__lead" data-testid="why-lead">Decide {over ? "why you think it moved" : "what you think happens next"}, then show the rest.</p>}
       {bar && (
         <div className="why-gate__bar" data-bar={bar} data-testid="why-bar">
           {bar === "ask" && (
@@ -147,7 +148,7 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
           )}
           {bar === "record" && (
             <>
-              <button type="button" className="button button--outline" data-testid="why-record" data-why-call={callId} onClick={goTo(callId)}>Record your call to see {noCause ? "more" : "why"}</button>
+              <button type="button" className="button button--outline" data-testid="why-record" data-why-call={callId} onClick={goTo(callId)}>Record your call to see more</button>
               {show}
             </>
           )}

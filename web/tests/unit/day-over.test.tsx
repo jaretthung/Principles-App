@@ -80,10 +80,10 @@ describe("the bar on a day that is over", () => {
   const card = cardOn(DAY, "size-intc");
   const call: YourCallProps = { date: DAY, cardId: "size-intc", target: { instruments: ["INTC"] }, benchmarks: [], enabled: true };
   const draw = (over: boolean) => renderToStaticMarkup(<CardDetail card={card} rank={1} status="stats_only" date={DAY} call={{ ...call, over }} />);
-  it("offers the explanation alone, under a line that asks why it moved, though a call can be recorded", () => {
+  it("offers the rest of the card alone, under a line that asks why it moved, though a call can be recorded", () => {
     const over = draw(true), open = draw(false);
     expect(over).toContain('data-bar="decide"');
-    expect(over).toContain('data-testid="why-lead">Decide why you think it moved, then show the explanation.</p>');
+    expect(over).toContain('data-testid="why-lead">Decide why you think it moved, then show the rest.</p>');
     expect(over).not.toContain("Record your call to see");
     expect(over).toContain(">Record my call</button>");
     expect(open).toContain('data-bar="record"');
@@ -100,7 +100,7 @@ describe("the day page tells its cards whether the day is over", () => {
       const text = await page(date, stored(date).data_pack.cards[0]!.id!);
       expect(text.includes("This day is over."), mediumDate(date)).toBe(date !== newest);
       expect(text.includes(ASK), mediumDate(date)).toBe(date === newest);
-      expect(text).toContain(`Decide ${date === newest ? "what you think happens next" : "why you think it moved"}, then show the explanation.`);
+      expect(text).toContain(`Decide ${date === newest ? "what you think happens next" : "why you think it moved"}, then show the rest.`);
     }
   });
 });
