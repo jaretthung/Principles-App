@@ -204,6 +204,19 @@ call from now"; it opens by itself only to show an answer (a refusal).
   leaves the reader at the card's top. A day's story that was open only because
   every card was closes too; one the reader showed by its own button stays, and
   the line under the button says so first. Recorded calls are not touched.
+- **A stock's other days** (`lib/stock-cards.ts`, `components/OtherDays.tsx`)
+  end the answer on a card about one stock or fund: the other days it had a
+  card, the newest first, five at most, each with what flagged it. A title, a
+  cause, a size or a direction is never shown there, so each of those cards
+  still asks its question. Search finds the same cards by company, fund or
+  ticker, those of a ticker typed exactly first; cards about a pair or the
+  whole market are not found. `&stock=` beside the query keeps the cards to one
+  ticker: "See every day" on a card, shown where there are more than five. Both
+  ask the database only for the days whose cards hold a ticker from
+  `data/instruments.json`, and read each card's id, ticker and check. The card
+  gives up on it after one second and the search page after three, and both
+  then say it is not available, never that there are none. A day page makes
+  this read only with such a card open.
 
 - **What a call can be about** follows the card's check
   (`callTargetOf`, from analyst/schema/principles_and_views.md, "For the
@@ -826,6 +839,9 @@ npm run e2e
   back under the cause as typed, on that card only, with what is typed before
   the page's code runs; a marked word is in no request, address or store, and a
   reload forgets it.
+
+  For a stock's other days (`other-days.spec.ts`, `search.spec.ts`): they wait
+  with the answer, and the card each leads to is still closed.
 
   For the fund-index check, one fixture day per state (`benchmark.spec.ts`):
   - a gap today is a compact notice above the cards

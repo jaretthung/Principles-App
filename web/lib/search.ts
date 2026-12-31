@@ -21,12 +21,14 @@ export const MAX_QUERY = 100;
 export const PER_KIND = 20;
 
 /** An open set: releases and others can join later without changing a page that lists them by kind. */
-export type ResultKind = "day" | "principle" | "fund" | "term";
-export const KIND_ORDER: readonly ResultKind[] = ["day", "principle", "fund", "term"];
-export const KIND_HEAD: Record<ResultKind, string> = { day: "Days", principle: "Principles", fund: "Funds", term: "Terms" };
+export type ResultKind = "day" | "card" | "principle" | "fund" | "term";
+export const KIND_ORDER: readonly ResultKind[] = ["day", "card", "principle", "fund", "term"];
+export const KIND_HEAD: Record<ResultKind, string> = { day: "Days", card: "Cards", principle: "Principles", fund: "Funds", term: "Terms" };
 /** The line under a kind's results when more match than are shown: no number, by ruling. */
 export const MORE_TEXT: Record<ResultKind, string> = {
   day: "More days match; add a word to narrow.",
+  // No word narrows one stock's cards.
+  card: "Only the newest cards are shown.",
   principle: "More principles match; add a word to narrow.",
   fund: "More funds match; add a word to narrow.",
   term: "More terms match; add a word to narrow.",
@@ -34,11 +36,19 @@ export const MORE_TEXT: Record<ResultKind, string> = {
 /** In place of a kind whose source could not be read: never "no results" for what wasn't searched. */
 export const UNREAD_TEXT: Record<ResultKind, string> = {
   day: "Days can’t be searched right now.",
+  card: "Cards can’t be searched right now.",
   principle: "Principles can’t be searched right now.",
   fund: "Funds can’t be searched right now.",
   term: "Terms can’t be searched right now.",
 };
-export const HINT = "Search days by date, principles by what they say, funds by name or ticker, and terms by name.";
+export const HINT =
+  "Search days by date, cards by stock or fund, principles by what they say, funds by name or ticker, and terms by name. Cards about a pair or the whole market aren’t searched.";
+/** Under the Cards heading: what a card in the list says, and no more. */
+export const CARDS_LEAD = "Days a stock or fund had a card, and what flagged it.";
+/** At most this many stocks and funds are looked up for one query; where more match, only a ticker typed exactly is. */
+export const MAX_NAMES = 5;
+export const MORE_NAMES = `More than ${MAX_NAMES} stocks or funds match by name; add a word to see their cards.`;
+export const noCardText = (names: readonly string[]) => `No card on the days stored: ${names.join(", ")}.`;
 
 /** One thing a reader can find: its stored title, one quiet stored line beside it, where it goes, and what is searched. */
 export interface Item { kind: ResultKind; key: string; title: string; context: string; href: string; text: string }
@@ -79,8 +89,8 @@ function titleLeads(item: Item, query: string): boolean {
   return qs.length > 0 && qs.length <= ts.length && qs.every((q, i) => (i === qs.length - 1 ? wordMatches(q, ts[i]!) : q === ts[i]));
 }
 
-/** What a kind's search found: the results shown, and whether more matched. */
-export type Found = { state: "ok"; shown: Item[]; more: boolean } | { state: "unread" };
+/** What a kind's search found: the results shown, whether more matched, and what else there is to say of the search. */
+export type Found = { state: "ok"; shown: Item[]; more: boolean; notes?: string[] } | { state: "unread" };
 
 /** Search one kind's items, in their stored order, title-leading matches first; at most PER_KIND. */
 export function find(items: readonly Item[], query: string): Extract<Found, { state: "ok" }> {
@@ -147,13 +157,18 @@ export function termItems(entries: readonly GlossaryEntry[]): Item[] {
  * is never claimed for it. The query is named, so two queries with as many results are each announced.
  */
 export function announce(query: string, found: Record<ResultKind, Found>): string {
-  const ok = KIND_ORDER.map((k) => found[k]).filter((f): f is Extract<Found, { state: "ok" }> => f.state === "ok");
+  const read = (k: ResultKind) => { const f = found[k]; return f.state === "ok" ? [f] : []; };
+  const ok = KIND_ORDER.flatMap(read);
   const shown = ok.reduce((n, f) => n + f.shown.length, 0);
   const unread = KIND_ORDER.filter((k) => found[k].state === "unread");
   const head = shown === 0
     ? `No results for “${query}”${unread.length ? " in what could be searched" : ""}.`
     : `${shown} result${shown === 1 ? "" : "s"} for “${query}”.`;
-  const more = ok.some((f) => f.more) ? " More match; add a word to narrow." : "";
+  const more = [
+    KIND_ORDER.some((k) => k !== "card" && read(k).some((f) => f.more)) ? " More match; add a word to narrow." : "",
+    read("card").some((f) => f.more) ? ` ${MORE_TEXT.card}` : "",
+    ...ok.flatMap((f) => f.notes ?? []).map((n) => ` ${n}`),
+  ].join("");
   const gone = unread.length ? ` ${unread.map((k) => KIND_HEAD[k]).join(" and ")} couldn’t be searched.` : "";
   return `${head}${more}${gone}`;
 }

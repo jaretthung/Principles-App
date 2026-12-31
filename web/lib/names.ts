@@ -87,6 +87,12 @@ export function pageNames(pack: { held_back_names?: unknown; display?: unknown }
   return out;
 }
 
+/** Whether the names file holds this ticker. */
+export const isListed = (ticker: string): boolean => ROWS.has(ticker);
+/** Every instrument in the file, with the words a reader may look for it by: its ticker, its name, what it stands for. */
+export const listedWords = (): { ticker: string; text: string }[] =>
+  [...ROWS.values()].map((r) => ({ ticker: r.ticker, text: [r.ticker, r.name, r.short_name, r.stands_for].filter(Boolean).join(" ") }));
+
 export interface CardIs { name: string | null; what: string | null; listedAs: string | null }
 
 /**

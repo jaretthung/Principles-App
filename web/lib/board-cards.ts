@@ -1,20 +1,10 @@
 import "server-only";
 import { briefCardRefs } from "./briefs";
 import type { CardRef } from "./card-refs";
+import { within } from "./within";
 
 /** How long the page waits for this read: past it, it is drawn without the links. */
 export const CARDS_WAIT_MS = 1000;
-
-/** `read`, or a failure once `ms` have passed. A read that ends later is not waited for, and its end is ignored. */
-async function within<T>(ms: number, read: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`no answer in ${ms} ms`)), ms); });
-  try {
-    return await Promise.race([read, late]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 /**
  * Each fund that leads a card on the board's own day, with that card's id: ticker -> card id, the day's first card

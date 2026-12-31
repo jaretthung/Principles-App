@@ -17,6 +17,9 @@ const STATEMENT = stored(V.statement, `library_versions ${V.id}.statement`).repl
 // Three words of the statement that begin it: a title-leading query that finds this principle.
 const LEAD = STATEMENT.split(/\s+/).slice(0, 3).join(" ");
 
+// The funds' and stocks' names match "energy" too, and are too many to look up: the count is what the page lists.
+const ENERGY = "2 results for “energy”. More than 5 stocks or funds match by name; add a word to see their cards.";
+
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1000) <= 640;
 const live = (page: Page) => page.getByTestId("search-live");
 const field = (page: Page) => page.getByTestId("search-input");
@@ -57,7 +60,7 @@ test("opened from the header by a click (client navigation): the field, the hint
   await page.getByTestId("search-link").click();
   await expect(page).toHaveURL(/\/search$/);
   await expect(page.getByRole("heading", { level: 1, name: "Search" })).toBeVisible();
-  await expect(field(page)).toHaveAccessibleDescription(/Search days by date, principles by what they say/);
+  await expect(field(page)).toHaveAccessibleDescription(/Search days by date, cards by stock or fund, principles by what they say/);
   await expect(page.getByTestId("search-item")).toHaveCount(0);
   await expect(live(page)).toHaveText("");
   await expect(live(page)).toHaveAttribute("aria-live", "polite");
@@ -76,6 +79,28 @@ test("direct load of ?q=: the results are there, grouped, linked; the live regio
   await expect(live(page)).toHaveText("");
   await noA11yViolations(page, "results");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("a stock's cards: its days with what flagged each, and the card a day leads to still asks its question", async ({ page }) => {
+  await page.goto("/search?q=johnson");
+  const items = page.getByTestId("search-group-card").getByTestId("search-item");
+  await expect(items).toHaveText(["Johnson & Johnson (JNJ), Dec 3, 2024Streaks and extremes", "Johnson & Johnson (JNJ), Jul 16, 2024Volume"]);
+  await noA11yViolations(page, "cards");
+  await items.nth(1).getByRole("link").click();
+  await expect(page).toHaveURL(/\/days\/2024-07-16\?card=volume-jnj$/);
+  await expect(page.getByTestId("detail-panel").getByTestId("why-show")).toBeVisible();
+  await page.goBack();
+  await expect(field(page)).toHaveValue("johnson");
+  // A card's "See every day": one stock's alone, until something else is searched for.
+  await page.goto("/search?q=JNJ&stock=JNJ");
+  await expect(field(page)).toHaveValue("JNJ");
+  await expect(items).toHaveCount(2);
+  await field(page).fill("cper");
+  await expect(page).toHaveURL(/\/search\?q=cper$/);
+  await expect(items.first()).toContainText("(CPER)");
+  await page.goto("/search?q=nike");
+  await expect(page.getByTestId("search-none")).toHaveText("No results for “nike”.");
+  await expect(page.getByTestId("search-note-card")).toHaveText("No card on the days stored: Nike, Inc. (NKE).");
 });
 
 test("a result is a link that lands: a fund's row is marked; Back returns to the results", async ({ page }) => {
@@ -119,13 +144,13 @@ test("typing: the URL follows the field; focus and caret stay; one announcement 
   await field(page).click();
   await field(page).pressSequentially("energy", { delay: 30 });
   await expect(page).toHaveURL(/\/search\?q=energy$/);
-  await expect(live(page)).toHaveText("2 results for “energy”.");
+  await expect(live(page)).toHaveText(ENERGY);
   await expect(page.getByTestId("search-item")).toHaveCount(2);
   // The field kept its identity: still focused, the caret at the end of what was typed.
   expect(await page.evaluate(() => document.activeElement?.id)).toBe("search-q");
   expect(await field(page).evaluate((e: HTMLInputElement) => [e.selectionStart, e.value.length])).toEqual([6, 6]);
   // Typed in one go: one announcement, never one per letter.
-  expect(await page.evaluate(() => (window as unknown as { said: string[] }).said)).toEqual(["2 results for “energy”."]);
+  expect(await page.evaluate(() => (window as unknown as { said: string[] }).said)).toEqual([ENERGY]);
 
   await field(page).pressSequentially("x", { delay: 30 });
   await expect(live(page)).toHaveText("No results for “energyx”.");
@@ -155,7 +180,7 @@ test("a reply for a query the reader has typed past is dropped, never announced"
   await page.waitForTimeout(500); // past the 300 ms settle: "en" is asked for
   await field(page).pressSequentially("ergy", { delay: 30 });
   release();
-  await expect(live(page)).toHaveText("2 results for “energy”.");
+  await expect(live(page)).toHaveText(ENERGY);
   await expect(field(page)).toHaveValue("energy");
   expect((await page.evaluate(() => (window as unknown as { said: string[] }).said)).filter((s) => s.includes("“en”"))).toEqual([]);
 });
@@ -197,7 +222,7 @@ test("Back before a typed query lands, then Forward: the field and the results a
   await field(page).fill("");
   await field(page).pressSequentially("energy", { delay: 20 });
   await expect(page).toHaveURL(/\/search\?q=energy$/);
-  await expect(live(page)).toHaveText("2 results for “energy”.");
+  await expect(live(page)).toHaveText(ENERGY);
   await expect(field(page)).toHaveValue("energy");
 });
 

@@ -457,7 +457,15 @@ createServer(async (req, res) => {
     }
     rows = rows.sort((a, b) => b.date.localeCompare(a.date));
     const date = url.searchParams.get("date");
-    if (date) rows = rows.filter((b) => `eq.${b.date}` === date);
+    if (date) rows = rows.filter((b) => (date.startsWith("neq.") ? `neq.${b.date}` !== date : `eq.${b.date}` === date));
+    // The days whose cards hold one ticker (lib/briefs.ts briefCardsOf): JSON containment, one object with a ticker.
+    const holds = url.searchParams.get("data_pack->cards");
+    if (holds) {
+      const asked = /^cs\.(\[\{"ticker":"[A-Z0-9.-]+"\}\])$/.exec(holds);
+      if (!asked) return send(res, 400, { code: "22P02", message: "invalid input syntax for type json", details: null, hint: null });
+      const [{ ticker }] = JSON.parse(asked[1]);
+      rows = rows.filter((b) => (b.data_pack.cards ?? []).some((c) => c.ticker === ticker));
+    }
     const verdict = url.searchParams.get("data_pack->chance->>verdict");
     if (verdict) rows = rows.filter((b) => `eq.${b.data_pack.chance.verdict}` === verdict);
     const limit = Number(url.searchParams.get("limit") ?? rows.length);
@@ -469,8 +477,9 @@ createServer(async (req, res) => {
       const cols = select.split(",").map((c) => c.trim()).filter(Boolean);
       // The morning briefing's light read of a day's event ids: one explainer's id by its index, aliased (eN).
       const EVENT_ID = /^(e\d+):data_pack->event_explainers->items->(\d+)->>id$/;
-      // The industries page's light read of a day's cards: one card's id or ticker by its index (cN, tN).
-      const CARD_REF = /^([ct]\d+):data_pack->cards->(\d+)->>(id|ticker)$/;
+      // The industries page's light read of a day's cards: one card's id or ticker by its index (cN, tN);
+      // the days of one stock, its check too (kN).
+      const CARD_REF = /^([ctk]\d+):data_pack->cards->(\d+)->>(id|ticker|check)$/;
       const unknown = cols.find((c) => !BRIEF_COLUMNS.includes(c) && !EVENT_ID.test(c) && !CARD_REF.test(c));
       if (unknown) return send(res, 400, { code: "42703", message: `column briefs.${unknown} does not exist`, details: null, hint: null });
       out = rows.map((r) => Object.fromEntries(cols.map((c) => {

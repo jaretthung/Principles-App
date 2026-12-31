@@ -22,6 +22,18 @@ const ref = (id: unknown, ticker: unknown): CardRef[] =>
 export const cardRefsFromRow = (row: Record<string, unknown>): CardRef[] =>
   Array.from({ length: CARD_REF_SLOTS }, (_, i) => ref(row[`c${i}`], row[`t${i}`])).flat();
 
+/** A card a stock or fund had on a day, and the check that flagged it. */
+export interface StockCard extends CardRef { date: string; check: string }
+
+/** The same light read with each card's check, for the days one stock or fund had a card (lib/stock-cards.ts). */
+export const STOCK_CARDS_SELECT = [CARD_REFS_SELECT, ...Array.from({ length: CARD_REF_SLOTS }, (_, i) => `k${i}:data_pack->cards->${i}->>check`)].join(",");
+
+/** The cards of one ticker among the rows, a day's own in its order. A row without a date gives none. */
+export const stockCardsFromRows = (rows: readonly Record<string, unknown>[], ticker: string): StockCard[] =>
+  rows.flatMap((row) => (typeof row.date !== "string" ? [] : Array.from({ length: CARD_REF_SLOTS }, (_, i) =>
+    ref(row[`c${i}`], row[`t${i}`]).filter((c) => c.ticker === ticker)
+      .map((c) => ({ ...c, date: row.date as string, check: typeof row[`k${i}`] === "string" ? (row[`k${i}`] as string) : "" }))).flat()));
+
 /** The same from a whole pack (fixtures mode), with the same limit. */
 export const cardRefsOfPack = (pack: Pick<DataPack, "cards"> | null | undefined): CardRef[] =>
   (Array.isArray(pack?.cards) ? pack.cards : []).slice(0, CARD_REF_SLOTS).flatMap((c) => ref(c?.id, c?.ticker));
