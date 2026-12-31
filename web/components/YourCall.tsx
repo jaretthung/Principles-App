@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
-import { useActionState, useEffect, useId } from "react";
+import { unstable_isUnrecognizedActionError as isUnrecognizedActionError } from "next/navigation";
+import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { recordCall } from "@/app/calls/actions";
-import { CALL_CAUSE_TYPES, HORIZONS, IDLE, REASON_MAX, callText, causeTypeText, type CallState, type CallTarget } from "@/lib/calls";
+import { CALL_CAUSE_TYPES, FORM_FIELDS, HORIZONS, IDLE, REASON_MAX, callText, causeTypeText, type CallErrors, type CallRow, type CallState, type CallTarget } from "@/lib/calls";
 import { mediumDate } from "@/lib/format";
-import { CALL_RECORDED, reveal, type CallRecordedDetail } from "@/lib/hide-why";
+import { CALL_RECORDED, reveal, revealedOn, type CallRecordedDetail } from "@/lib/hide-why";
 import { PracticeSwitch } from "./Practice";
 import type { BaseRate } from "@/lib/base-rate";
 
@@ -79,23 +80,110 @@ function FromNow({ over, open, children }: { over: boolean; open: boolean; child
 }
 
 /**
+ * What came of a sending: the server's answer; none ("lost"), and then nobody knows whether the call was stored; or that
+ * the site was updated since the page was opened and no longer knows its form ("updated"): nothing ran, nothing is stored.
+ */
+type Answer = CallState | { status: "lost" } | { status: "updated" };
+
+/** Nothing chosen or typed: every field as the form is first drawn, and as it stands once a call was recorded. */
+const untouched = (form: HTMLFormElement) =>
+  [...form.querySelectorAll("input")].every((f) => (f.type === "radio" ? f.checked === f.defaultChecked : f.value === f.defaultValue));
+
+/** The first field at fault, in the form's own order: of a row of radios, the one chosen or else the first. */
+function fieldAtFault(form: HTMLFormElement, errors: CallErrors): HTMLInputElement | null {
+  for (const k of FORM_FIELDS) {
+    if (!errors[k]) continue;
+    const all = [...form.querySelectorAll<HTMLInputElement>(`[name="${k}"]:not([type="hidden"])`)];
+    if (all.length > 0) return all.find((f) => f.checked) ?? all[0]!;
+  }
+  return null;
+}
+
+/**
+ * After an answer: the reader goes to the first field at fault, or stays on the button, where the words are. Only while
+ * they are still in the form or nowhere (Safari gives a pressed button no focus): whoever went elsewhere is left alone.
+ * A second press after a call was recorded finds the form empty: what matters then is that it was recorded, not the field.
+ */
+function goToAnswer(form: HTMLFormElement, status: HTMLElement, answer: Answer, wasRecorded: boolean) {
+  const at = document.activeElement;
+  if (at && at !== document.body && !(at instanceof HTMLDialogElement) && !form.contains(at)) return;
+  const field = answer.status === "invalid" && !(wasRecorded && untouched(form)) ? fieldAtFault(form, answer.errors) : null;
+  if (field) {
+    for (let d = field.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
+    field.focus({ preventScroll: true });
+    // Its words with it, then the field itself where both are taller than the screen.
+    field.closest(".choice, .field")?.scrollIntoView({ block: "nearest" });
+    field.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  form.querySelector<HTMLElement>('button[type="submit"]')?.focus({ preventScroll: true });
+  status.scrollIntoView({ block: "nearest" });
+}
+
+/**
  * Your call: before reading why, say where it goes next. A server-rendered
  * form posting to a Server Action, so it works without JavaScript; the
  * database decides whether it is kept.
+ *
+ * Once the page's code runs it does the sending itself (`send`), for two things a posted form can't do: a second
+ * sending while one is under way is dropped, not queued, as a call can't be undone; and a sending that gets no answer
+ * leaves the form as it was, and says that nobody knows.
  */
 export function YourCall({ date, cardId, target, startsAt, over = false, asked = false, noCause = false, benchmarks, enabled, readerOnly = false, base: known = null }: YourCallProps) {
   const { instruments } = target;
   // What followed days like the card's answers a call made on that day, not one that starts now: it stays above, in its own section.
   const base = over ? null : known;
-  const [state, action, pending] = useActionState<CallState, FormData>(recordCall, IDLE);
+  // The answer the page came back with, when the browser itself posted the form.
+  const [posted, action] = useActionState<CallState, FormData>(recordCall, IDLE);
+  // The last answer to a sending made on this page.
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [sending, setSending] = useState(false);
+  // Every call recorded here, in words: a recorded call can't be undone, so no later answer takes its line away.
+  const [recorded, setRecorded] = useState<string[]>([]);
+  const wasRecorded = posted.status === "saved" || recorded.length > 0;
+  const underWay = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const statusRef = useRef<HTMLDivElement>(null);
   const id = useId();
+
+  // Said at the moment of saving: the pack's next close while it is ahead, else "the next market close".
+  const recordedText = (row: CallRow) =>
+    `${callText(row)}. It starts at ${startsAt && Date.now() < Date.parse(startsAt.close) ? `the close of ${mediumDate(startsAt.date)}` : "the next market close"}.`;
+
+  const send = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (underWay.current) return;
+    underWay.current = true;
+    const form = e.currentTarget, values = new FormData(form);
+    // The fields are switched off while it is sent, and a field switched off drops the focus: the button keeps it.
+    if (form.contains(document.activeElement)) form.querySelector<HTMLElement>('button[type="submit"]')?.focus({ preventScroll: true });
+    setSending(true);
+    recordCall(IDLE, values).catch((e): Answer => ({ status: isUnrecognizedActionError(e) ? "updated" : "lost" })).then((a) => {
+      if (a.status === "saved") { const said = recordedText(a.row); setRecorded((all) => [...all, said]); }
+      setAnswer(a);
+      setSending(false);
+    });
+  };
+  // Emptied in the same step as the answer is shown, and only then may another be sent: a second press finds an empty form.
+  useLayoutEffect(() => {
+    if (answer?.status === "saved") formRef.current?.reset();
+  }, [answer]);
+  useEffect(() => { if (!sending) underWay.current = false; }, [sending]);
+
   useEffect(() => {
-    if (state.status !== "saved") return;
-    // The call is written: this card's explanation may show. The day's own story opens once every card is open
-    // (lib/hide-why.ts), so a call never gives away the cards not yet called.
-    reveal(date, [cardId]);
-    window.dispatchEvent(new CustomEvent<CallRecordedDetail>(CALL_RECORDED, { detail: { date, cardId } }));
-  }, [state, date, cardId]);
+    const now = answer ?? posted;
+    // An explanation that opens now takes the reader to it (components/WhyGate.tsx): one hand gives the focus.
+    let opens = false;
+    if (now.status === "saved") {
+      opens = document.documentElement.hasAttribute("data-hide-why") && !revealedOn(date).has(cardId);
+      // The call is written: this card's explanation may show. The day's own story opens once every card is open
+      // (lib/hide-why.ts), so a call never gives away the cards not yet called.
+      reveal(date, [cardId]);
+      window.dispatchEvent(new CustomEvent<CallRecordedDetail>(CALL_RECORDED, { detail: { date, cardId } }));
+    }
+    // Only after a sending made here: a page that came back whole gives the focus itself (components/DetailPanel.tsx).
+    if (answer && !opens && formRef.current && statusRef.current) goToAnswer(formRef.current, statusRef.current, answer, wasRecorded);
+  }, [answer, posted, date, cardId, wasRecorded]);
 
   if (instruments.length === 0) {
     return (
@@ -107,22 +195,24 @@ export function YourCall({ date, cardId, target, startsAt, over = false, asked =
     );
   }
 
-  const errors = state.status === "invalid" ? state.errors : {};
-  // After a refusal the form is redrawn with what was chosen and typed (React resets a form after its action).
+  const last = answer ?? posted;
+  const errors = last.status === "invalid" ? last.errors : {};
+  const lines = [...(posted.status === "saved" ? [recordedText(posted.row)] : []), ...recorded];
+  // Of the last sending only: what was recorded before it stays recorded, and stays said above it.
+  const not = lines.length > 0 ? "Nothing more was recorded" : "Not recorded";
+  // A page that came back with a refusal is drawn with what was chosen and typed. One sent from here never left.
   // An answer that is not one of the form's comes back with nothing chosen: a call can't be undone, so the form never
   // picks for a reader who has already answered.
-  const typed = state.status === "invalid" || state.status === "refused" ? state.values ?? {} : {};
+  const typed = lines.length === 0 && (posted.status === "invalid" || posted.status === "refused") ? posted.values ?? {} : {};
   const first = instruments[0]!;
   const defaultBench = target.benchmark ?? (first === "SPY" ? "" : "SPY");
   const directions = target.relativeOnly ? DIRECTION_TEXT.filter(([v]) => v === "over" || v === "under") : DIRECTION_TEXT;
   const name = (t: string) => (target.notes?.[t] ? `${t} (${target.notes[t]})` : t);
-  // Said at the moment of saving: the pack's next close while it is ahead, else "the next market close".
-  const startText = () =>
-    startsAt && Date.now() < Date.parse(startsAt.close) ? `the close of ${mediumDate(startsAt.date)}` : "the next market close";
   const err = (k: keyof typeof errors) =>
     errors[k] ? <p className="field__error" id={`${id}-${k}-error`}>{errors[k]}</p> : null;
   const described = (k: keyof typeof errors, hint?: string) =>
     [hint, errors[k] ? `${id}-${k}-error` : null].filter(Boolean).join(" ") || undefined;
+  const off = !enabled || readerOnly;
 
   const canRecord = enabled && !readerOnly;
   const opens = asked && canRecord ? `Recording a call also shows the ${noCause ? "rest of this card" : "explanation"}.` : null;
@@ -146,10 +236,10 @@ export function YourCall({ date, cardId, target, startsAt, over = false, asked =
           Calls are recorded only on the live site. This copy shows synthetic data, so the form is switched off.
         </p>
       )}
-      <FromNow over={over} open={state.status !== "idle"}>
+      <FromNow over={over} open={last.status !== "idle"}>
       {over && opens && <p className="quiet-line">{opens}</p>}
-      <form action={action} className="call__form" noValidate>
-        <fieldset className="call__fields" disabled={!enabled || readerOnly || pending}>
+      <form ref={formRef} action={action} onSubmit={send} className="call__form" noValidate>
+        <fieldset className="call__fields" disabled={off || sending}>
           <legend className="visually-hidden">Your call</legend>
           {/* The server works out again what this card's call can be about, from the stored pack. */}
           <input type="hidden" name="date" value={date} />
@@ -157,22 +247,22 @@ export function YourCall({ date, cardId, target, startsAt, over = false, asked =
           {instruments.length === 1 ? (
             <input type="hidden" name="instrument" value={first} />
           ) : (
-            <fieldset className="choice" aria-describedby={described("instrument")}>
+            <fieldset className="choice">
               <legend>About</legend>
               {instruments.map((t, i) => (
                 <label key={t} className="choice__item">
-                  <input type="radio" name="instrument" value={t} defaultChecked={typed.instrument ? t === typed.instrument : i === 0} data-off-base={base && t !== base.instrument ? "" : undefined} /> {name(t)}
+                  <input type="radio" name="instrument" value={t} aria-describedby={described("instrument")} defaultChecked={typed.instrument ? t === typed.instrument : i === 0} data-off-base={base && t !== base.instrument ? "" : undefined} /> {name(t)}
                 </label>
               ))}
               {err("instrument")}
             </fieldset>
           )}
 
-          <fieldset className="choice" aria-describedby={described("direction")}>
+          <fieldset className="choice">
             <legend>{instruments.length === 1 ? `${name(first)} from ${over ? "now" : "here"}` : "Direction"}</legend>
             {directions.map(([v, label]) => (
               <label key={v} className="choice__item">
-                <input type="radio" name="direction" value={v} defaultChecked={typed.direction === v} data-off-base={base && (v === "over" || v === "under") ? "" : undefined} /> {label}
+                <input type="radio" name="direction" value={v} aria-describedby={described("direction")} defaultChecked={typed.direction === v} data-off-base={base && (v === "over" || v === "under") ? "" : undefined} /> {label}
               </label>
             ))}
             {err("direction")}
@@ -190,11 +280,11 @@ export function YourCall({ date, cardId, target, startsAt, over = false, asked =
             {err("benchmark")}
           </div>
 
-          <fieldset className="choice" aria-describedby={described("horizon")}>
+          <fieldset className="choice">
             <legend>Over the next</legend>
             {HORIZONS.map((h) => (
               <label key={h} className="choice__item">
-                <input type="radio" name="horizon" value={h} defaultChecked={typed.horizon ? String(h) === typed.horizon : h === DEFAULT_HORIZON} /> {h} trading {h === 1 ? "day" : "days"}
+                <input type="radio" name="horizon" value={h} aria-describedby={described("horizon")} defaultChecked={typed.horizon ? String(h) === typed.horizon : h === DEFAULT_HORIZON} /> {h} trading {h === 1 ? "day" : "days"}
               </label>
             ))}
             {err("horizon")}
@@ -212,12 +302,12 @@ export function YourCall({ date, cardId, target, startsAt, over = false, asked =
 
           <details className="call__cause">
             <summary>Cause type <span className="field__hint">(optional)</span></summary>
-            <fieldset className="choice" aria-describedby={described("cause_type")}>
+            <fieldset className="choice">
               <legend className="visually-hidden">Cause type</legend>
-              <label className="choice__item"><input type="radio" name="cause_type" value="none" defaultChecked={!typed.cause_type || typed.cause_type === "none"} /> None</label>
+              <label className="choice__item"><input type="radio" name="cause_type" value="none" aria-describedby={described("cause_type")} defaultChecked={!typed.cause_type || typed.cause_type === "none"} /> None</label>
               {CALL_CAUSE_TYPES.map((c) => (
                 <label key={c} className="choice__item">
-                  <input type="radio" name="cause_type" value={c} defaultChecked={typed.cause_type === c} /> {causeTypeText(c)}
+                  <input type="radio" name="cause_type" value={c} aria-describedby={described("cause_type")} defaultChecked={typed.cause_type === c} /> {causeTypeText(c)}
                 </label>
               ))}
               {err("cause_type")}
@@ -227,26 +317,42 @@ export function YourCall({ date, cardId, target, startsAt, over = false, asked =
           <p className="field__hint" data-testid="call-fixed">
             A recorded call can’t be edited or deleted. To change your mind, record a new one.
           </p>
-          {!readerOnly && (
-            <button type="submit" className="button button--primary">{pending ? "Recording…" : "Record my call"}</button>
-          )}
         </fieldset>
-
+        {/* Outside the fields, so it keeps the focus while a call is sent. */}
+        {!readerOnly && (
+          <button type="submit" className="button button--primary" disabled={off} aria-disabled={sending || undefined}>{sending ? "Recording…" : "Record my call"}</button>
+        )}
       </form>
       </FromNow>
 
       {/* role=status from the first render, so the confirmation is announced although focus then moves to "Why it moved". */}
-      <div role="status" aria-live="polite" className="call__status" data-testid="call-status">
-        {state.status === "refused" && (
-          <div role="alert" className="call__refused">
-            <p>{state.message}</p>
-            {state.detail && <p className="field__hint">The database said: “{state.detail}”</p>}
+      <div ref={statusRef} role="status" aria-live="polite" className="call__status" data-testid="call-status">
+        {lines.map((l, i) => (
+          <p key={i} className="call__saved" data-testid="call-saved">Recorded: {l}{i === lines.length - 1 && <>{" "}<Link href="/calls">See your calls</Link></>}</p>
+        ))}
+        {/* Away while a sending is under way, so the same words are said again when the next answer is the same. */}
+        {!sending && last.status === "invalid" && (
+          <p className="call__refused" data-testid="call-not">
+            {not}: something in the form is missing or can’t be used.{instruments.length === 1 && errors.instrument && ` ${errors.instrument}`}
+          </p>
+        )}
+        {!sending && last.status === "refused" && !last.unknown && (
+          <div role="alert" className="call__refused" data-testid="call-not">
+            <p>{not}. {last.message}</p>
+            {last.detail && <p className="field__hint">The database said: “{last.detail}”</p>}
           </div>
         )}
-        {state.status === "saved" && (
-          <p className="call__saved">
-            Recorded: {callText(state.row)}. It starts at {startText()}.{" "}
-            <Link href="/calls">See your calls</Link>
+        {/* Only for the one failure Next names as this: the reason stays in its field, to be copied, and nothing reloads by itself. */}
+        {!sending && last.status === "updated" && (
+          <p role="alert" className="call__refused" data-testid="call-not">
+            {not}: the site has been updated since you opened this page. Copy your reason, reload the page and record it again.
+          </p>
+        )}
+        {!sending && (last.status === "lost" || (last.status === "refused" && last.unknown)) && (
+          <p role="alert" className="call__refused" data-testid="call-lost">
+            No answer came, so it isn’t known whether this call was recorded.{" "}
+            {/* In a tab of its own: what was typed here stays. */}
+            <a href="/calls" target="_blank" rel="noopener">Look at your calls (opens a new tab)</a> before you send it again.
           </p>
         )}
       </div>

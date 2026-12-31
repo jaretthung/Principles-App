@@ -20,7 +20,9 @@
 //   POST /rest/v1/market_views  a call, only from a signed-in reader and only
 //                          with the granted columns (else "permission denied");
 //                          a reason containing "not the owner" is refused as
-//                          row level security refuses a reader who is not the owner.
+//                          row level security refuses a reader who is not the owner;
+//                          one containing "answer lost" is stored, and the line
+//                          is cut before the answer, so the app gets none.
 //   GET  /rest/v1/market_views  the reader's calls, newest first; two scored or
 //                          dated calls are there from the start.
 //   GET  /rest/v1/case_studies  fixtures/case-studies.json, to a signed-in
@@ -565,6 +567,7 @@ createServer(async (req, res) => {
     const saved = { id: views.length + 1, created_at: new Date().toISOString(), principle_id: null, ...row,
       start_date: null, closes_at: null, move: null, hit: null, outcome: null, scored_at: null };
     views.push(saved);
+    if (String(row.reason ?? "").includes("answer lost")) return res.destroy();
     const one = (req.headers.accept ?? "").includes("vnd.pgrst.object");
     return send(res, 201, one ? { id: saved.id } : [{ id: saved.id }]);
   }

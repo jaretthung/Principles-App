@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
 import { barOf, belowClose, closeFree, focusClearOfBar, largeText, largeTextAsSet } from "./card-bar";
@@ -158,18 +158,226 @@ test("the database's refusal is shown plainly, in its own words too", async ({ p
   await expect(alert).toContainText('new row violates row-level security policy for table "market_views"');
 });
 
+// What the page says and where the reader is after a call is sent (components/YourCall.tsx). A call can't be undone, so
+// nothing here may leave a reader believing one was recorded that was not, or sending one twice.
+test.describe("after Record my call", () => {
+  test.beforeEach(({}, info) => { test.skip(info.project.name === "live-dark", "words, focus and rows: no colour of their own"); });
+  const MISSING = "something in the form is missing or can’t be used.";
+  const LOST = "No answer came, so it isn’t known whether this call was recorded. Look at your calls (opens a new tab) before you send it again.";
+  /** The rows the stand-in holds with this reason: every test writes its own. */
+  const rows = async (page: Page, reason: string) => {
+    const r = await page.request.get(`${LIVE_MOCK}/rest/v1/market_views`, auth(await accessToken(page)));
+    return ((await r.json()) as { reason: string }[]).filter((v) => v.reason === reason).length;
+  };
+  /** Every answer of this sign-in waits, so there is a time in which a call is under way. */
+  const slowed = async (page: Page, ms: number) => {
+    expect((await page.request.post(`${LIVE_MOCK}/mock/read-delay?ms=${ms}`, auth(await accessToken(page)))).status()).toBe(204);
+  };
+  const parts = (page: Page) => {
+    const panel = page.getByTestId("detail-panel"), call = panel.getByTestId("your-call");
+    return { panel, call, up: call.getByRole("radio", { name: "Up", exact: true }), reason: call.getByLabel("Reason, in a line"),
+      record: call.getByRole("button", { name: "Record my call" }), saved: call.getByTestId("call-saved"), not: call.getByTestId("call-not"), lost: call.getByTestId("call-lost") };
+  };
+  /** Wholly on the screen, under neither the row with Close nor the pinned bar. */
+  const clear = (page: Page, part: Locator) => expect.poll(() => part.evaluate((e) => {
+    const d = e.closest("dialog")!, r = e.getBoundingClientRect(), bar = d.querySelector<HTMLElement>('[data-testid="why-bar"]');
+    const foot = bar?.checkVisibility() && getComputedStyle(bar).position === "sticky" ? bar.getBoundingClientRect().top : innerHeight;
+    return { above: Math.max(0, Math.round(d.querySelector(".detail__bar")!.getBoundingClientRect().bottom - r.top)), below: Math.max(0, Math.round(r.bottom - foot)) };
+  })).toEqual({ above: 0, below: 0 });
+
+  test("an incomplete one: it says so by the button, and the focus is on what is missing, with nothing chosen for the reader", async ({ page }) => {
+    await signIn(page, "/days/2024-10-11?card=size-acn");
+    await openNewest(page, "2024-10-11", "size-acn");
+    const { call, up, reason, record, not, saved } = parts(page);
+    await record.click();
+    await expect(not).toHaveText(`Not recorded: ${MISSING}`);
+    await expect(up).toBeFocused();
+    await expect(up).toHaveAccessibleDescription("Choose a direction.");
+    await expect(call.locator('[name="direction"]:checked')).toHaveCount(0);
+    await clear(page, call.locator(".choice").first());
+    await expectNoA11yViolations(page);
+    // The next thing missing, with what was given kept; sent by Enter in the field itself.
+    await up.check();
+    await reason.focus();
+    await page.keyboard.press("Enter");
+    await expect(call.getByText("Choose a direction.")).toHaveCount(0);
+    await expect(not).toHaveText(`Not recorded: ${MISSING}`);
+    await expect(reason).toBeFocused();
+    await expect(up).toBeChecked();
+    await clear(page, reason.locator("xpath=.."));
+    // A field at fault behind a shut fold: the fold opens. The page offers no such cause, so the test makes one.
+    await reason.fill("Behind the fold");
+    await call.locator('[name="cause_type"]').nth(1).evaluate((e: HTMLInputElement) => { e.value = "not_a_cause"; e.checked = true; });
+    await expect(call.locator(".call__cause")).not.toHaveAttribute("open");
+    await record.click();
+    await expect(call.locator('[name="cause_type"]').nth(1)).toBeFocused();
+    await expect(call.locator(".call__cause")).toHaveAttribute("open");
+    await expect(saved).toHaveCount(0);
+    expect(await rows(page, "Behind the fold")).toBe(0);
+  });
+
+  test("two sendings at once, or one while another is under way, are one call; the slow second press says that nothing more was recorded", async ({ page }, info) => {
+    await signIn(page, "/days/2024-10-11?card=size-acn");
+    await openNewest(page, "2024-10-11", "size-acn");
+    const { call, up, reason, record, saved, not } = parts(page), said = (what: string) => `${what}, ${info.project.name}, try ${info.retry}.${info.repeatEachIndex}`;
+    // Shown first, so the card opens nothing and the reader stays by the button.
+    await page.getByTestId("detail-panel").getByTestId("why-show").click();
+    for (const [i, how] of (["click", "requestSubmit"] as const).entries()) {
+      await up.check();
+      await reason.fill(said(how));
+      await record.evaluate((b: HTMLButtonElement, by) => { for (let n = 0; n < 2; n++) if (by === "click") b.click(); else b.form!.requestSubmit(); }, how);
+      await expect(saved).toHaveCount(i + 1);
+    }
+    await slowed(page, 400);
+    await up.check();
+    await reason.fill(said("under way"));
+    await record.click();
+    const busy = call.getByRole("button", { name: "Recording…" });
+    await expect(busy).toHaveAttribute("aria-disabled", "true");
+    await expect(busy).toBeFocused();
+    await busy.evaluate((b: HTMLButtonElement) => { b.click(); b.form!.requestSubmit(); });
+    await page.keyboard.press("Enter");
+    await expect(saved).toHaveCount(3);
+    await expect(record).toBeFocused();
+    await expect(not).toHaveCount(0);
+    await slowed(page, 0);
+    // The slow double press: the form is empty by now. Both things are true, and both are said.
+    await page.keyboard.press("Enter");
+    await expect(not).toHaveText(`Nothing more was recorded: ${MISSING}`);
+    await expect(saved).toHaveCount(3);
+    await expect(saved.last()).toContainText("Recorded: ACN up over 5 trading days.");
+    // On the screen, both of them, whatever is missing further up: else a reader records it again.
+    await expect(record).toBeFocused();
+    await clear(page, saved.last());
+    await clear(page, not);
+    // Begun again, it is an incomplete call like any other.
+    await reason.fill("Begun again");
+    await page.keyboard.press("Enter");
+    await expect(up).toBeFocused();
+    await expect(up).not.toBeChecked();
+    await expect(not).toHaveText(`Nothing more was recorded: ${MISSING}`);
+    expect(await rows(page, "Begun again")).toBe(0);
+    for (const how of ["click", "requestSubmit", "under way"]) expect(await rows(page, said(how)), how).toBe(1);
+  });
+
+  test("with nothing to open, the focus stays on the button and the words are in view; a reader who went elsewhere is left there", async ({ page }) => {
+    await signIn(page, "/days/2024-10-11?card=size-acn");
+    const { panel, call, up, reason, record, saved, not } = parts(page);
+    await panel.getByTestId("why-show").click();
+    await openForm(page);
+    await up.check();
+    await reason.fill("By Enter");
+    await page.keyboard.press("Enter");
+    await expect(saved).toContainText("Recorded: ACN up over 5 trading days.");
+    await expect(record).toBeFocused();
+    await clear(page, saved);
+    // Refused by the database.
+    await up.check();
+    await reason.fill("Signed in, but not the owner");
+    await record.click();
+    await expect(not).toContainText("Nothing more was recorded. The database refused this call");
+    await expect(record).toBeFocused();
+    await clear(page, not);
+    await expect(reason).toHaveValue("Signed in, but not the owner");
+    // Gone to the head of the card, with the fold shut, while an incomplete one is under way.
+    await reason.fill("");
+    await slowed(page, 400);
+    await record.click();
+    await call.getByTestId("call-fold").evaluate((d: HTMLDetailsElement) => { d.open = false; });
+    await panel.getByTestId("panel-next").focus();
+    await panel.evaluate((d) => { d.scrollTop = 0; });
+    await expect(not).toHaveText(`Nothing more was recorded: ${MISSING}`);
+    await expect(panel.getByTestId("panel-next")).toBeFocused();
+    expect(await panel.evaluate((d) => d.scrollTop)).toBe(0);
+    // Still in the form: the fold opens for the field.
+    await openForm(page);
+    await record.click();
+    await call.getByTestId("call-fold").evaluate((d: HTMLDetailsElement) => { d.open = false; });
+    await expect(reason).toBeFocused();
+    await expect(call.getByTestId("call-fold")).toHaveAttribute("open");
+  });
+
+  test("no answer: the card and all that was typed stay, and it says that nobody knows; the next one is recorded", async ({ page }, info) => {
+    await signIn(page, "/days/2024-10-11?card=size-acn");
+    await openNewest(page, "2024-10-11", "size-acn");
+    const { panel, up, reason, record, saved, not, lost } = parts(page), said = (what: string) => `${what}, ${info.project.name}, try ${info.retry}.${info.repeatEachIndex}`;
+    let cut: "never sent" | "stored" | "updated" | "not found" | "no" = "never sent";
+    await page.route("**/days/**", async (route) => {
+      if (route.request().method() !== "POST" || cut === "no") return route.fallback();
+      if (cut === "updated" || cut === "not found") {
+        return route.fulfill({ status: 404, contentType: "text/plain", body: "Server action not found.", headers: cut === "updated" ? { "x-nextjs-action-not-found": "1" } : {} });
+      }
+      if (cut === "stored") await route.fetch();
+      await route.abort("connectionreset");
+    });
+    const looks = async (typed: string) => {
+      await expect(lost).toHaveText(LOST);
+      await expect(lost.getByRole("link")).toHaveAttribute("target", "_blank");
+      await expect(not).toHaveCount(0);
+      await expect(saved).toHaveCount(0);
+      await expect(record).toBeFocused();
+      await clear(page, lost);
+      await expect(up).toBeChecked();
+      await expect(reason).toHaveValue(typed);
+      await expect(panel.getByTestId("card-why")).toBeHidden(); // nothing opened: it is not known to be recorded
+    };
+    await up.check();
+    await reason.fill(said("cut"));
+    await record.click();
+    await looks(said("cut"));
+    expect(await rows(page, said("cut"))).toBe(0);
+    await expectNoA11yViolations(page);
+    cut = "stored";
+    await reason.fill(said("stored"));
+    await record.click();
+    await expect.poll(() => rows(page, said("stored"))).toBe(1);
+    await looks(said("stored"));
+    // A site updated since says so, and what was typed can still be copied. A 404 of another kind tells nobody anything.
+    cut = "updated";
+    await reason.fill(said("updated"));
+    await record.click();
+    await expect(not).toHaveText("Not recorded: the site has been updated since you opened this page. Copy your reason, reload the page and record it again.");
+    await expect(lost).toHaveCount(0);
+    await expect(record).toBeFocused();
+    await clear(page, not);
+    await expect(up).toBeChecked();
+    expect(await reason.evaluate((i: HTMLInputElement) => { i.select(); return i.value.slice(i.selectionStart!, i.selectionEnd!); })).toBe(said("updated"));
+    expect(await rows(page, said("updated"))).toBe(0);
+    cut = "not found";
+    await record.click();
+    await looks(said("updated"));
+    // The site answers, but the database's own answer to it was lost.
+    cut = "no";
+    await reason.fill(said("answer lost"));
+    await record.click();
+    await expect.poll(() => rows(page, said("answer lost"))).toBe(1);
+    await looks(said("answer lost"));
+    await reason.fill(said("after"));
+    await record.click();
+    await expect(saved).toHaveCount(1);
+    await expect(lost).toHaveCount(0);
+    expect(await rows(page, said("after"))).toBe(1);
+  });
+});
+
 test("a refusal that comes back before the page's code runs is never behind the fold", async ({ page }) => {
   // Sent by the browser itself, the call comes back as a new page, which the server drew with the form's answer in it.
   await signIn(page, "/days/2024-10-11?card=size-acn");
-  await holdScripts(page);
+  const release = await holdScripts(page);
   await page.goto("/days/2024-10-11?card=size-acn", { waitUntil: "commit" });
   const call = page.getByTestId("your-call");
   await openForm(page);
   await call.getByLabel("Reason, in a line").fill("Results beat");
   await call.getByRole("button", { name: "Record my call" }).click();
   await expect(call.getByText("Choose a direction.")).toBeVisible();
+  await expect(call.getByTestId("call-not")).toHaveText("Not recorded: something in the form is missing or can’t be used.");
   await expect(call.getByLabel("Reason, in a line")).toHaveValue("Results beat");
   await expect(page.locator("dialog.detail:modal")).toHaveCount(0); // the page's code has not run
+  // Then it runs: the answer was not to a sending of its own, so the focus is where every opened card has it.
+  await release();
+  await expect(page.locator("dialog.detail:modal")).toHaveCount(1);
+  await expect(page.locator("#panel-title")).toBeFocused();
+  await expect(call.getByLabel("Reason, in a line")).toHaveValue("Results beat");
 });
 
 test("a call recorded with words in the box above it: they stand beside the cause, and are not in the call or any request", async ({ page }) => {

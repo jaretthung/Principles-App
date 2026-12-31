@@ -2018,7 +2018,7 @@ html[data-hide-why] .detail-card > .why-gate:not([data-open]):not([data-shown]) 
    scrolling leaves room. For the row with Close at its head what is moved to asks for the room itself: room on the sheet
    would move the card each time Close or Next takes the focus. */
 html[data-hide-why] dialog.detail:has(.detail-card > .why-gate:not([data-open]):not([data-shown])) { scroll-padding-bottom: var(--gate-bar-room); }
-.detail__body :is(a, button, summary, input, select, textarea, [tabindex], [id]) { scroll-margin-top: var(--head-room); }
+.detail__body :is(a, button, summary, input, select, textarea, [tabindex], [id], .choice, .field, .call__status) { scroll-margin-top: var(--head-room); }
 dialog.detail { --gate-bar-room: 4.9rem; --head-room: 4.1rem; }
 /* On a phone held upright the bar's words take up to four lines in larger text, and there is the room for it. */
 @media (orientation: portrait) and (max-width: 26em) { dialog.detail { --gate-bar-room: 7rem; } }
@@ -2097,7 +2097,8 @@ html[data-hide-why] dialog.detail:has(:is(.call__form, .why-ask) :is(input, sele
   padding: var(--space-2) var(--space-3);
 }
 .call__fields { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: var(--space-4); }
-.call__fields:disabled { opacity: 0.6; }
+.call__form { display: grid; gap: var(--space-4); }
+.call__fields:disabled, .call__form > .button:is(:disabled, [aria-disabled="true"]) { opacity: 0.6; }
 .choice { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .choice legend { font-weight: 600; margin-bottom: var(--space-2); padding: 0; }
 .choice > .field__error { flex-basis: 100%; }
@@ -2136,6 +2137,7 @@ html[data-hide-why] dialog.detail:has(:is(.call__form, .why-ask) :is(input, sele
 .call__cause > .choice { margin-top: var(--space-2); }
 .call__practice { margin-top: var(--space-1); }
 .call__status:empty { display: none; }
+.call__status > * + * { margin-top: var(--space-2); }
 .call__refused { border-left: 4px solid var(--notice-rule); background: var(--notice); padding: var(--space-2) var(--space-3); font-weight: 600; }
 .call__refused .field__hint { font-weight: 400; }
 .call__saved { border-left: 4px solid var(--accent); padding: var(--space-2) var(--space-3); background: var(--surface); }
@@ -2155,7 +2157,7 @@ dialog.detail:has(.why-ask textarea:focus) { scroll-padding-top: calc(var(--head
 .why-again { display: none; }
 html[data-hide-why] .why-again { display: block; }
 html[data-hide-why]:not([data-live]) .why-again { visibility: hidden; }
-.card__why > .why-again { margin-top: var(--space-5); }
+.why-again { margin-top: var(--space-5); }
 /* The way on, at the foot of a card, once every card of the day is open (components/LastCard.tsx). */
 .card__last { margin-top: var(--space-5); }
 .why-wrote { border-left: 2px solid var(--rule-strong); padding-left: var(--space-3); margin-bottom: var(--space-4); }

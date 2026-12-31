@@ -1,3 +1,5 @@
+import { unstable_isUnrecognizedActionError } from "next/navigation";
+import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
@@ -44,7 +46,7 @@ const GOOD = {
 /** GOOD's own fields as a refusal sends them back: as posted, untrimmed, without the origin. */
 const TYPED = { instrument: "acn", direction: "up", horizon: "5", reason: "  Results beat, guidance raised  ", cause_type: "none" };
 
-function inserting(result: { data: { id: number } | null; error: { code?: string; message?: string } | null }) {
+function inserting(result: { data: { id: number } | null; error: { code?: string; message?: string } | null; status?: number }) {
   const single = vi.fn(async () => result);
   const select = vi.fn(() => ({ single }));
   insert.mockImplementation(() => ({ select }));
@@ -80,6 +82,8 @@ describe("a call's form", () => {
     const html = renderToStaticMarkup(<YourCall date="2024-10-11" cardId="size-acn" target={{ instruments: ["ACN"] }} benchmarks={[]} enabled={false} />);
     expect(html).toContain('data-testid="call-disabled"');
     expect(html).toMatch(/<fieldset class="call__fields" disabled=""/);
+    // The button stands outside the fields, so it is switched off by itself.
+    expect(html).toMatch(/<button type="submit"[^>]* disabled=""[^>]*>Record my call</);
   });
 
   it("for an invited reader shows the form switched off, with no button, under a line saying calls are the owner's", () => {
@@ -180,6 +184,42 @@ describe("saving a call", () => {
     });
     expect(refusalText({ code: "23514", message: "check" }).message).toMatch(/not allowed/);
     expect(refusalText({ code: "XX000" }).message).toBe("The database refused this call.");
+  });
+
+  it("an error with no code is no refusal: the way to the database broke, and the call may be stored", async () => {
+    // As supabase-js gives them: a line that broke, and a gateway's page in place of an answer.
+    for (const [status, error] of [[0, { code: "", message: "TypeError: fetch failed" }], [502, { message: "<html>502 Bad Gateway</html>" }]] as const) {
+      inserting({ data: null, error, status });
+      const state = await saveCall({ from } as unknown as InsertClient, row);
+      expect(state).toEqual({ status: "refused", unknown: true, message: "The database gave no answer, so it isn’t known whether this call was recorded." });
+      expect(JSON.stringify(state)).not.toMatch(/refused this call|not recorded/i);
+    }
+  });
+
+  it("a real refusal keeps its words, whoever gave it: only a failure without an answer is not known", async () => {
+    const owner = "The database refused this call: only the owner’s account can record calls.";
+    for (const [status, error, message] of [
+      [403, { code: "42501", message: "rls" }, owner],
+      [400, { code: "23514", message: "check" }, "The database refused this call: one of its values is not allowed."],
+      [401, { code: "PGRST301", message: "JWT expired" }, "Your sign-in has expired. Sign in again, then record the call."],
+      [401, { message: "Invalid API key" }, "The database refused this call."],
+      [500, { code: "57014", message: "canceling statement due to statement timeout" }, "The database refused this call."],
+      [503, { code: "PGRST002", message: "Could not query the database for the schema cache. Retrying." }, "The database refused this call."],
+    ] as const) {
+      inserting({ data: null, error, status });
+      expect(await saveCall({ from } as unknown as InsertClient, row)).toEqual({ status: "refused", message, detail: error.message });
+    }
+  });
+
+  it("sends the same row, once, whatever comes back", async () => {
+    const saved = { data: { id: 7 }, error: null }, refused = { data: null, error: { code: "23514", message: "check" } }, broke = { data: null, error: { code: "", message: "TypeError: fetch failed" } };
+    for (const answer of [saved, refused, broke]) {
+      vi.clearAllMocks();
+      inserting(answer);
+      await saveCall({ from } as unknown as InsertClient, row);
+      expect(from.mock.calls).toEqual([["market_views"]]);
+      expect(insert.mock.calls).toEqual([[{ instrument: "ACN", benchmark: null, direction: "up", horizon: 5, reason: "r", cause_type: null }]]);
+    }
   });
 });
 
@@ -321,4 +361,12 @@ describe("what was typed comes back with a refusal", () => {
     expect(v.reason).toHaveLength(REASON_MAX);
     expect(v.horizon).toBe("20");
   });
+});
+
+/* components/YourCall.tsx says "the site has been updated" by a function whose name Next marks as one that may go.
+   Written against next 16.4.6: red here means that sentence has lost its sign, not that a test needs changing. */
+it("Next still tells an action the site no longer knows from every other failure", () => {
+  expect(unstable_isUnrecognizedActionError).toBeTypeOf("function");
+  expect(unstable_isUnrecognizedActionError(new UnrecognizedActionError("gone"))).toBe(true);
+  for (const e of [new TypeError("Failed to fetch"), new Error("An unexpected response was received from the server."), null]) expect(unstable_isUnrecognizedActionError(e)).toBe(false);
 });

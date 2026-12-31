@@ -421,7 +421,6 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
 
           <Candidates card={card} date={date} at={at} pack={pack} events={events} headingId={`${id}-cands`} />
           {other && card.ticker && <OtherDays days={other} ticker={card.ticker} name={is?.name ?? card.ticker} headingId={`${id}-other`} />}
-          <PractiseAgain date={date} cardId={cardId(card)} noCause={!written || !!written.none} records={canRecord} />
         </section>
       </WhyGate>
 
@@ -446,6 +445,8 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         )}
 
         {!splitFirst && split}
+        {/* The end of the card: past everything that opened with the explanation. */}
+        <PractiseAgain date={date} cardId={cardId(card)} noCause={!written || !!written.none} records={canRecord} />
       </WhyGate>
       {after && <LastCard date={date} cards={after.cards} at={at} to={after.to} />}
     </article>
