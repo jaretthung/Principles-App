@@ -96,7 +96,11 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   // The other days the open card's stock had one: a read only where a card is open, started here so it runs beside the
   // rest, given up on after a second (lib/stock-cards.ts). It never rejects.
   const otherRead = openCard >= 0 ? otherDays(pack.cards[openCard]!.ticker, date) : null;
-  // The same for the open event: the other days its release stood on (lib/same-release.ts). It never rejects.
+  // The research on its past cases, and its own later timing, if any, for this pack only: read for the card on screen
+  // alone, started here with the rest and awaited below; a failed or missing read is no note.
+  const studiesRead = openCard >= 0 ? readCaseStudies(pack.cards[openCard]!.past_cases?.items ?? []) : null;
+  const retimeRead = openCard >= 0 ? readCardRetime(date, brief.pack_hash, cardId(pack.cards[openCard]!)) : null;
+  // The other days the open event's release stood on, as for the card's stock (lib/same-release.ts). It never rejects.
   const eventParam = cardParam ? undefined : one(sp.event);
   const openEvent = isEventId(eventParam) ? explainers?.items.find((e) => e.id === eventParam) : undefined;
   const releaseRead = openEvent && explainers ? sameRelease(openEvent, explainers.items, date, "event") : null;
@@ -109,7 +113,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const driversRead = strip ? industryDrivers() : null;
   const navRead = neighbours(date);
   const libraryRead = hasRelease ? readLibrary() : null;
-  for (const p of [driversRead, navRead, libraryRead]) p?.catch(() => {});
+  for (const p of [driversRead, navRead, libraryRead, studiesRead, retimeRead]) p?.catch(() => {});
   // dayOffer never rejects (lib/tutor/day-offer.ts); the same discarded handler anyway, so a page that fails first
   // leaves no unhandled rejection whatever dayOffer becomes.
   tutorOffer.catch(() => {});
@@ -171,10 +175,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   };
   // What the open card's call can be about.
   const openTarget = openCard >= 0 ? callTargetOf(pack.cards[openCard]!.check, pack.cards[openCard]!.lead.subject) : null;
-  // The open card's past cases, researched later: read only for the card on screen.
-  const studies = await readCaseStudies(openCard >= 0 ? pack.cards[openCard]!.past_cases?.items ?? [] : []);
-  // Its later timing, if any, for this pack only; a failed or missing read is no note.
-  const retime = openCard >= 0 ? await readCardRetime(date, brief.pack_hash, cardId(pack.cards[openCard]!)) : null;
+  const studies = studiesRead ? await studiesRead : undefined;
+  const retime = await retimeRead;
   // The board's tickers are read only for a panel whose names link to it: no board read on any other view.
   const sections = referenceSections(pack, date, refParam && FUND_LINK_SECTIONS.has(refParam) ? await industryTickers() : new Set<string>());
   const openRef = refParam ? sections.find((s) => s.id === refParam) : undefined;

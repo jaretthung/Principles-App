@@ -13,16 +13,23 @@ import type { Brief } from "@/lib/types";
 type Drivers = ReadonlyMap<string, string>;
 type Nav = { older: string | null; newer: string | null };
 const calls = { drivers: 0, nav: 0, library: 0 };
+/** The open card's own two reads, by what each was asked for. */
+const cardReads: string[] = [];
 const impl = {
   drivers: async (): Promise<Drivers> => new Map(),
   nav: async (): Promise<Nav> => ({ older: null, newer: null }),
   library: async (): Promise<unknown> => ({ state: "unavailable" }),
+  studies: async (): Promise<unknown> => new Map(),
+  retime: async (): Promise<null> => null,
 };
 const reset = () => {
   Object.assign(calls, { drivers: 0, nav: 0, library: 0 });
   impl.drivers = async () => new Map();
   impl.nav = async () => ({ older: null, newer: null });
   impl.library = async () => ({ state: "unavailable" });
+  cardReads.length = 0;
+  impl.studies = async () => new Map();
+  impl.retime = async () => null;
 };
 const counts = () => [calls.drivers, calls.nav, calls.library];
 vi.mock("@/lib/boards-read", async (orig) => ({
@@ -34,6 +41,14 @@ vi.mock("@/lib/briefs", async (orig) => ({
   ...(await orig<typeof import("@/lib/briefs")>()),
   neighbours: () => { calls.nav++; return impl.nav(); },
 }));
+vi.mock("@/lib/case-studies", async (orig) => ({
+  ...(await orig<typeof import("@/lib/case-studies")>()),
+  readCaseStudies: (cases: unknown[]) => { cardReads.push(`studies of ${cases.length}`); return impl.studies(); },
+}));
+vi.mock("@/lib/retimes-read", async (orig) => ({
+  ...(await orig<typeof import("@/lib/retimes-read")>()),
+  readCardRetime: (date: string, hash: string, id: string) => { cardReads.push(`retime ${date} ${hash} ${id}`); return impl.retime(); },
+}));
 
 const { DayView } = await import("@/components/DayView");
 const plain = fixtures.briefs[0] as unknown as Brief;
@@ -41,7 +56,7 @@ const plain = fixtures.briefs[0] as unknown as Brief;
 const withRelease = { ...plain, data_pack: { ...plain.data_pack, event_explainers: eventFixture.event_explainers } } as unknown as Brief;
 // The same day with no Markets today strip, so the drivers are not read.
 const noStrip = (b: Brief) => ({ ...b, data_pack: { ...b.data_pack, display: { ...(b.data_pack as { display?: object }).display, glance: undefined } } }) as unknown as Brief;
-const view = (brief: Brief) => DayView({ brief, sp: {}, at: `/days/${brief.date}` });
+const view = (brief: Brief, sp: Record<string, string> = {}) => DayView({ brief, sp, at: `/days/${brief.date}` });
 
 /** Unhandled rejections raised while `run` runs and for a few turns of the event loop after it. */
 async function unhandledDuring(run: () => Promise<unknown>): Promise<unknown[]> {
@@ -117,6 +132,43 @@ describe("the day view's reads, started together (unit 8b)", () => {
     let caught: unknown;
     const unhandled = await unhandledDuring(async () => { caught = await view(withRelease).then(() => null, (e) => e); });
     expect(caught).toBe(driversError);
+    expect(unhandled).toEqual([]);
+  });
+
+  // The day's first card with past cases, open: its two reads need the brief and the card alone.
+  const card = plain.data_pack.cards.find((c) => c.past_cases?.items.length)!;
+  const open = { card: (card as { id: string }).id };
+  const ofCard = [`studies of ${card.past_cases!.items.length}`, `retime ${plain.date} ${plain.pack_hash} ${open.card}`];
+
+  it("an open card's past cases and later timing start with the others, once each; with no card open neither does", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    impl.drivers = async () => { await gate; return new Map(); };
+    impl.studies = async () => { await gate; return new Map(); };
+    const page = view(withRelease, open);
+    await new Promise((r) => setTimeout(r, 10));
+    // Neither the drivers nor the past cases have answered, and yet every read has been asked for.
+    expect(counts()).toEqual([1, 1, 1]);
+    expect([...cardReads]).toEqual(ofCard);
+    release();
+    await page;
+    expect(cardReads, "and not again").toEqual(ofCard);
+    for (const sp of [{}, { card: "no-such-card" }, { ref: "glance" }] as Record<string, string>[]) {
+      cardReads.length = 0;
+      await view(withRelease, sp);
+      expect(cardReads, JSON.stringify(sp)).toEqual([]);
+    }
+  });
+
+  it("the page fails first: an open card's two reads that fail too (forced) leave nothing unhandled", async () => {
+    const listError = new Error("Could not load the day list");
+    impl.nav = async () => { throw listError; };
+    impl.studies = async () => { throw new Error("forced studies failure"); };
+    impl.retime = async () => { await new Promise((r) => setTimeout(r, 5)); throw new Error("forced retime failure"); };
+    let caught: unknown;
+    const unhandled = await unhandledDuring(async () => { caught = await view(withRelease, open).then(() => null, (e) => e); });
+    expect(caught).toBe(listError);
+    expect(cardReads).toEqual(ofCard);
     expect(unhandled).toEqual([]);
   });
 });
