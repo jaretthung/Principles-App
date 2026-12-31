@@ -270,16 +270,7 @@ test("the same release again: from the event to its other day, and from an answe
   await expect(answer.locator("input, textarea, button, select")).toHaveCount(0);
   expect((await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze()).violations.map((v) => v.id)).toEqual([]);
   await largeTextAsSet(page);
-  // At this width and size the markets' three columns already pass the edge a little; the list adds nothing to it.
-  const [withList, without] = await again.evaluate((list: HTMLElement) => {
-    const wide = () => document.documentElement.scrollWidth;
-    const w = wide();
-    list.style.display = "none";
-    const n = wide();
-    list.style.display = "";
-    return [w, n];
-  });
-  expect(withList).toBe(without);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await again.getByRole("link").click();
   await expect(page).toHaveURL(/\/days\/2024-10-11\/practice\/cpi-2024-10-11$/);
   await expect(page.getByTestId("practise-form")).toBeVisible();

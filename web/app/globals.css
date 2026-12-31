@@ -3460,7 +3460,8 @@ p.day-quiz { font-size: var(--step--1); color: var(--ink-2); max-width: var(--pr
 .facts-line__path { stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
 
 /* "Name the usual moves" (components/StepPractice.tsx): an event asked before it is answered. The answer sets three facts
-   side by side per market, in one row at every width, so the gaps between them are read across. */
+   side by side per market, so they are read across; where three columns do not hold their words they turn under one
+   another, and on every market alike. The widest word is "direction", 4.3rem in bold, and a move past 100%, 4.6rem. */
 .practise-page { max-width: 44rem; }
 .practise-page > * + * { margin-top: var(--space-4); }
 .practise-page section > * + * { margin-top: var(--space-2); }
@@ -3479,9 +3480,9 @@ p.day-quiz { font-size: var(--step--1); color: var(--ink-2); max-width: var(--pr
 .practise__markets { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-5); }
 .practise__markets > li { border-top: 1px solid var(--rule); padding-top: var(--space-3); }
 .practise__markets > li > * + * { margin-top: var(--space-2); }
-.practise__facts { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.practise__facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.8rem), 1fr)); gap: var(--space-2) var(--space-3); }
 .practise__facts dt { font-size: var(--step--1); color: var(--ink-2); }
 .practise__facts dd { margin: 0; font-weight: 650; }
 .practise__afresh { display: inline-block; padding-block: 2px; }
 .practise__kind { font-weight: 400; color: var(--ink-2); }
-.practise__swings { display: block; font-weight: 400; font-size: var(--step--1); color: var(--ink-2); }
+.practise__how { font-size: var(--step--1); }
