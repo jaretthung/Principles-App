@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { cache } from "react";
+import { forReader } from "@/components/ForReader";
 import { configOrError } from "@/lib/config";
 import { etToday } from "@/lib/et";
 import { longDate } from "@/lib/format";
@@ -18,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** The newest morning briefing, at /morning; each is also at /morning/<date>. */
-export default async function Morning() {
+async function Morning() {
   const n = await newest();
   // No briefing at all, or a newest one this page won't show (said so, with the way to the one before it).
   if (n.state === "not_set_up") return <MorningUnavailable doubted={null} older={null} notSetUp />;
@@ -28,3 +29,5 @@ export default async function Morning() {
   const [older, events] = await Promise.all([olderDate(e.date), eventDay(e.agenda.day)]);
   return <MorningView e={e} older={older} newer={null} eventDay={events} canCall={await mayRecordCalls()} today={etToday(Date.now())} newest />;
 }
+
+export default forReader(Morning);

@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { forReader } from "@/components/ForReader";
 
-export default function NotFound() {
+function NotFound() {
   return (
     <>
       <h1>No brief for that day</h1>
@@ -10,3 +11,5 @@ export default function NotFound() {
     </>
   );
 }
+
+export default forReader(NotFound);

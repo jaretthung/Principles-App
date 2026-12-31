@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { forReader } from "@/components/ForReader";
 import { ConfirmAction } from "@/components/TutorActions";
 import { requireReader } from "@/lib/auth";
 import { configOrError } from "@/lib/config";
@@ -46,7 +47,7 @@ function Memory({ m }: { m: MemoryRow }) {
 }
 
 /** What the tutor remembers: the owner's saved views, kept lessons and notes about them, each retirable. */
-export default async function TutorMemoryPage() {
+async function TutorMemoryPage() {
   const reader = await requireReader();
   const state = tutorPageState(process.env, {
     fixtures: reader.kind === "fixtures",
@@ -117,3 +118,5 @@ export default async function TutorMemoryPage() {
     </div>
   );
 }
+
+export default forReader(TutorMemoryPage);

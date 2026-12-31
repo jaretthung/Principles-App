@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { forReader } from "@/components/ForReader";
 import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
 import { BRIEF_DAYS, readLibrary } from "@/lib/boards-read";
@@ -23,7 +24,7 @@ type Props = { searchParams: Promise<{ claim?: string | string[] }> };
  * same way against history (frozen when it was added) and since (out of
  * sample), side by side and never blended.
  */
-export default async function PrinciplesPage({ searchParams }: Props) {
+async function PrinciplesPage({ searchParams }: Props) {
   const sp = await searchParams;
   const claimParam = Array.isArray(sp.claim) ? sp.claim[0] : sp.claim;
   const [lib, briefs] = await Promise.all([readLibrary(claimParam), listBriefs()]);
@@ -146,3 +147,5 @@ export default async function PrinciplesPage({ searchParams }: Props) {
     </div>
   );
 }
+
+export default forReader(PrinciplesPage);
