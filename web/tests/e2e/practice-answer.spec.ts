@@ -107,6 +107,14 @@ test("a form sent again after a refusal keeps the whole reason, and is answered"
   await expect(page.getByTestId("practise-refused")).toContainText("Still to choose: 2-year Treasury yield.");
   await expect(reason).toHaveValue(typed);
   await expect(markets.nth(1).getByLabel(PICKS[1]!, { exact: true })).toBeChecked();
+  // Refused before the server knows which markets are asked: its reply names no pick, and they are still there.
+  const event = (id: string) => form.locator("input[name=event]").evaluate((i: HTMLInputElement, v) => { i.value = v; }, id);
+  await event("no-such-event");
+  await form.getByRole("button").click();
+  await expect(page.getByTestId("practise-refused")).toContainText("That event could not be found.");
+  await expect(reason).toHaveValue(typed);
+  for (const [i, p] of PICKS.entries()) if (i > 0) await expect(markets.nth(i).getByLabel(p, { exact: true })).toBeChecked();
+  await event("cpi-2026-02-25");
   await markets.first().getByLabel(PICKS[0]!, { exact: true }).check();
   const [sent] = await Promise.all([page.waitForRequest((r) => r.method() === "POST"), form.getByRole("button").click()]);
   expect((await sent.response())!.status()).toBe(200);

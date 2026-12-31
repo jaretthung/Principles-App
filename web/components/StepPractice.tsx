@@ -117,7 +117,10 @@ function Practice({ date, event, markets, here, flat, moved = true, held = null,
   }, [state, first, at]);
 
   if (state.status === "shown") return <Answer shown={state.shown} other={state.other} head={head} note={note} here={here} onAgain={onAgain} />;
-  const refused = state.status === "refused" ? state : null, typed = refused ?? before?.draft;
+  const refused = state.status === "refused" ? state : null;
+  // After a refusal the form is drawn from what it held, not from the reply: one made before the day's markets were read
+  // names no pick. On the server, for a form sent without this code, only the reply is there.
+  const typed = refused ? kept.get(at)?.draft ?? refused : before?.draft;
   return (
     <form ref={form} action={action} onChange={keepDraft} autoComplete="off" className="practise" aria-labelledby={`${id}-title`} data-testid="practise-form">
       <h2 id={`${id}-title`} ref={title} tabIndex={-1}>Name the usual moves</h2>
