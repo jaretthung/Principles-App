@@ -1,6 +1,8 @@
 "use client";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
 import { showUsual } from "@/app/days/[date]/practice/[event]/actions";
+import { LinkPending } from "@/components/LinkPending";
 import { SameRelease } from "@/components/SameRelease";
 import type { SameRelease as OtherReleaseDays } from "@/lib/same-release-shape";
 import { remembered } from "@/lib/page-memory";
@@ -45,6 +47,8 @@ type Props = {
   date: string; event: string; markets: AskedMarket[];
   /** The page's own address, which always asks. */
   here: string;
+  /** The event's address on its day. */
+  back: string;
   /** Whom the page is drawn for: an answer is found again only by its own reader. */
   who: string;
   /** "0.5": the part of a usual daily swing under which a move counts as little change, as the pack stores it. */
@@ -60,8 +64,8 @@ type Props = {
 /**
  * "Name the usual moves", both screens. The first asks; it is given the markets' names and nothing else, so the page's
  * source holds no answer. The second is the server's reply to the posted form, in place of it:
- * no control on it changes the answer once the usual direction is on screen: its links lead to an empty form and, last,
- * to other days. The form is a Server Action's, so it works without the page's code; nothing is stored in either case.
+ * no control on it changes the answer once the usual direction is on screen: its links lead to an empty form, to other
+ * days and, last, back to the event. The form is a Server Action's, so it works without the page's code; nothing is stored in either case.
  */
 export function StepPractice(props: Props) {
   const at = `${props.who} ${props.date} ${props.event}`;
@@ -69,7 +73,7 @@ export function StepPractice(props: Props) {
   return <Practice key={`${at} ${again}`} {...props} at={at} afresh={again > 0} onAgain={() => { kept.delete(at); setAgain(again + 1); }} />;
 }
 
-function Practice({ date, event, markets, here, flat, moved = true, held = null, note, at, afresh, onAgain }: Props & {
+function Practice({ date, event, markets, here, back, flat, moved = true, held = null, note, at, afresh, onAgain }: Props & {
   at: string;
   /** Emptied by its own link just now, so the focus goes to the form. */
   afresh: boolean;
@@ -116,7 +120,7 @@ function Practice({ date, event, markets, here, flat, moved = true, held = null,
     if (state.status === "refused") problem.current?.focus();
   }, [state, first, at]);
 
-  if (state.status === "shown") return <Answer shown={state.shown} other={state.other} head={head} note={note} here={here} onAgain={onAgain} />;
+  if (state.status === "shown") return <Answer shown={state.shown} other={state.other} head={head} note={note} here={here} back={back} onAgain={onAgain} />;
   const refused = state.status === "refused" ? state : null;
   // After a refusal the form is drawn from what it held, not from the reply: one made before the day's markets were read
   // names no pick. On the server, for a form sent without this code, only the reply is there.
@@ -154,8 +158,8 @@ function Practice({ date, event, markets, here, flat, moved = true, held = null,
 }
 
 /** Screen B, drawn from the reply alone. */
-export function Answer({ shown, other, head, note, here, onAgain }: {
-  shown: Shown; other: OtherReleaseDays | null; head: React.RefObject<HTMLHeadingElement | null>; note?: React.ReactNode; here: string; onAgain: () => void;
+export function Answer({ shown, other, head, note, here, back, onAgain }: {
+  shown: Shown; other: OtherReleaseDays | null; head: React.RefObject<HTMLHeadingElement | null>; note?: React.ReactNode; here: string; back: string; onAgain: () => void;
 }) {
   return (
     <div className="practise" data-testid="practise-answer">
@@ -223,6 +227,8 @@ export function Answer({ shown, other, head, note, here, onAgain }: {
         <p className="quiet-line">Your answer is not saved: {EMPTIES}</p>
       </div>
       {other && <SameRelease other={other} headingId="practise-again" again />}
+      {/* The page's first link once more: a long answer ends a screen or more below it. */}
+      <p><Link href={back} prefetch={false} data-testid="practise-back">Back to the event<LinkPending /></Link></p>
     </div>
   );
 }

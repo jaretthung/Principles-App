@@ -4,8 +4,8 @@ import { mediumDate } from "@/lib/format";
 import type { SameRelease as Days } from "@/lib/same-release-shape";
 
 /**
- * The other days the same release stood on, last on an event and last under the answer of "Name the usual moves"
- * (`again`). A date and the figure as printed, never what the markets did.
+ * The other days the same release stood on, last on an event and, under the answer of "Name the usual moves"
+ * (`again`), before the way back to the event. A date and the figure as printed, never what the markets did.
  */
 export function SameRelease({ other, headingId, again = false }: { other: Days; headingId: string; again?: boolean }) {
   if (other.state === "ok" && other.days.length === 0) return null;
