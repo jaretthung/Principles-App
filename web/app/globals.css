@@ -2001,7 +2001,7 @@ html:has(dialog.detail[open]) { overflow: hidden; }
 .detail__body h2 { font-size: max(1.25rem, min(var(--step-2), 14vw)); }
 .detail-card { border-top-width: 3px; }
 /* The card's gate, pinned at the sheet's foot while the explanation waits (practice mode): one bar, the same one, so
-   "Record your call to see why" and "Show the explanation" stay in reach anywhere in the card. The gate takes no box
+   "Name the cause first" and "Show the explanation" stay in reach anywhere in the card. The gate takes no box
    in the panel, so the bar sticks within the whole card, not just its own gate. It keeps its place in the flow, so
    pinned or not nothing moves. Gone once the card is revealed (the rules above hide it); never without JavaScript,
    where nothing is hidden. */
@@ -2022,10 +2022,13 @@ html[data-hide-why] dialog.detail:has(.detail-card > .why-gate:not([data-open]):
 dialog.detail { --gate-bar-room: 4.9rem; --head-room: 4.1rem; }
 /* On a phone held upright the bar's words take up to four lines in larger text, and there is the room for it. */
 @media (orientation: portrait) and (max-width: 26em) { dialog.detail { --gate-bar-room: 7rem; } }
+/* Held sideways in large text the two rows are under 3.5 and 3.8 rem high and little is left between them: with more room
+   asked for than they take, a control of two lines had no place that counts as clear, and the browser left it where it was. */
+@media (orientation: landscape) and (max-height: 15em) { dialog.detail { --gate-bar-room: 3.9rem; --head-room: 3.6rem; } }
 /* The row at the head scrolls away there (above). */
 @media (max-width: 19em) { dialog.detail { --head-room: 0.5rem; } }
-/* While the reader types the call, the bar is not pinned: on a phone it would sit on the keyboard. */
-html[data-hide-why] dialog.detail:has(.call__form :is(input, select, textarea):focus) .detail-card > .why-gate > .why-gate__bar {
+/* While the reader types the cause or the call, the bar is not pinned: on a phone it would sit on the keyboard. */
+html[data-hide-why] dialog.detail:has(:is(.call__form, .why-ask) :is(input, select, textarea):focus) .detail-card > .why-gate > .why-gate__bar {
   position: static;
   box-shadow: none;
 }
@@ -2124,6 +2127,21 @@ html[data-hide-why] dialog.detail:has(.call__form :is(input, select, textarea):f
 .call__refused { border-left: 4px solid var(--notice-rule); background: var(--notice); padding: var(--space-2) var(--space-3); font-weight: 600; }
 .call__refused .field__hint { font-weight: 400; }
 .call__saved { border-left: 4px solid var(--accent); padding: var(--space-2) var(--space-3); background: var(--surface); }
+
+/* Why do you think it moved? (components/NameCause.tsx): a box of one line that grows with the words. Only while the
+   card's answer is hidden, so the words can't be changed to fit it: data-revealed is set by the head script and by the
+   page's code. A long word breaks rather than widen the card. */
+.why-ask { display: none; }
+html[data-hide-why] .detail-card:not([data-revealed]) > .why-ask { display: grid; margin-top: var(--space-4); }
+.why-ask textarea { field-sizing: content; resize: vertical; }
+/* A browser brings the caret of a box of several lines clear, not the box: the sheet leaves the room the box's own top
+   needs under the row with Close, only while the box has the focus (above: room on the sheet moves the card). */
+dialog.detail:has(.why-ask textarea:focus) { scroll-padding-top: calc(var(--head-room) + 1rem); }
+.detail__body .why-ask textarea { scroll-margin-top: 0; }
+.why-wrote { border-left: 2px solid var(--rule-strong); padding-left: var(--space-3); margin-bottom: var(--space-4); }
+.why-wrote > * + * { margin-top: var(--space-1); }
+.why-wrote h4 { font-size: var(--step-0); font-weight: 650; margin: 0; }
+.why-wrote__words { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Practice mode (lib/hide-why.ts): the explanation waits for a call. The head script sets html[data-js] and, unless
    the reader turned it off, html[data-hide-why], before first paint. Hidden parts use display:none, so they are out of

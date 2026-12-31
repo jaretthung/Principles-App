@@ -126,7 +126,7 @@ test("a guest's card shows no call form, only the read-only line: by direct load
     const call = page.getByTestId("your-call");
     await expect(call.getByTestId("call-reader")).toHaveText("Making calls is for the app’s owner, so the form is switched off.");
     await expect(call.locator("fieldset.call__fields")).toHaveAttribute("disabled", "");
-    await expect(call.getByRole("button", { name: "Record my call" })).toHaveCount(0);
+    await expect(call.getByRole("button", { name: "Record my call", includeHidden: true })).toHaveCount(0);
     await expect(accountLine(page).getByTestId("guest-badge")).toBeVisible();
     await expectNoGuestAddress(page);
   };

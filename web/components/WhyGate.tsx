@@ -5,6 +5,7 @@ import { CALL_RECORDED, DAY_KEY, MARKED, REVEALED, cardsLeft, dayOpenOn, markLiv
 
 /**
  * What the bar offers while the explanation is hidden:
+ *  - "ask": the card asks why it moved (components/NameCause.tsx): the way to that box, beside the explanation;
  *  - "record": a call can be saved here, so both ways forward are equal buttons;
  *  - "decide": it can't (synthetic copy, an invited reader, a card with no single fund or stock),
  *    or it would be about now and not about the card's day, which is over, so the reader decides in their head, then
@@ -12,7 +13,7 @@ import { CALL_RECORDED, DAY_KEY, MARKED, REVEALED, cardsLeft, dayOpenOn, markLiv
  *  - "day": the day's own story, at the top of the day (none when code wrote it: it holds no cause);
  *  - "event": in an event's panel, why it mattered and how today's moves fit its chain, which wait with the day's story.
  */
-export type GateBar = "record" | "decide" | "day" | "event";
+export type GateBar = "ask" | "record" | "decide" | "day" | "event";
 
 const SHOW = "Show the explanation";
 const SHOW_REST = "Show the rest";
@@ -29,7 +30,7 @@ const SHOW_REST = "Show the rest";
  * When the reader opens it, focus moves to `focusId` (the "Why it moved"
  * heading), so they land on the answer they asked for.
  */
-export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true, over = false, dayCards = [], holds = "why", practise, noCause = false, className, children }: {
+export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true, over = false, askId, dayCards = [], holds = "why", practise, noCause = false, className, children }: {
   date: string;
   revealKey: string;
   /** The day's card ids, for the day's own story (DAY_KEY): it opens once all of them are open. */
@@ -47,6 +48,8 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
   bar?: GateBar;
   /** The heading to move focus to when the reader opens it. */
   focusId?: string;
+  /** The box that asks why it moved, for "Name the cause first". */
+  askId?: string;
   /** The call form's section, for "Record your call to see why". */
   callId?: string;
   /** The day bar: whether this reader can record a call at all, so it only promises what is true. */
@@ -96,10 +99,11 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
     <button type="button" className="button button--outline" data-testid="why-show" data-why-show="" data-why-focus={focusId}
       onClick={() => { asked.current = true; reveal(date, [revealKey]); }}>{noCause && bar !== "event" ? SHOW_REST : SHOW}</button>
   );
-  const toCall = () => {
-    const call = callId ? document.getElementById(callId) : null;
-    call?.scrollIntoView({ block: "start" });
-    call?.querySelector<HTMLElement>("input:not([type=hidden]):not(:disabled), select:not(:disabled)")?.focus({ preventScroll: true });
+  /** Down to a part of the card that takes an answer, and into its first field. */
+  const goTo = (partId?: string) => () => {
+    const part = partId ? document.getElementById(partId) : null;
+    part?.scrollIntoView({ block: "start" });
+    part?.querySelector<HTMLElement>("input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea")?.focus({ preventScroll: true });
   };
 
   // The derived rule, as a fact the reader can check: how many of the day's cards are still to open.
@@ -120,9 +124,15 @@ export function WhyGate({ date, revealKey, bar, focusId, callId, canCall = true,
       {bar === "decide" && <p className="why-gate__lead" data-testid="why-lead">Decide {over ? "why you think it moved" : "what you think happens next"}, then show {noCause ? "the rest" : "the explanation"}.</p>}
       {bar && (
         <div className="why-gate__bar" data-bar={bar} data-testid="why-bar">
+          {bar === "ask" && (
+            <>
+              <button type="button" className="button button--outline" data-testid="why-name" data-why-call={askId} onClick={goTo(askId)}>Name the cause first</button>
+              {show}
+            </>
+          )}
           {bar === "record" && (
             <>
-              <button type="button" className="button button--outline" data-testid="why-record" data-why-call={callId} onClick={toCall}>Record your call to see {noCause ? "more" : "why"}</button>
+              <button type="button" className="button button--outline" data-testid="why-record" data-why-call={callId} onClick={goTo(callId)}>Record your call to see {noCause ? "more" : "why"}</button>
               {show}
             </>
           )}

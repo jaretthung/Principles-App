@@ -12,6 +12,7 @@ import { PastCases } from "./PastCases";
 import { drawsHistory, marksOn, type CaseStudy } from "@/lib/past-cases";
 import { SplitBar } from "./SplitBar";
 import { Segments } from "./Segments";
+import { NameCause, WhatYouWrote } from "./NameCause";
 import { WrittenWhy } from "./WrittenBrief";
 import { YourCall, type YourCallProps } from "./YourCall";
 import { WhyGate } from "./WhyGate";
@@ -273,6 +274,9 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   const said = figureSaysIt(card);
   const whyId = `${id}-why`;
   const callId = `${id}-call`;
+  const askId = `${id}-ask`;
+  // The model looked for a cause here, so the reader is asked for one first; not where code wrote the brief or nothing is written yet.
+  const asks = !!written && !written.none;
   const line = causeLine(card, written?.card, withheld, written?.none, { named, date });
   const between = Boolean(pack || card.past_cases || card.similar_trigger || call);
   // How much of the move there is to explain comes before the guess, where the flag is the day's own move. An own-way
@@ -386,12 +390,14 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         </div>
       )}
 
-      {call && <div id={callId} className="card__call"><YourCall {...call} /></div>}
+      {asks && <NameCause key={`${date} ${askId}`} id={askId} date={date} cardId={cardId(card)} />}
+      {call && <div id={callId} className="card__call"><YourCall {...call} asked={asks} /></div>}
 
       {/* The answer. In practice mode its bar sits right under the call. */}
-      <WhyGate date={date} revealKey={cardId(card)} bar={canRecord && !call?.over ? "record" : "decide"} over={call?.over} noCause={!!written?.none} focusId={whyId} callId={callId}>
+      <WhyGate date={date} revealKey={cardId(card)} bar={asks ? "ask" : canRecord && !call?.over ? "record" : "decide"} askId={askId} over={call?.over} noCause={!!written?.none} focusId={whyId} callId={callId}>
         <section className="card__why" aria-labelledby={whyId} data-testid="card-why">
           <h3 id={whyId} className="card__why-head" tabIndex={-1}>Why it moved</h3>
+          {asks && <WhatYouWrote date={date} cardId={cardId(card)} found={written.card.basis !== "unexplained"} besides={(candidatesOf(card)?.items.length ?? 0) > 0} />}
           {written && (
             <p className="card__takeaway" data-testid="card-takeaway"><Segments segs={written.card.title} sources={written.sources} /></p>
           )}

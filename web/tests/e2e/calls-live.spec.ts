@@ -30,7 +30,8 @@ async function signIn(page: Page, from: string) {
 
 /**
  * Makes `date` the newest stored day for this sign-in, its next close still ahead (the stand-in's newest-<date>), and
- * opens one of its cards: every fixture day is long past, so on the live server each of them is over for a call.
+ * opens one of its cards: every fixture day is long past, so on the live server each of them is over for a call. Code
+ * wrote the brief of 2024-12-03, so its cards ask no cause and the bar offers the call.
  */
 async function openNewest(page: Page, date: string, card: string) {
   const r = await page.request.post(`${LIVE_MOCK}/mock/brief-scenario?name=newest-${date}`, auth(await accessToken(page)));
@@ -39,25 +40,34 @@ async function openNewest(page: Page, date: string, card: string) {
   // The page's code has run and nothing moves, so a test may measure at once.
   await expect(page.locator("dialog.detail:modal")).toHaveCount(1);
   await settled(page);
-  await expect(page.getByTestId("detail-panel").getByTestId("why-bar")).toHaveAttribute("data-bar", "record");
+  await expect(page.getByTestId("detail-panel").getByTestId("why-bar")).toHaveAttribute("data-bar", date === "2024-12-03" ? "record" : "ask");
 }
+
+/** On a day that is over the form is folded shut. */
+const openForm = (page: Page) => page.getByTestId("your-call").getByText("Make a call from now").click();
 
 test("a day that is over: the form says a call would be about now, and the bar offers the explanation alone; on a day that is not, the call's own start is said", async ({ page }) => {
   await signIn(page, "/days/2024-10-11?card=size-acn");
   const panel = page.getByTestId("detail-panel"), call = panel.getByTestId("your-call");
   await expect(call.getByTestId("call-ask")).toHaveText("This day is over. A call recorded now starts at the next market close, so it is about ACN from now, not from Oct 11, 2024.");
+  await expect(call.getByRole("group", { name: "ACN from now" })).toBeHidden();
+  await expectNoA11yViolations(page);
+  await openForm(page);
   await expect(call.getByRole("group", { name: "ACN from now" })).toBeVisible();
   await expect(call.getByTestId("call-base")).toHaveCount(0);
-  await expect(panel.getByTestId("why-bar")).toHaveAttribute("data-bar", "decide");
+  await expect(panel.getByTestId("why-bar")).toHaveAttribute("data-bar", "ask");
   await expect(panel.getByTestId("why-record")).toHaveCount(0);
-  await expect(panel.getByTestId("why-lead")).toHaveText("Decide why you think it moved, then show the explanation.");
+  await expect(panel.getByTestId("why-lead")).toHaveCount(0);
+  // In the form, so the bar is not pinned over part of it: a choice cut by the bar's edge reads as too small to press.
+  await call.getByRole("radio", { name: "Up" }).focus();
   await expectNoA11yViolations(page);
   // The newest fixture day is over too: its next close passed long ago, though no newer day is stored.
   await page.goto("/days/2024-12-03?card=own-way-hd");
   await expect(call.getByTestId("call-ask")).toContainText("This day is over.");
 
   await openNewest(page, "2024-10-11", "size-acn");
-  await expect(call.getByTestId("call-ask")).toHaveText("Before reading why: where does it go from here?");
+  await expect(call.getByTestId("call-ask")).toHaveText("Recording a call also shows the explanation.");
+  await expect(call.getByTestId("call-fold")).toHaveCount(0);
   await call.getByRole("radio", { name: "Up" }).check();
   await call.getByLabel("Reason, in a line").fill("Momentum");
   await call.getByRole("button", { name: "Record my call" }).click();
@@ -68,6 +78,7 @@ test("a call is recorded, said back in words, and listed under Your calls", asyn
   await signIn(page, "/days/2024-10-11?card=size-acn");
   const call = page.getByTestId("your-call");
   await expect(call.getByTestId("call-disabled")).toHaveCount(0);
+  await openForm(page);
 
   // Nothing chosen: the form says what is missing in its own words, and nothing is sent.
   await call.getByRole("button", { name: "Record my call" }).click();
@@ -111,13 +122,11 @@ test("with the explanation held back, recording a call opens that card's own, an
   await signIn(page, "/days/2024-10-11?card=size-acn");
   await openNewest(page, "2024-10-11", "size-acn");
   const panel = page.getByTestId("detail-panel");
-  // Practice mode is on at first, and a call can be recorded here, so the bar offers both.
+  // Practice mode is on at first, and the card asks why it moved: the bar leads there, or shows the explanation.
   await expect(panel.getByTestId("cause-candidates")).toBeHidden();
-  await expect(panel.getByTestId("why-bar")).toHaveAttribute("data-bar", "record");
+  await expect(panel.getByTestId("why-bar")).toHaveAttribute("data-bar", "ask");
   // The owner can record a call, so here the top line offers one.
   await expect(page.getByTestId("practice-on")).toHaveText("Practice mode is on: causes stay hidden until you make a call or choose to show them.", { useInnerText: true });
-  await panel.getByTestId("why-record").click();
-  await expect(panel.getByTestId("your-call").getByRole("radio", { name: "Up" })).toBeFocused();
   const call = panel.getByTestId("your-call");
   // The confirmation is a live status region from the start, so it is announced although focus moves on.
   await expect(call.getByTestId("call-status")).toHaveAttribute("role", "status");
@@ -139,12 +148,47 @@ test("with the explanation held back, recording a call opens that card's own, an
 test("the database's refusal is shown plainly, in its own words too", async ({ page }) => {
   await signIn(page, "/days/2024-10-11?card=size-acn");
   const call = page.getByTestId("your-call");
+  await openForm(page);
   await call.getByRole("radio", { name: "Down" }).check();
   await call.getByLabel("Reason, in a line").fill("Signed in, but not the owner");
   await call.getByRole("button", { name: "Record my call" }).click();
   const alert = call.getByRole("alert");
   await expect(alert).toContainText("The database refused this call: only the owner’s account can record calls.");
   await expect(alert).toContainText('new row violates row-level security policy for table "market_views"');
+});
+
+test("a refusal that comes back before the page's code runs is never behind the fold", async ({ page }) => {
+  // Sent by the browser itself, the call comes back as a new page, which the server drew with the form's answer in it.
+  await signIn(page, "/days/2024-10-11?card=size-acn");
+  await holdScripts(page);
+  await page.goto("/days/2024-10-11?card=size-acn", { waitUntil: "commit" });
+  const call = page.getByTestId("your-call");
+  await openForm(page);
+  await call.getByLabel("Reason, in a line").fill("Results beat");
+  await call.getByRole("button", { name: "Record my call" }).click();
+  await expect(call.getByText("Choose a direction.")).toBeVisible();
+  await expect(call.getByLabel("Reason, in a line")).toHaveValue("Results beat");
+  await expect(page.locator("dialog.detail:modal")).toHaveCount(0); // the page's code has not run
+});
+
+test("a call recorded with words in the box above it: they stand beside the cause, and are not in the call or any request", async ({ page }) => {
+  const WORD = "zqxmarked";
+  await signIn(page, "/days/2024-10-11?card=size-acn");
+  await openNewest(page, "2024-10-11", "size-acn");
+  const panel = page.getByTestId("detail-panel"), call = panel.getByTestId("your-call");
+  const sent: string[] = [];
+  page.on("request", (r) => sent.push(`${r.method()} ${r.url()} ${JSON.stringify(r.headers())} ${r.postData() ?? ""}`));
+  await panel.getByRole("textbox", { name: "Why do you think it moved?" }).fill(WORD);
+  await call.getByRole("radio", { name: "Up" }).check();
+  await call.getByLabel("Reason, in a line").fill("Momentum");
+  await call.getByRole("button", { name: "Record my call" }).click();
+  await expect(call.getByRole("status")).toContainText("Recorded: ACN up over 5 trading days.");
+  await expect(panel.getByRole("heading", { level: 3, name: "Why it moved" })).toBeFocused();
+  const echo = panel.getByTestId("what-you-wrote");
+  await expect(echo).toContainText(WORD);
+  await expect(echo).not.toContainText("Momentum"); // the call's reason is about what comes next
+  expect(sent.some((s) => s.startsWith("POST") && s.includes("Momentum"))).toBe(true);
+  expect(sent.filter((s) => s.includes(WORD))).toEqual([]);
 });
 
 test("typing begun before the page's code runs goes on into the same field after it runs", async ({ page }) => {
@@ -154,6 +198,7 @@ test("typing begun before the page's code runs goes on into the same field after
   await signIn(page, "/days/2024-10-11?card=size-acn");
   const release = await holdScripts(page);
   await page.goto("/days/2024-10-11?card=size-acn", { waitUntil: "commit" });
+  await openForm(page);
   const reason = page.getByTestId("your-call").getByLabel("Reason, in a line");
   await reason.click();
   await page.keyboard.type("Results beat");
@@ -195,8 +240,8 @@ test("the base rate by the form follows the horizon picked, moves nothing, and i
 });
 
 test("the pinned bar: Record your call takes the reader to the form, and while they are in it the bar is not pinned, with nothing moving", async ({ page }) => {
-  await signIn(page, "/days/2024-10-11?card=size-acn");
-  await openNewest(page, "2024-10-11", "size-acn");
+  await signIn(page, "/days/2024-12-03?card=volume-ktos");
+  await openNewest(page, "2024-12-03", "volume-ktos");
   const sheet = page.getByTestId("detail-panel");
   await settled(page);
   const bar = sheet.getByTestId("why-bar");
@@ -225,10 +270,10 @@ test("on a phone the pinned bar holds both ways forward, whole, in one row, and 
   await signIn(page, card);
   await expect(page.getByTestId("detail-panel")).toBeVisible();
   // The second day's brief was written by code, so its buttons promise no explanation, in words of their own.
-  const words = [[card, "Record your call to see why", "Show the explanation"], ["/days/2024-12-03?card=volume-ktos", "Record your call to see more", "Show the rest"]] as const;
+  const words = [[card, "Name the cause first", "Show the explanation"], ["/days/2024-12-03?card=volume-ktos", "Record your call to see more", "Show the rest"]] as const;
   for (const [[card, ...names], [width, height]] of words.flatMap((w) => ([[320, 568], [390, 844]] as const).map((size) => [w, size] as const))) {
     await page.setViewportSize({ width, height });
-    // Only a day that is not over offers the call in the bar.
+    // Only a day that is not over offers the call in the bar, and only where the card asks no cause.
     const [, day, id] = /^\/days\/([\d-]+)\?card=(.+)$/.exec(card)!;
     await openNewest(page, day!, id!);
     const buttons = names.map((name) => ({ name, whole: true, thumb: true, px: 14 }));
