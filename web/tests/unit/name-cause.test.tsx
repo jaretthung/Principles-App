@@ -63,7 +63,8 @@ describe("the question before the call", () => {
     for (const html of [code, unwritten]) {
       expect(html).not.toContain(ASK);
       expect(html).not.toContain(OPENS);
-      expect(html).toContain("Before reading why: where does it go from here?");
+      // Nothing is written on why, so the question does not speak of reading it.
+      expect(html).toContain("Before you read on: where does it go from here?");
     }
     expect(barOf(code)).toBe("|Record your call to see more|Show the rest|");
     expect(barOf(unwritten)).toBe("|Record your call to see more|Show the rest|");

@@ -2,7 +2,7 @@ import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
 import { LinkPending } from "@/components/LinkPending";
 import type { EventExplainer, EventExplainers } from "@/lib/types";
-import { dayBeside, delta, monthDay, num } from "@/lib/format";
+import { delta, monthDay, num, whenBeside } from "@/lib/format";
 import type { Called } from "@/lib/names";
 import {
   DIRECTION_WORDS, NO_EVENTS_TEXT, capFirst, eventHref, headlineOutcome, headlineRow, heldBackMovesText, moveText, readEvent, rowState,
@@ -18,15 +18,8 @@ import { PrinciplesGate } from "./WhyGate";
 import { Term } from "@/components/Term";
 import { RowsTable } from "./RowsTable";
 
-/**
- * When it came out. The list holds what the page's session reacted to, so results of the evening before stand in it:
- * those say their day, or "after the close" would read as this day's. A later day is left unsaid, as it was.
- */
-function whenIn(e: EventExplainer, date: string): string {
-  const when = e.when?.trim() || null, day = /^\d{4}-\d{2}-\d{2}/.exec(e.date ?? "")?.[0];
-  if (!day || day >= date) return when ?? "time not given";
-  return when ? `${when} on ${dayBeside(day, date)}` : `${dayBeside(day, date)}, time not given`;
-}
+/** When it came out. The list holds what the page's session reacted to, so results of the evening before stand in it. */
+const whenIn = (e: EventExplainer, date: string) => whenBeside(e.when?.trim() || null, e.date, date);
 
 /**
  * Events today: each event that moved prices today, what came out and how it

@@ -1,6 +1,8 @@
+import { Fragment } from "react";
 import { hrefFor } from "@/lib/entities";
 import Link from "next/link";
 import { LinkPending } from "@/components/LinkPending";
+import { EventLink } from "@/components/EventLink";
 import type { BriefStatus, Card, EventExplainer, NewsCoverage } from "@/lib/types";
 import { COUNTED_DAYS, DRIVER_FIT_DAYS, cardAnchor, cardId, cardName, describe, flagIsOf, relationOf, subjectName, typeset } from "@/lib/describe";
 import { num, rarity, z, type Rarity } from "@/lib/format";
@@ -29,7 +31,7 @@ import { WhyLink } from "@/components/WhyLink";
 import { caveatOf } from "@/lib/glossary";
 import { Beside, LatelyFacts, OtherMarkets } from "@/components/CardFacts";
 import { beside, breadthOf, cardSpans, type FactsPack } from "@/lib/card-facts";
-import { CLOCK_ONLY, FIVE_MINUTES, cameOut, movedAt, movedSoFar } from "@/lib/when-moved";
+import { CLOCK_ONLY, FIVE_MINUTES, cameOut, movedAt, movedSoFar, type NamedLine } from "@/lib/when-moved";
 import { spyGapText } from "@/lib/benchmark";
 import { cardIs, namedOn, type Named } from "@/lib/names";
 import type { OtherDays as OtherDaysRead } from "@/lib/stock-cards";
@@ -175,7 +177,9 @@ export function CardTile({ card, rank, written, withheld = false, date, at, news
  * When in the day the move came, and what came out between the two closes (lib/when-moved.ts). A card timed again from
  * bars published after the brief (lib/retime.ts) says that later timing, dated, in place of the pack's own.
  */
-function WhenMoved({ card, pack, retime, at }: { card: Card; pack?: FactsPack; retime?: Retime | null; at: string }) {
+function WhenMoved({ card, pack, retime, date, at, events }: {
+  card: Card; pack?: FactsPack; retime?: Retime | null; date: string; at: string; events: readonly EventExplainer[];
+}) {
   if (retime?.outcome === "never_served") {
     return <p className="card__later" data-testid="card-retime" data-outcome="never_served">{neverServedText(retime)}</p>;
   }
@@ -184,6 +188,16 @@ function WhenMoved({ card, pack, retime, at }: { card: Card; pack?: FactsPack; r
   if (!moved) return null;
   const out = moved.timed && pack ? cameOut(pack) : null;
   const soFar = movedSoFar(card, later ? retime!.timing : card.timing, pack);
+  // Each release's name opens its panel, where it has one.
+  const line = ({ before, named }: NamedLine, testId: string) => (
+    <p data-testid={testId}>
+      {before}
+      {named.map(({ e, name, after }, i) => (
+        <Fragment key={i}>{i > 0 && "; "}<EventLink e={e} events={events} date={date} at={at}>{name}</EventLink>{after}</Fragment>
+      ))}
+      {named.length > 0 && "."}
+    </p>
+  );
   return (
     <div className="card__timing" data-testid="card-timing">
       {later && retime ? (
@@ -205,8 +219,8 @@ function WhenMoved({ card, pack, retime, at }: { card: Card; pack?: FactsPack; r
       )}
       {moved.timed && (
         <>
-          {out?.releases && <p data-testid="timing-releases">{out.releases}</p>}
-          {out?.untimed && <p data-testid="timing-untimed">{out.untimed}</p>}
+          {out?.releases && line(out.releases, "timing-releases")}
+          {out?.untimed && line(out.untimed, "timing-untimed")}
           {out?.results && (
             <p data-testid="timing-results">
               {out.results.before}
@@ -376,7 +390,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
         )}
         {/* After the cause, which stays on a small phone's first screen: when the move came is what to hold the cause against. */}
         {usualLink}
-        <WhenMoved card={card} pack={pack} retime={retime} at={at} />
+        <WhenMoved card={card} pack={pack} retime={retime} date={date} at={at} events={events} />
       </section>
 
       {splitFirst && split}

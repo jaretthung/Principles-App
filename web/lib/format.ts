@@ -292,6 +292,16 @@ export function dayBeside(iso: string, page: string): string {
   return iso.slice(0, 4) === page.slice(0, 4) ? monthDay(iso) : mediumDate(iso);
 }
 
+/**
+ * When something came out, on another day's page: with its day where that is before the page's ("after the close on
+ * Nov 23"), or "after the close" would read as this day's. A later day is left unsaid.
+ */
+export function whenBeside(when: string | null, date: string | null | undefined, page: string): string {
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(date ?? "")?.[0];
+  if (!day || day >= page.slice(0, 10)) return when ?? "time not given";
+  return when ? `${when} on ${dayBeside(day, page)}` : `${dayBeside(day, page)}, time not given`;
+}
+
 /** "a", "a and b", "a, b and c". */
 export function andList(items: string[]): string {
   if (items.length <= 1) return items.join("");

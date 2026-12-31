@@ -360,6 +360,16 @@ test("a card says when in the day it moved, before the call, and leads to that d
   await timing.getByRole("link", { name: "Events and reactions" }).click();
   await at(page, `${PATH}?ref=events`);
   await expect(panel(page).getByTestId("reaction-same-close")).toHaveCount(1);
+  // The eight stand under the words the card used, with the release; what came after the close is apart.
+  await expect(panel(page).getByRole("list", { name: "Between the last close and this one" }).getByRole("listitem")).toHaveCount(9);
+  await expect(panel(page).getByRole("list", { name: "After this day’s close" }).getByRole("listitem")).toHaveCount(4);
+  await page.goBack();
+  await at(page, TXN);
+  await expect(timing).toBeVisible();
+  // The release's name opens the release, and Back brings the card.
+  await timing.getByRole("link", { name: /^Industrial Production/ }).click();
+  await at(page, `${PATH}?event=industrial-production-2026-11-24`);
+  await expect(panel(page).getByRole("heading", { level: 2, name: "Industrial production", exact: true })).toBeFocused();
   await page.goBack();
   await at(page, TXN);
   await expect(timing).toBeVisible();
