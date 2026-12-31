@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { recordFrames } from "./frame-record";
 import { openCases } from "./folds";
 import { holdScripts } from "./hold-scripts";
@@ -322,8 +322,6 @@ test("Next card tapped before the page's code runs, too: Close shows the day, an
   await expect(page).toHaveURL(lists ? /\/days$/ : /\?card=own-way-xlv$/);
 });
 
-// Without every sign that the day is right behind it, a card's page load is the start of its walk, and Close puts the
-// day in its place: going back from there would leave the app, or do nothing.
 // Reached by a link inside the site, not by its address: the router was there before the day, and heard Back first. The
 // count of cards behind was then one too many, and Close went past the day.
 test("on a day reached inside the site: Next card, Back, Close shows the day, and one Back leaves it; the same after another day's card", async ({ page }, { project }) => {
@@ -363,6 +361,8 @@ test("on a day reached inside the site: Next card, Back, Close shows the day, an
   await expect(page).toHaveURL(/\/days$/);
 });
 
+// Without every sign that the day is right behind it, a card's page load is the start of its walk, and Close puts the
+// day in its place: going back from there would leave the app, or do nothing.
 test("a card's address opened from elsewhere: Close shows the day, and Back goes to the page before", async ({ page }) => {
   await page.goto("/days");
   await page.goto("/days/2023-12-19?card=own-way-xlv");
@@ -400,4 +400,61 @@ test("a card opened early where the browser withholds the referrer: Close still 
   await page.getByTestId("detail-close").click();
   await expect(sheet(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/days\/2023-12-19$/);
+});
+
+// The history, the kept page and the scrolling are each engine's own. One window: a phone's, where a card is longest.
+test("Back to a card finds it where the reader left it, by a source and by another day's card; a reload starts at its top", async ({ page }, { project }) => {
+  test.skip(!["mobile-320", "webkit-320"].includes(project.name), "one window size");
+  await page.route("https://example.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>A story</title><h1>A story</h1>" }));
+  // Where the card stands and what has the focus, once two frames have been drawn.
+  const stands = () => page.evaluate(() => new Promise<{ top: number; on: string | null }>((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const d = document.querySelector("dialog.detail:modal"), a = document.activeElement;
+    done({ top: d ? Math.round(d.scrollTop) : -1, on: a?.getAttribute("href") ?? a?.id ?? null });
+  }))));
+  /** Out by a link near the card's foot, and Back. */
+  const outAndBack = async (link: Locator, there: () => Promise<void>) => {
+    await link.evaluate((a) => a.scrollIntoView({ block: "center", behavior: "instant" }));
+    const { top } = await stands(), href = await link.getAttribute("href");
+    expect(top).toBeGreaterThan(500);
+    await link.click();
+    await there();
+    await page.goBack();
+    await expect(modal(page)).toHaveCount(1);
+    await expect.poll(stands, "the card's place, and the link left by").toEqual({ top, on: href });
+  };
+
+  // Practice mode, the explanation opened: it opens again only once the page's code has run, so the card is short at first.
+  await page.goto("/days/2023-12-19?card=own-way-smh");
+  await expect(modal(page)).toHaveCount(1);
+  await sheet(page).getByTestId("why-show").click();
+  await page.evaluate(() => {
+    const w = window as unknown as { kept?: boolean };
+    window.addEventListener("pageshow", (e) => { w.kept = e.persisted; });
+  });
+  await outAndBack(sheet(page).locator('a[href^="https://example.com/"]:visible').last(), async () => { await expect(page.getByRole("heading", { name: "A story" })).toBeVisible(); });
+  const kept = await page.evaluate(() => (window as unknown as { kept?: boolean }).kept === true);
+  console.log(`Back from a source, ${project.name}: ${kept ? "the page was kept whole" : "the page was loaded again"}`);
+  // A page kept whole draws no card anew. Where this browser keeps none, it is told that it did: the card at its top, and
+  // the same event a kept page gets.
+  const { top, on } = await stands();
+  await sheet(page).evaluate((d) => { d.scrollTop = 0; window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); });
+  await expect.poll(stands, "the place, on a page kept whole").toEqual({ top, on });
+  // From here it is the reader's: what they scroll to stays.
+  await sheet(page).evaluate((d) => { d.scrollTop = 200; });
+  await page.waitForTimeout(1200);
+  expect((await stands()).top).toBe(200);
+  await page.reload();
+  await expect(modal(page)).toHaveCount(1);
+  await expect(page.locator("#panel-title")).toBeFocused();
+  await page.waitForTimeout(1200);
+  expect((await stands()).top).toBe(0);
+
+  await page.goto("/days/2024-12-03?card=streak-jnj-200d");
+  await expect(modal(page)).toHaveCount(1);
+  await sheet(page).getByTestId("why-show").click();
+  await outAndBack(sheet(page).locator('a[href^="/days/2024-07-16?card="]:visible').last(), async () => {
+    await expect(page).toHaveURL(/2024-07-16\?card=/);
+    await expect(modal(page)).toHaveCount(1);
+    expect((await stands()).top).toBe(0);
+  });
 });

@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { panelHistory } from "@/lib/panel-history";
+import { placeHere, putBack } from "@/lib/panel-place";
 
 /**
  * A card's or a reference section's detail, over the day page: a side
@@ -58,8 +59,25 @@ export function DetailPanel({
     // Known limit: a reader who scrolled back to the very top before the code ran is taken to the place.
     const hash = location.hash.slice(1);
     if (hash && at === 0) document.getElementById(decodeURIComponent(hash))?.scrollIntoView();
+    // Come back to by Back or Forward, it stands where the reader left it by a link in it (lib/panel-place.ts), unless
+    // they have already begun on it.
+    const place = at === 0 && !theirs && !reading ? placeHere() : null;
+    const heading = () => document.getElementById("panel-title");
+    let stop = place ? putBack(d, place, heading) : undefined;
+    // A page the browser kept whole and brings back draws no panel anew. WebKit puts the panel to its top just after it
+    // has said so, so the place waits a frame.
+    const kept = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      stop?.();
+      const frame = requestAnimationFrame(() => {
+        const p = placeHere(true);
+        stop = p ? putBack(d, p, heading) : undefined;
+      });
+      stop = () => cancelAnimationFrame(frame);
+    };
+    window.addEventListener("pageshow", kept);
     // Otherwise the heading takes the focus, not the first link: a reader starts at the top.
-    const focus = () => (theirs ?? document.getElementById("panel-title"))?.focus({ preventScroll: true });
+    const focus = () => (theirs ?? heading())?.focus({ preventScroll: true });
     // showModal gave the first link the focus, and WebKit (Safari) then queues a scroll to whatever holds the focus when
     // that runs, preventScroll or not. If that were the heading, a scrolled sheet would go back to its top. So there the
     // heading waits for the queue: the scroll finds the first link, which is always in view, and moves nothing.
@@ -68,8 +86,9 @@ export function DetailPanel({
     // In development only, where React can run this twice, a scrolled sheet's heading never gets the focus: the second
     // run finds the first link holding it and takes that for the reader's own.
     let later: ReturnType<typeof setTimeout> | undefined;
+    // A panel put back to its place already gives the focus itself, in the same way.
     if (theirs || d.scrollTop === 0) focus();
-    else {
+    else if (!place) {
       const given = document.activeElement;
       later = setTimeout(() => { if (document.activeElement === given) focus(); }, 0);
     }
@@ -77,6 +96,8 @@ export function DetailPanel({
     if (reading) reading.showPopover({ source: d.querySelector<HTMLElement>(`.term-pop[popovertarget="${reading.id}"]`) ?? undefined });
     return () => {
       clearTimeout(later);
+      stop?.();
+      window.removeEventListener("pageshow", kept);
       // Back to the tile that opened it, or on to where a link led, once the page shows without the panel.
       const on = leadsTo.current;
       if (!on && !returnTo) return;
