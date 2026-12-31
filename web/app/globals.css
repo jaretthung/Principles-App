@@ -2157,7 +2157,7 @@ dialog.detail:has(.why-ask textarea:focus) { scroll-padding-top: calc(var(--head
 .why-again { display: none; }
 html[data-hide-why] .why-again { display: block; }
 html[data-hide-why]:not([data-live]) .why-again { visibility: hidden; }
-.card__why > .why-again { margin-top: var(--space-5); }
+.why-again { margin-top: var(--space-5); }
 /* The way on, at the foot of a card, once every card of the day is open (components/LastCard.tsx). */
 .card__last { margin-top: var(--space-5); }
 .why-wrote { border-left: 2px solid var(--rule-strong); padding-left: var(--space-3); margin-bottom: var(--space-4); }

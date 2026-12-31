@@ -203,6 +203,17 @@ describe("on the page", () => {
     expect(list(html)).toContain('href="/days/2024-07-16?card=volume-jnj"');
   });
 
+  it("the way back is the end of the card: nothing the explanation opened stands after it", async () => {
+    // With related moves and a split after the explanation; the split alone; related moves alone; neither.
+    for (const [date, id, after] of [["2024-12-03", "volume-ktos", ["members", "split"]], ["2024-12-03", "streak-jnj-200d", ["split"]], ["2024-10-11", "size-acn", ["members"]], ["2024-10-11", "size-intc", []]] as const) {
+      const html = await draw(date, id), start = html.indexOf('data-testid="card-why"'), again = html.indexOf('data-testid="why-again"');
+      const card = html.slice(start, again);
+      expect([/class="members"/.test(card) && "members", /class="evidence/.test(card) && "split"].filter(Boolean), id).toEqual(after);
+      const rest = html.slice(html.indexOf(">", again) + 1, html.indexOf("</article>", again)).replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+      expect(rest, id).toMatch(/^\|Practise this card again\|Hides [^|]+\|$/);
+    }
+  });
+
   it("nothing where there is no other day; a line where they could not be read; the way to all of them only past five", async () => {
     expect(list(await draw("2024-10-11", "size-intc"))).toBeNull();
     store.read = async () => { throw new Error("down"); };

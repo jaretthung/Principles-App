@@ -112,8 +112,8 @@ describe("how to use the reader's words", () => {
 });
 
 describe("the way back", () => {
-  it("ends Why it moved, and says before the press what it does and what it leaves", () => {
-    const line = (html: string) => /Practise this card again<\/button><p[^>]*>([^<]*)<\/p><\/div><\/section>/.exec(html)?.[1];
+  it("ends the card, and says before the press what it does and what it leaves", () => {
+    const line = (html: string) => /Practise this card again<\/button><p[^>]*>([^<]*)<\/p><\/div>(?:<\/div>)+<\/article>/.exec(html)?.[1];
     expect(line(draw("2024-10-11", "size-acn"))).toBe("Hides this explanation again. Calls you recorded stay.");
     expect(line(draw("2024-10-11", "size-acn", { readerOnly: true }))).toBe("Hides this explanation again.");
     expect(line(draw("2024-12-03", "volume-ktos", null))).toBe("Hides the rest of this card again.");

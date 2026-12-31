@@ -16,7 +16,7 @@ export const againLine = ({ noCause, words, records, story }: { noCause: boolean
 ].filter(Boolean).join(" ");
 
 /**
- * The end of "Why it moved", in practice mode: puts the card back to before it was opened, and the reader at its top.
+ * The end of a card, in practice mode: puts the card back to before it was opened, and the reader at its top.
  * Nothing recorded is touched. The day's story stays only where the reader showed it by its own button.
  */
 export function PractiseAgain({ date, cardId, noCause, records }: {
