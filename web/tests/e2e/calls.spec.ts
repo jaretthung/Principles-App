@@ -18,6 +18,9 @@ test("a card's panel goes move, history, your call, then why and the evidence; h
   const call = panel.getByTestId("your-call");
   await expect(call.getByRole("heading", { level: 3, name: "Your call" })).toBeVisible();
   await expect(call.getByTestId("call-disabled")).toContainText("Calls are recorded only on the live site");
+  // The day is over: a call from now is folded away, for a reader who can't record one too.
+  await expect(call.getByRole("radio", { name: "Up" })).toBeHidden();
+  await call.getByText("Make a call from now").click();
   await expect(call.getByRole("radio", { name: "Up" })).toBeDisabled();
   await expect(call.getByRole("button", { name: "Record my call" })).toBeDisabled();
   await expect(call.getByTestId("call-fixed")).toHaveText("A recorded call can’t be edited or deleted. To change your mind, record a new one.");
@@ -25,14 +28,14 @@ test("a card's panel goes move, history, your call, then why and the evidence; h
   const order = await page.evaluate(() => {
     const all = [...document.querySelectorAll("dialog *")];
     const at = (sel: string) => all.indexOf(document.querySelector(`dialog ${sel}`)!);
-    return ["[data-testid=card-numbers]", "[data-testid=card-history]", "[data-testid=your-call]", "[data-testid=why-gate]", "[data-testid=why-gate-more]"].map(at);
+    return ["[data-testid=card-numbers]", "[data-testid=card-history]", "[data-testid=why-ask]", "[data-testid=your-call]", "[data-testid=why-gate]", "[data-testid=why-gate-more]"].map(at);
   });
   expect(order.every((i) => i >= 0)).toBe(true);
   expect([...order].sort((a, b) => a - b)).toEqual(order);
-  // No call can be saved here, so the bar asks the reader to decide, then offers the explanation.
-  await expect(panel.getByTestId("why-bar")).toHaveAttribute("data-bar", "decide");
-  await expect(panel.getByTestId("why-lead")).toHaveText("Decide why you think it moved, then show the explanation.");
-  await expect(panel.getByTestId("why-lead")).toBeVisible();
+  // The question comes before the form, and the bar leads to it or shows the explanation: no second sentence asks.
+  await expect(panel.getByTestId("why-bar")).toHaveAttribute("data-bar", "ask");
+  await expect(panel.getByRole("textbox", { name: "Why do you think it moved?" })).toBeVisible();
+  await expect(panel.getByTestId("why-lead")).toHaveCount(0);
   await expect(panel.getByTestId("why-record")).toHaveCount(0);
   await expectNoA11yViolations(page);
 });
@@ -41,6 +44,7 @@ test("a day that is over says so in the form and gives no figure for a call; the
   await page.goto("/days/2024-10-11?card=size-acn");
   const call = page.getByTestId("your-call");
   await expect(call.getByTestId("call-ask")).toHaveText("This day is over.");
+  await call.getByText("Make a call from now").click();
   await expect(call.getByRole("group", { name: "ACN from now" })).toBeVisible();
   await expect(call.getByTestId("call-base")).toHaveCount(0);
   // What followed days like it is still told, in its own section above.
@@ -55,12 +59,14 @@ test("a day that is over says so in the form and gives no figure for a call; the
 test("the benchmark field shows only for a call against one; a pair card offers only that", async ({ page }) => {
   await page.goto("/days/2024-10-11?card=size-acn");
   const call = page.getByTestId("your-call");
+  await call.getByText("Make a call from now").click();
   await expect(call.getByLabel("Benchmark", { exact: true })).toBeHidden();
   await expect(call.getByRole("radio", { name: "Up" })).toBeVisible();
 
   const pair = await firstCardId(page, "2024-07-16");
   await page.goto(`/days/2024-07-16?card=${pair}`);
   const pairCall = page.getByTestId("your-call");
+  await pairCall.getByText("Make a call from now").click();
   await expect(pairCall.getByRole("group", { name: "SPY from now" }).getByRole("radio")).toHaveCount(2);
   await expect(pairCall.getByRole("radio", { name: "Up" })).toHaveCount(0);
   await expect(pairCall.getByLabel("Benchmark", { exact: true })).toHaveValue("TLT");

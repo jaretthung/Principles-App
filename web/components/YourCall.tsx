@@ -39,6 +39,8 @@ export interface YourCallProps {
   startsAt?: { date: string; close: string } | null;
   /** The card's day is over (lib/calls.ts, dayIsOver): a call recorded now is about now, not about that day. */
   over?: boolean;
+  /** The card first asks why it moved (components/NameCause.tsx), so the form says what recording does, not what to ask oneself. */
+  asked?: boolean;
   /** Funds to suggest as a benchmark. */
   benchmarks: string[];
   /** False on the synthetic copy: the form shows, disabled, with a note. */
@@ -61,11 +63,25 @@ const DIRECTION_TEXT = [
 ] as const;
 
 /**
+ * On a day that is over a call is about now, not about the card's day: the form is folded shut, so the card asks one
+ * question. Open once it has an answer to show: a refusal of a call sent before the page's code ran is never behind it.
+ */
+function FromNow({ over, open, children }: { over: boolean; open: boolean; children: React.ReactNode }) {
+  if (!over) return children;
+  return (
+    <details className="fold" data-testid="call-fold" open={open || undefined}>
+      <summary>Make a call from now</summary>
+      {children}
+    </details>
+  );
+}
+
+/**
  * Your call: before reading why, say where it goes next. A server-rendered
  * form posting to a Server Action, so it works without JavaScript; the
  * database decides whether it is kept.
  */
-export function YourCall({ date, cardId, target, startsAt, over = false, benchmarks, enabled, readerOnly = false, base: known = null }: YourCallProps) {
+export function YourCall({ date, cardId, target, startsAt, over = false, asked = false, benchmarks, enabled, readerOnly = false, base: known = null }: YourCallProps) {
   const { instruments } = target;
   // What followed days like the card's answers a call made on that day, not one that starts now: it stays above, in its own section.
   const base = over ? null : known;
@@ -106,14 +122,18 @@ export function YourCall({ date, cardId, target, startsAt, over = false, benchma
   const described = (k: keyof typeof errors, hint?: string) =>
     [hint, errors[k] ? `${id}-${k}-error` : null].filter(Boolean).join(" ") || undefined;
 
+  const canRecord = enabled && !readerOnly;
+  const opens = asked && canRecord ? "Recording a call also shows the explanation." : null;
+
   return (
     <section className="call" aria-labelledby={`${id}-title`} data-testid="your-call">
       <h3 id={`${id}-title`}>Your call</h3>
-      <p className="quiet-line" data-testid="call-ask">
-        {!over ? "Before reading why: where does it go from here?"
-          : <>This day is over.{enabled && !readerOnly && <> A call recorded now starts at the next market close, so it is about{" "}
-            {instruments.join(" or ")} from now, not from {mediumDate(date)}.</>}</>}
-      </p>
+      {over ? (
+        <p className="quiet-line" data-testid="call-ask">
+          This day is over.{canRecord && <> A call recorded now starts at the next market close, so it is about{" "}
+            {instruments.join(" or ")} from now, not from {mediumDate(date)}.</>}
+        </p>
+      ) : (opens || !asked) && <p className="quiet-line" data-testid="call-ask">{opens ?? "Before reading why: where does it go from here?"}</p>}
       <div className="call__practice"><PracticeSwitch /></div>
       {readerOnly ? (
         <p className="call__off" data-testid="call-reader">
@@ -124,6 +144,8 @@ export function YourCall({ date, cardId, target, startsAt, over = false, benchma
           Calls are recorded only on the live site. This copy shows synthetic data, so the form is switched off.
         </p>
       )}
+      <FromNow over={over} open={state.status !== "idle"}>
+      {over && opens && <p className="quiet-line">{opens}</p>}
       <form action={action} className="call__form" noValidate>
         <fieldset className="call__fields" disabled={!enabled || readerOnly || pending}>
           <legend className="visually-hidden">Your call</legend>
@@ -209,6 +231,7 @@ export function YourCall({ date, cardId, target, startsAt, over = false, benchma
         </fieldset>
 
       </form>
+      </FromNow>
 
       {/* role=status from the first render, so the confirmation is announced although focus then moves to "Why it moved". */}
       <div role="status" aria-live="polite" className="call__status" data-testid="call-status">

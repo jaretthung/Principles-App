@@ -28,11 +28,12 @@ export const DAY_KEY = "day";
  *    story (DAY_KEY) opens on its own Show or once every card of the day ([data-day-cards]) is open, which also marks
  *    the day data-day-open, and each "N of M cards still to …" count ([data-why-left]) says how many are not;
  *  - until the page's code takes over (html[data-live], set by WhyGate and PracticeSwitch on mount), answers primary
- *    clicks (and the click a key press on a button makes) on "Show the explanation" (data-why-show), "Record your
- *    call to see why" (data-why-call) and the practice switch (data-practice-switch) itself. All three are buttons,
- *    and React answers a button with a modifier key held the same as without, so this does too. So a bundle that
- *    never loads (network, a blocker) never leaves a cause out of reach behind a dead button. The same goes for a
- *    card's link down to its "Why it moved" (data-why-jump), except with a modifier key: that is a new tab.
+ *    clicks (and the click a key press on a button makes) on "Show the explanation" (data-why-show), "Name the
+ *    cause first" and "Record your call to see why" (data-why-call: the part of the card to go to) and the practice
+ *    switch (data-practice-switch) itself. All are buttons, and React answers a button with a modifier key held the
+ *    same as without, so this does too. So a bundle that never loads (network, a blocker) never leaves a cause out of
+ *    reach behind a dead button. The same goes for a card's link down to its "Why it moved" (data-why-jump), except
+ *    with a modifier key: that is a new tab.
  *  - a part that is asked again each time ([data-why-once], a principle's answers) opens for this page only: nothing is
  *    written to storage.
  * It writes the same storage as reveal() and setHideWhy(), so the page's code reads the same state when it arrives.
@@ -125,7 +126,7 @@ export function bootPractice(HIDE: string, OFF: string, ON: string, REV: string,
       var call = document.getElementById(t.getAttribute("data-why-call"));
       if (call) {
         call.scrollIntoView({ block: "start" });
-        var input: any = call.querySelector("input:not([type=hidden]):not(:disabled), select:not(:disabled)");
+        var input: any = call.querySelector("input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea");
         if (input) input.focus({ preventScroll: true });
       }
       return;

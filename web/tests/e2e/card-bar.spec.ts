@@ -7,30 +7,51 @@ import { settled } from "./settled";
 // the sentence that asks the reader to decide stands in its place in the card. In both engines, at its own widths.
 const PHONES = [[320, 568], [390, 844]] as const;
 const CARD = "/days/2024-10-11?card=size-acn";
+// Code wrote this day's brief, so its cards ask no cause: the sentence stands there, and the bar holds one button.
+const BY_CODE = "/days/2024-12-03?card=volume-ktos";
 // A release's panel (3109) and one under "More about the day" (3122, playwright.config.ts): the same sheet, with no bar at the foot.
 const OTHERS = ["http://localhost:3109/days/2023-12-19?event=cpi-2026-02-25", "http://localhost:3122/days/2026-11-24?ref=sectors"];
 const sheet = (page: Page) => page.getByTestId("detail-panel");
-const LEAD = "Decide why you think it moved, then show the explanation.";
+const LEAD = "Decide what you think happens next, then show the rest.";
 
 test.beforeEach(({}, info) => {
   test.skip(!["desktop", "webkit"].includes(info.project.name), "sets its own widths, 320 and 390");
 });
 
-async function open(page: Page, [width, height]: readonly [number, number]) {
+async function open(page: Page, [width, height]: readonly [number, number], card = CARD) {
   await page.setViewportSize({ width, height });
-  await page.goto(CARD);
+  await page.goto(card);
   await settled(page);
 }
 
-test("the pinned bar is one row with its button whole, and grows only with the reader's text", async ({ page }) => {
-  for (const phone of PHONES) {
-    await open(page, phone);
-    const button = { name: "Show the explanation", whole: true, thumb: true, px: 14 };
-    expect(await barOf(page), `${phone}`).toEqual({ height: expect.any(Number), rows: 1, buttons: [button], sideways: 0 });
-    expect((await barOf(page)).height, `${phone}`).toBeLessThanOrEqual(64);
+test("the pinned bar is one row with its buttons whole, and grows only with the reader's text", async ({ page }) => {
+  for (const phone of PHONES) for (const [card, names] of [[CARD, ["Name the cause first", "Show the explanation"]], [BY_CODE, ["Show the rest"]]] as const) {
+    const at = `${phone}, ${card}`;
+    await open(page, phone, card);
+    const buttons = names.map((name) => ({ name, whole: true, thumb: true, px: 14 }));
+    expect(await barOf(page), at).toEqual({ height: expect.any(Number), rows: 1, buttons, sideways: 0 });
+    expect((await barOf(page)).height, at).toBeLessThanOrEqual(64);
     await largeText(page);
-    expect(await barOf(page), `${phone}, large text`).toEqual({ height: expect.any(Number), rows: 1, buttons: [{ ...button, px: 28 }], sideways: 0 });
+    expect(await barOf(page), `${at}, large text`).toEqual({ height: expect.any(Number), rows: names.length, buttons: buttons.map((b) => ({ ...b, px: 28 })), sideways: 0 });
   }
+});
+
+// The question (components/NameCause.tsx): the button is the way to it from anywhere in the card.
+test("Name the cause first takes the reader to its box, clear of the row with Close and of the bar", async ({ page }) => {
+  await page.goto(CARD);
+  await settled(page);
+  await sheet(page).getByTestId("why-name").click();
+  const box = sheet(page).getByRole("textbox", { name: "Why do you think it moved?" });
+  await expect(box).toBeFocused();
+  await page.waitForTimeout(100); // Safari's engine scrolls just after the focus
+  // The label too, not only the box: it is what the reader is asked.
+  await expect.poll(() => belowClose(page, '[data-testid="why-ask"] label')).toBeGreaterThanOrEqual(0);
+  const bar = () => sheet(page).getByTestId("why-bar").evaluate((e) => getComputedStyle(e).position);
+  expect(await bar(), "while the reader types").toBe("static");
+  expect(await sheet(page).evaluate((d) => {
+    const at = d.querySelector('[data-testid="why-ask"] textarea')!.getBoundingClientRect(), bar = d.querySelector('[data-testid="why-bar"]')!.getBoundingClientRect();
+    return at.bottom <= innerHeight && (bar.top >= at.bottom || bar.bottom <= at.top);
+  })).toBe(true);
 });
 
 test("nothing that takes the focus is under the bar, forwards or backwards, in large text too", async ({ page }) => {
@@ -115,7 +136,7 @@ test("the sheet's top row holds Previous, Next and Close: one row, and in large 
 // A card with nothing to make a call on is drawn in tests/unit/card-bar.test.tsx: no fixture day has one.
 test("the sentence stands after Your call and before the bar", async ({ page }) => {
   for (const phone of PHONES) {
-    await open(page, phone);
+    await open(page, phone, BY_CODE);
     const lead = sheet(page).getByTestId("why-lead");
     await expect(lead).toHaveText(LEAD);
     await lead.scrollIntoViewIfNeeded();
@@ -130,10 +151,14 @@ test("the sentence stands after Your call and before the bar", async ({ page }) 
   }
 });
 
-test("the sentence goes with the bar: shown, shown before, practice mode off", async ({ page }) => {
-  const both = async (visible: boolean, when: string) => {
-    for (const id of ["why-lead", "why-bar"]) await expect(sheet(page).getByTestId(id), `${id}, ${when}`).toBeVisible({ visible });
+test("the question goes with the bar, as the sentence does: shown, shown before, practice mode off", async ({ page }) => {
+  const both = async (visible: boolean, when: string, first = "why-ask") => {
+    for (const id of [first, "why-bar"]) await expect(sheet(page).getByTestId(id), `${id}, ${when}`).toBeVisible({ visible });
   };
+  await open(page, PHONES[0], BY_CODE);
+  await both(true, "the sentence", "why-lead");
+  await sheet(page).getByTestId("why-show").click();
+  await both(false, "the sentence, shown", "why-lead");
   await open(page, PHONES[0]);
   await both(true, "at first");
   await sheet(page).getByTestId("why-show").click();
@@ -155,10 +180,12 @@ test("the sentence goes with the bar: shown, shown before, practice mode off", a
 
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
-  test("neither the sentence nor the bar shows, since nothing is hidden", async ({ page }) => {
-    await page.goto(CARD);
-    await expect(sheet(page).getByTestId("card-why")).toBeVisible();
-    await expect(sheet(page).getByTestId("why-lead")).toBeHidden();
-    await expect(sheet(page).getByTestId("why-bar")).toBeHidden();
+  test("neither the question, the sentence nor the bar shows, since nothing is hidden", async ({ page }) => {
+    for (const [card, first] of [[CARD, "why-ask"], [BY_CODE, "why-lead"]] as const) {
+      await page.goto(card);
+      await expect(sheet(page).getByTestId("card-why")).toBeVisible();
+      await expect(sheet(page).getByTestId(first)).toBeHidden();
+      await expect(sheet(page).getByTestId("why-bar")).toBeHidden();
+    }
   });
 });

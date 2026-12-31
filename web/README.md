@@ -185,8 +185,18 @@ close". A call is never edited or deleted, and the form says so before it is
 sent. A day is over once a newer day is stored or the close its calls would
 have started at has passed (`lib/calls.ts`, `dayIsOver`). On its cards the form
 says that a call recorded now is about now, leaves out what followed days like
-that one (it stays in its own section above), and the bar offers the
-explanation alone, under a line that asks why it moved.
+that one (it stays in its own section above), and is folded shut under "Make a
+call from now"; it opens by itself only to show an answer (a refusal).
+
+- **"Why do you think it moved?"** (`components/NameCause.tsx`) stands before the
+  call while the card's explanation is hidden, on cards whose cause the model
+  looked for: not where code wrote the brief, nor where nothing is written yet
+  or it is held back. The pinned bar offers "Name the cause first" beside "Show
+  the explanation". Once the explanation shows, by a call or on request, the
+  box is gone and the reader's words stand under "Why it moved" as "What you
+  wrote". They are never judged, scored, sent or saved: the box has no name and
+  stands outside the form, and the words live in the page's memory, by day and
+  card, until a reload.
 
 - **What a call can be about** follows the card's check
   (`callTargetOf`, from analyst/schema/principles_and_views.md, "For the
@@ -800,9 +810,15 @@ npm run e2e
   row, and the rarity badge only on the rare days.
 
   For "Your call" on the synthetic copy (`calls.spec.ts`): the form shows,
-  switched off, above the explanation; a pair card offers only a call against
+  switched off, above the explanation, and folded away on a day that is over;
+  a pair card offers only a call against
   the other fund; hiding the explanation hides the cause lines and the day's
   cause until "Show it", for that card only.
+
+  For "Why do you think it moved?" (`name-cause.spec.ts`): the words are shown
+  back under the cause as typed, on that card only, with what is typed before
+  the page's code runs; a marked word is in no request, address or store, and a
+  reload forgets it.
 
   For the fund-index check, one fixture day per state (`benchmark.spec.ts`):
   - a gap today is a compact notice above the cards
