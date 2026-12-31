@@ -98,8 +98,8 @@
 //   POST /mock/read-delay?ms=N  for the caller's sign-in only, each of its /rest/v1 answers waits N ms (0 to 5000)
 //                          before it is made, as a slow database would; other sign-ins are not slowed.
 //   POST /mock/brief-scenario?name=N  for the caller's sign-in only, what the briefs table answers instead:
-//                          list-fails: every day-list read (a select with the verdict: alias) answers 500 57014, a
-//                            statement timeout; the newest-day, one-day and pack-hash reads answer as usual;
+//                          newer-fails, older-fails: the read of the next stored day after a date, or of the last before
+//                            it, answers 500 57014, a statement timeout; every other read answers as usual;
 //                          cards-fail: the read of a day's card ids and tickers answers the same 500, every other as usual;
 //                          cards-hang: that read is never answered, every other as usual;
 //                          events-fail, events-hang: the same two, for the read of the days one release stood on;
@@ -190,7 +190,7 @@ const morningReads = new Map(); // access token -> { morning_briefs, briefs, bri
 const allReads = new Map(); // access token -> [{ at, method, path, query }] (GET /mock/reads)
 const readDelay = new Map(); // access token -> ms (POST /mock/read-delay)
 const noCalls = new Set(); // access tokens whose GET market_views answers no calls (POST /mock/calls-scenario)
-const briefScenario = new Map(); // access token -> "list-fails" | "cards-fail" | "cards-hang" | "events-fail" | "events-hang" | "release-again" | "no-strip" | "newest-<date>" (POST /mock/brief-scenario)
+const briefScenario = new Map(); // access token -> "newer-fails" | "older-fails" | "cards-fail" | "cards-hang" | "events-fail" | "events-hang" | "release-again" | "no-strip" | "newest-<date>" (POST /mock/brief-scenario)
 const readsOf = (t) => morningReads.get(t) ?? morningReads.set(t, { morning_briefs: 0, briefs: 0, briefs_selects: [] }).get(t);
 const countRead = (t, table) => { readsOf(t)[table] += 1; };
 
@@ -328,8 +328,8 @@ createServer(async (req, res) => {
   }
   if (req.method === "POST" && path === "/mock/brief-scenario") {
     const name = url.searchParams.get("name");
-    if (!tokens.has(bearer(req)) || !(["list-fails", "cards-fail", "cards-hang", "events-fail", "events-hang", "release-again", "no-strip", "none"].includes(name) || briefs.some((b) => name === `newest-${b.date}`))) {
-      return send(res, 400, { message: "a signed-in caller and name: list-fails, cards-fail, cards-hang, events-fail, events-hang, release-again, no-strip, newest- and a stored day, or none" });
+    if (!tokens.has(bearer(req)) || !(["newer-fails", "older-fails", "cards-fail", "cards-hang", "events-fail", "events-hang", "release-again", "no-strip", "none"].includes(name) || briefs.some((b) => name === `newest-${b.date}`))) {
+      return send(res, 400, { message: "a signed-in caller and name: newer-fails, older-fails, cards-fail, cards-hang, events-fail, events-hang, release-again, no-strip, newest- and a stored day, or none" });
     }
     if (name === "none") briefScenario.delete(bearer(req));
     else briefScenario.set(bearer(req), name);
@@ -450,7 +450,8 @@ createServer(async (req, res) => {
     const asked = url.searchParams.get("select") ?? "";
     if (scenario === "events-hang" && asked.includes("->outcome")) return;
     if (scenario === "cards-hang" && asked.includes("data_pack->cards->")) return;
-    if ((scenario === "list-fails" && asked.includes("verdict:")) || (scenario === "cards-fail" && asked.includes("data_pack->cards->"))
+    const date = url.searchParams.get("date");
+    if ((scenario === "newer-fails" && date?.startsWith("gt.")) || (scenario === "older-fails" && date?.startsWith("lt.")) || (scenario === "cards-fail" && asked.includes("data_pack->cards->"))
       || (scenario === "events-fail" && asked.includes("->outcome"))) {
       return send(res, 500, { code: "57014", message: "canceling statement due to statement timeout", details: null, hint: null });
     }
@@ -473,9 +474,14 @@ createServer(async (req, res) => {
         return w ? { ...r, rendered: w.rendered ?? null, validator: w.validator ?? null } : r;
       });
     }
-    rows = rows.sort((a, b) => b.date.localeCompare(a.date));
-    const date = url.searchParams.get("date");
-    if (date) rows = rows.filter((b) => (date.startsWith("neq.") ? `neq.${b.date}` !== date : `eq.${b.date}` === date));
+    const oldestFirst = url.searchParams.get("order") === "date.asc";
+    rows = rows.sort((a, b) => (oldestFirst ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date)));
+    if (date) {
+      const [, op, day] = /^(eq|neq|gt|lt)\.(\d{4}-\d\d-\d\d)$/.exec(date) ?? [];
+      if (!op) return send(res, 400, { code: "22007", message: `invalid input syntax for type date: "${date}"`, details: null, hint: null });
+      const keeps = { eq: (d) => d === day, neq: (d) => d !== day, gt: (d) => d > day, lt: (d) => d < day }[op];
+      rows = rows.filter((b) => keeps(b.date));
+    }
     // The days whose cards hold one ticker (lib/briefs.ts briefCardsOf): JSON containment, one object with a ticker.
     const holds = url.searchParams.get("data_pack->cards");
     if (holds) {

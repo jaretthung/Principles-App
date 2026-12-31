@@ -13,7 +13,7 @@ vi.mock("@/lib/boards-read", () => ({
   readIndustries: async () => read.industries,
   readLibrary: async () => read.library,
 }));
-vi.mock("@/lib/briefs", () => ({ listBriefs: async () => [], briefCardRefs: async () => [] }));
+vi.mock("@/lib/briefs", () => ({ listBriefDates: async () => [], briefCardRefs: async () => [] }));
 vi.mock("@/components/PanelLinks", () => ({ PanelLinks: () => null })); // a client hook with no router here
 
 const text = (html: string) => withoutPopovers(html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();

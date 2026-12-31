@@ -123,7 +123,7 @@ export function CardTile({ card, rank, written, withheld = false, date, at, news
         <span className="chip">{card.label}</span>
       </div>
       <h3 id={`${id}-title`} className="tile__name">
-        <Link className="tile__link" href={cardHref(date, card, at)} scroll={false} data-panel-link="">{name}<LinkPending /></Link>
+        <Link className="tile__link" href={cardHref(date, card, at)} scroll={false} prefetch={false} data-panel-link="">{name}<LinkPending /></Link>
       </h3>
       {is?.name && <p className="tile__called" data-testid="tile-called">{is.name}</p>}
       {is?.what && <p className="tile__is" data-testid="tile-is">{is.what}</p>}
@@ -207,7 +207,7 @@ function WhenMoved({ card, pack, retime, at }: { card: Card; pack?: FactsPack; r
           {out?.results && (
             <p data-testid="timing-results">
               {out.results.before}
-              <Link href={`${at}?ref=events`} scroll={false} data-panel-link="">Events and reactions<LinkPending /></Link>
+              <Link href={`${at}?ref=events`} scroll={false} prefetch={false} data-panel-link="">Events and reactions<LinkPending /></Link>
               {out.results.after}
             </p>
           )}

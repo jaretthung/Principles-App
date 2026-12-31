@@ -85,7 +85,7 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
           return (
             <li key={e.id} className="event-row" data-state={state} data-testid="event-row" data-event={e.id}>
               <p className="event-row__head">
-                <Link id={`event-${e.id}`} className="event-row__name" href={eventHref(date, e, at)} scroll={false} data-panel-link="">{e.name}<LinkPending /></Link>
+                <Link id={`event-${e.id}`} className="event-row__name" href={eventHref(date, e, at)} scroll={false} prefetch={false} data-panel-link="">{e.name}<LinkPending /></Link>
                 {" "}
                 <span className="event-row__when">
                   {"· "}{e.when ?? "time not given"}

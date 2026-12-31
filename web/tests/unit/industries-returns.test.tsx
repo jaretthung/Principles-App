@@ -20,7 +20,7 @@ vi.mock("@/lib/boards-read", async () => {
   const { date } = (await import("@/fixtures/industries.json")).default.industry_board[0]!;
   return { readIndustries: async () => ({ state: "ok", value: { date, board: read.board } }) };
 });
-vi.mock("@/lib/briefs", () => ({ listBriefs: async () => [], briefCardRefs: async () => [] }));
+vi.mock("@/lib/briefs", () => ({ listBriefDates: async () => [], briefCardRefs: async () => [] }));
 
 const board = ind.industry_board[0]!.board as unknown as IndustryBoard;
 const v1 = boardV1 as unknown as IndustryBoard;

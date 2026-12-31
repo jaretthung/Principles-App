@@ -6,7 +6,8 @@ import { STEP_MS, withCleanup, within } from "./steps";
 // Live mode on 3117, against the second stand-in (MOCK_BOARDS=1 on 3132), which logs every /rest/v1 request per
 // sign-in (GET /mock/reads) and can slow that sign-in's reads (POST /mock/read-delay). Unit 8a: a link waiting on the
 // server is underlined in the accent colour (components/LinkPending.tsx) after 120 ms, until the new page paints, and it
-// costs no read: the counts below are those measured on 12-10 before the mark existed.
+// costs no read: the counts below are those measured on 12-10 before the mark existed, but for Today's, one more since
+// the day list it read became two reads of one date each (lib/briefs.ts neighbours).
 
 /**
  * From the next click on: each frame's time after the click, whether the link shows its pending mark, whether `content`
@@ -53,7 +54,7 @@ const DAYS = '.site-nav a[href="/days"]';
 test("a slow click marks the clicked link after 120 ms, and drops the mark when the page paints", async ({ page }) => {
   await signIn(page, "/morning");
   const token = await accessToken(page);
-  await readDelay(page, token, 150); // Today's nine reads, about 1.2 s
+  await readDelay(page, token, 150); // Today's ten reads, five trips, about 0.75 s
   await withCleanup(async () => {
     await record(page, TODAY, '[data-testid="day-top"]');
     await page.locator(TODAY).click();
@@ -134,7 +135,7 @@ test("a tile whose card is slow to come is marked, on its name; pressing another
   await page.goto("/days/2024-10-11");
   const tiles = page.locator("article.tile a.tile__link");
   await codeHolds(tiles.nth(1));
-  await readDelay(page, token, 300); // a card's reads, about 2 s
+  await readDelay(page, token, 450); // a card's reads, four trips, about 2 s
   await withCleanup(async () => {
     /** The tiles whose names carry the mark's line now. */
     const marked = () => tiles.evaluateAll((all) => all.flatMap((a, i) => (getComputedStyle(a).textDecorationThickness === "3px" ? [i] : [])));
@@ -175,7 +176,7 @@ test("the mark costs no read: a /morning view's background reads and each click'
 
     // Each click: the reads its own request made, up to the end of its response (none from a prefetch: those are held
     // until the count is taken), and none after it.
-    for (const [link, content, want] of [[TODAY, '[data-testid="day-top"]', 9], [DAYS, ".days-page h1", 2]] as const) {
+    for (const [link, content, want] of [[TODAY, '[data-testid="day-top"]', 10], [DAYS, ".days-page h1", 2]] as const) {
       await page.goto("/morning");
       r = await clickReads(page, token, link, content);
       expect(r.length, `reads of the click on ${link}`).toBe(want);

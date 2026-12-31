@@ -96,20 +96,24 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   // The other days the open card's stock had one: a read only where a card is open, started here so it runs beside the
   // rest, given up on after a second (lib/stock-cards.ts). It never rejects.
   const otherRead = openCard >= 0 ? otherDays(pack.cards[openCard]!.ticker, date) : null;
-  // The same for the open event: the other days its release stood on (lib/same-release.ts). It never rejects.
+  // The research on its past cases, and its own later timing, if any, for this pack only: read for the card on screen
+  // alone, started here with the rest and awaited below; a failed or missing read is no note.
+  const studiesRead = openCard >= 0 ? readCaseStudies(pack.cards[openCard]!.past_cases?.items ?? []) : null;
+  const retimeRead = openCard >= 0 ? readCardRetime(date, brief.pack_hash, cardId(pack.cards[openCard]!)) : null;
+  // The other days the open event's release stood on, as for the card's stock (lib/same-release.ts). It never rejects.
   const eventParam = cardParam ? undefined : one(sp.event);
   const openEvent = isEventId(eventParam) ? explainers?.items.find((e) => e.id === eventParam) : undefined;
   const releaseRead = openEvent && explainers ? sameRelease(openEvent, explainers.items, date, "event") : null;
   // The page's three other reads need only the brief, not each other, so they start together here and each is awaited
-  // where it is used, in the order they were always awaited: the board's drivers, the day list, the library. Each read
-  // is the same one, under the same condition, as when they ran one after the other (unit 8b). The day list is the only
-  // one that can fail the page, and still does so at its own await; the other two never reject (boards-read's
+  // where it is used, in the order they were always awaited: the board's drivers, the days either side, the library. Each
+  // read is under the same condition as when they ran one after the other (unit 8b). The days either side are the only
+  // one that can fail the page, and still do so at their own await; the other two never reject (boards-read's
   // guarded()). The handler below is a separate, discarded one: it only marks a failure as handled if the page fails
   // first and leaves a read unawaited. Every await below sees the read's own promise, so a failure still surfaces there.
   const driversRead = strip ? industryDrivers() : null;
   const navRead = neighbours(date);
   const libraryRead = hasRelease ? readLibrary() : null;
-  for (const p of [driversRead, navRead, libraryRead]) p?.catch(() => {});
+  for (const p of [driversRead, navRead, libraryRead, studiesRead, retimeRead]) p?.catch(() => {});
   // dayOffer never rejects (lib/tutor/day-offer.ts); the same discarded handler anyway, so a page that fails first
   // leaves no unhandled rejection whatever dayOffer becomes.
   tutorOffer.catch(() => {});
@@ -171,10 +175,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   };
   // What the open card's call can be about.
   const openTarget = openCard >= 0 ? callTargetOf(pack.cards[openCard]!.check, pack.cards[openCard]!.lead.subject) : null;
-  // The open card's past cases, researched later: read only for the card on screen.
-  const studies = await readCaseStudies(openCard >= 0 ? pack.cards[openCard]!.past_cases?.items ?? [] : []);
-  // Its later timing, if any, for this pack only; a failed or missing read is no note.
-  const retime = openCard >= 0 ? await readCardRetime(date, brief.pack_hash, cardId(pack.cards[openCard]!)) : null;
+  const studies = studiesRead ? await studiesRead : undefined;
+  const retime = await retimeRead;
   // The board's tickers are read only for a panel whose names link to it: no board read on any other view.
   const sections = referenceSections(pack, date, refParam && FUND_LINK_SECTIONS.has(refParam) ? await industryTickers() : new Set<string>());
   const openRef = refParam ? sections.find((s) => s.id === refParam) : undefined;
@@ -254,7 +256,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
       {pack.event_explainers?.error && (pack.events_today ?? []).length > 0 && (
         <p className="quiet-line events-none" data-testid="events-unexplained">
           This day’s scheduled events could not be explained. They are listed under{" "}
-          <Link href={`${dayHref}?ref=events`} scroll={false} data-panel-link="">Events<LinkPending /></Link>.
+          <Link href={`${dayHref}?ref=events`} scroll={false} prefetch={false} data-panel-link="">Events<LinkPending /></Link>.
         </p>
       )}
 

@@ -17,7 +17,7 @@ import { mediumDate, num } from "@/lib/format";
 vi.mock("server-only", () => ({}));
 const read = vi.hoisted(() => ({ industries: null as unknown }));
 vi.mock("@/lib/boards-read", () => ({ BRIEF_DAYS: 10, readIndustries: async () => read.industries }));
-vi.mock("@/lib/briefs", () => ({ listBriefs: async () => [], briefCardRefs: async () => [] }));
+vi.mock("@/lib/briefs", () => ({ listBriefDates: async () => [], briefCardRefs: async () => [] }));
 vi.mock("@/components/PanelLinks", () => ({ PanelLinks: () => null }));
 
 const DAY = "2024-12-03";

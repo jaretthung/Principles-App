@@ -16,7 +16,7 @@ export function SectionNav({ links }: { links: { href: string; label: string }[]
             {l.href.startsWith("#") ? (
               <a href={l.href}>{l.label}</a>
             ) : (
-              <Link href={l.href} scroll={false} data-panel-link="">{l.label}<LinkPending /></Link>
+              <Link href={l.href} scroll={false} prefetch={false} data-panel-link="">{l.label}<LinkPending /></Link>
             )}
           </li>
         ))}
