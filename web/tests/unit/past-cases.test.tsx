@@ -10,7 +10,7 @@ import type { Card, PastCase, PastCases as Cases, PriceHistory } from "@/lib/typ
 import {
   CAUSE_STATE_TEXT, PLOT, caseKey, causeState, drawsHistory, endOf, eventLine, fundLine, moveLine, outcomeLines, outcomeWords, pathOf,
   casesLine, relationText, scaleFor, selectedIndex, sessionText, tickText, valueText, whenText, historyScale, logTicks, historyPath,
-  markerCaseKey, marksOn, ofLatest, shareText, citedText, researchedCause, researchedLine, type CaseStudy,
+  markerCaseKey, marksOn, ofLatest, shareText, citedText, researchedCause, researchedLine, SEARCH_STARTS, UNDER_THE_START, type CaseStudy,
 } from "@/lib/past-cases";
 import { CASE_STUDY_SELECT, selectRow } from "@/lib/case-studies";
 import { APART_DAYS, SimilarTrigger } from "@/components/SimilarTrigger";
@@ -365,11 +365,55 @@ describe("past cases: the section", () => {
     expect(text(render(cper, undefined, "2024-05-07"))).toContain("Only 7 trading days so far, so the chart’s line stops there.");
   });
 
-  it("with no cases, the pack's note in words", () => {
-    const none = cardOn("2024-05-07", "streak-axp").past_cases!;
-    const html = render(none, undefined, "2024-05-07");
-    expect(text(html)).toMatch(/Today.s move is under 2 usual daily swings: no similar-move base\./);
-    expect(html).not.toContain("past-cases-chart");
+  describe("with no cases", () => {
+    const shown = (date: string, id: string, over: object = {}, ticker?: string | null) => {
+      const card = cardOn(date, id);
+      const cases = { ...card.past_cases!, ...over } as NonNullable<Card["past_cases"]>;
+      const html = renderToStaticMarkup(
+        <PastCases cases={cases} date={date} headingId="h" ticker={ticker === undefined ? card.ticker : ticker} />);
+      expect(html).not.toContain("past-cases-chart");
+      return text(/data-testid="past-cases-note">(.*?)<\/p>/.exec(html)![1]!);
+    };
+    const none = (size: string) =>
+      `None shown. The search goes by the size of the day’s price move and starts from about 2 usual daily swings; ${size}`;
+
+    it("a day under the search's start says what the search goes by, where it starts, and the card's own size", () => {
+      expect(shown("2024-05-07", "streak-axp")).toBe(none("AXP’s was 1.3 that day."));
+      expect(shown("2024-12-03", "streak-jnj-200d")).toBe(none("JNJ’s was 0.1 that day."));
+      // A fall has no sign here, and a size that prints as nothing is not none.
+      expect(shown("2024-12-03", "volume-xlre")).toBe(none("XLRE’s was 0.4 that day."));
+      expect(shown("2024-12-03", "volume-ktos")).toBe(none("KTOS’s was under 0.1 that day."));
+    });
+
+    it("a size that prints as the start itself is just under it: the search reads a finer figure than the one stored", () => {
+      expect(shown("2024-10-11", "streak-pep-200d")).toBe(none("PEP’s was just under that."));
+      const today = cardOn("2024-05-07", "streak-axp").past_cases!.today;
+      const at = (v: number) => ({ today: { ...today, swings: today.swings.map((s, i) => (today.offsets[i] === 0 ? v : s)) } });
+      expect(shown("2024-05-07", "streak-axp", at(1.94))).toBe(none("AXP’s was 1.9 that day."));
+      for (const v of [1.96, 2.04, -2.3]) expect(shown("2024-05-07", "streak-axp", at(v)), String(v)).toBe(none("AXP’s was just under that."));
+    });
+
+    it("any other stored note, or no stored size for the day, stays as stored", () => {
+      const stored = "Today's move is under 2 usual daily swings: no similar-move base.";
+      const today = cardOn("2024-05-07", "streak-axp").past_cases!.today;
+      expect(shown("2024-05-07", "streak-axp", { note: "no earlier day moved as far in the same direction" }))
+        .toBe("No earlier day moved as far in the same direction.");
+      expect(shown("2024-05-07", "streak-axp", { note: "today's move is under 3 usual daily swings: no similar-move base" }))
+        .toBe("Today's move is under 3 usual daily swings: no similar-move base.");
+      expect(shown("2024-05-07", "streak-axp", { today: { ...today, swings: today.swings.map(() => null) } })).toBe(stored);
+      expect(shown("2024-05-07", "streak-axp", { today: { ...today, offsets: today.offsets.map((o) => o - 1) } })).toBe(stored);
+      expect(shown("2024-05-07", "streak-axp", { today: undefined })).toBe(stored);
+      expect(shown("2024-05-07", "streak-axp", {}, null)).toBe(stored);
+      expect(shown("2024-05-07", "streak-axp", { note: null })).toBe("No similar past days were found.");
+    });
+
+    it("the sentence it answers, and the 2 in it, are the analyst's own", () => {
+      const src = readFileSync(new URL("../../../analyst/src/mca/stats/past_cases.py", import.meta.url), "utf8");
+      const start = /^MIN_TODAY = (\d+(?:\.\d+)?) /m.exec(src)![1]!;
+      const note = /note = \(f"(today's move is under \{MIN_TODAY:g\} [^"]+)"/.exec(src)![1]!;
+      expect(note.replace("{MIN_TODAY:g}", String(Number(start)))).toBe(UNDER_THE_START);
+      expect(Number(start)).toBe(SEARCH_STARTS);
+    });
   });
 
   it("each research state, from the fixture rows: only a passed, unwithdrawn record shows any of its text", () => {

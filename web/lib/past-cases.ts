@@ -5,10 +5,10 @@
  * Pure: the words for every state, and the chart's geometry, so the unit
  * tests read them directly and the server renders the chart with no script.
  */
-import type { CaseEarnings, CaseEvent, CaseWindow, PastCase, PriceHistory } from "./types";
+import type { CaseEarnings, CaseEvent, CaseWindow, PastCase, PastCases, PriceHistory } from "./types";
 import { CAUSE_TYPES, type Basis, type CauseType, type Segment, type WrittenSource } from "./written";
 import { NA, delta, dollars, longDate, mediumDate, movedBy, num, pct } from "./format";
-import { ITS_SWING, ONE_DAY_SWING, movedTimesText, timesText } from "./swings";
+import { ITS_SWING, ONE_DAY_SWING, movedTimesText, sizeText, timesText } from "./swings";
 
 /** A case's id in the URL (?case=): ticker and day, e.g. "TXN-2018-01-24". */
 export const caseKey = (c: Pick<PastCase, "ticker" | "date">) => `${c.ticker}-${c.date}`;
@@ -49,6 +49,30 @@ export function casesLine(items: Pick<PastCase, "relation">[], ticker: string | 
   }
   const others = held ? `its large ${theirs === 1 ? "holding" : "holdings"}` : theirs === 1 ? "another stock" : "other stocks";
   return `${head} ${like}: ${own} of ${itself} and ${theirs} of ${others}.`;
+}
+
+/**
+ * The least size the search starts from, in usual daily swings, and what the pack stores when the day's move is under
+ * it: MIN_TODAY and for_card's note, analyst/src/mca/stats/past_cases.py:62 and :458. A unit test reads both there.
+ */
+export const SEARCH_STARTS = 2;
+export const UNDER_THE_START = `today's move is under ${SEARCH_STARTS} usual daily swings: no similar-move base`;
+
+/**
+ * Why no past day is listed, where the reason is that the day's own price move was too small to search from: a card can
+ * be here for its volume or a streak, and the stored note does not say what the search goes by. Null for any other
+ * stored note and where the day's size is not stored: those are shown as stored.
+ *
+ * "About": the search reads a finer figure (_Series.z, taken from the median move) than the size stored here (window(),
+ * counted from zero, two decimals), so near the start the two can differ. A size that prints as the start or more is
+ * said to be just under it.
+ */
+export function noneLine(cases: Pick<PastCases, "note" | "today">, ticker: string | null | undefined): string | null {
+  if (cases.note !== UNDER_THE_START || !ticker) return null;
+  const size = cases.today?.swings?.[cases.today.offsets.indexOf(0)];
+  if (typeof size !== "number" || !Number.isFinite(size)) return null;
+  const its = Number(num(Math.abs(size), 1)) >= SEARCH_STARTS ? "just under that" : `${sizeText(size)} that day`;
+  return `None shown. The search goes by the size of the day’s price move and starts from about ${SEARCH_STARTS} usual daily swings; ${ticker}’s was ${its}.`;
 }
 
 /** How far back the event data reaches: an older case with no event is "not known", never "none". */

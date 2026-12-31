@@ -1,7 +1,7 @@
 import type { CaseWindow, PastCase, PastCases as Cases, PriceHistory as History } from "@/lib/types";
 import { delta, mediumDate } from "@/lib/format";
 import {
-  PLOT, caseKey, caseTitle, casesLine, causeState, drawsHistory, endOf, eventLine, fundLine, moveLine,
+  PLOT, caseKey, caseTitle, casesLine, causeState, drawsHistory, endOf, eventLine, fundLine, moveLine, noneLine,
   outcomeLines, outcomeWords, pathOf, relationText, scaleFor, selectedIndex, sessionText, tickText, valueText,
   type CaseStudy, type Scale, type Unit,
 } from "@/lib/past-cases";
@@ -63,7 +63,9 @@ export function PastCases({ cases, date, headingId, caseParam, studies, history,
     return (
       <section className="evidence past-cases" aria-labelledby={headingId} data-testid="past-cases">
         <h3 id={headingId}>Similar past days</h3>
-        <p className="quiet-line" data-testid="past-cases-note">{failed(cases) ? PAST_CASES_FAILED : sentence(cases.note ?? "No similar past days were found")}</p>
+        <p className="quiet-line" data-testid="past-cases-note">
+          {failed(cases) ? PAST_CASES_FAILED : noneLine(cases, ticker) ?? sentence(cases.note ?? "No similar past days were found")}
+        </p>
         {ruleBlock}
       </section>
     );

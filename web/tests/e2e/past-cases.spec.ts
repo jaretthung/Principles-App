@@ -169,7 +169,8 @@ test("a later move that prints as zero is given no direction, whichever side of 
 test("a card with no similar past days says why, in words", async ({ page }) => {
   await page.goto("/days/2024-05-07?card=streak-axp");
   const cases = page.getByTestId("past-cases");
-  await expect(cases.getByTestId("past-cases-note")).toHaveText(/under 2 usual daily swings: no similar-move base\.$/);
+  await expect(cases.getByTestId("past-cases-note")).toHaveText(
+    "None shown. The search goes by the size of the day’s price move and starts from about 2 usual daily swings; AXP’s was 1.3 that day.");
   await expect(cases.getByRole("img")).toHaveCount(0);
 });
 
