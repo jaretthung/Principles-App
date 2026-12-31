@@ -217,6 +217,32 @@ describe("which events are offered", () => {
   });
 });
 
+describe("the way there from the event's panel", () => {
+  const LINK = /<a\b[^>]*>Name the usual moves[^<]*<\/a>/g;
+  const panel = (brief: Brief, id: string, over: Partial<Parameters<typeof EventDetail>[0]> = {}) => {
+    const { e, section, r, no } = open(brief, id);
+    const html = renderToStaticMarkup(<EventDetail e={e} section={section} reading={r} date={brief.date} dayCards={["a"]} practise={no ? undefined : "/there"} {...over} />);
+    const chain = html.indexOf('data-testid="event-chain"'), at = [...html.matchAll(LINK)];
+    // What is held back stands in a gate's body: seen only once its bar is gone.
+    const body = html.lastIndexOf('class="why-gate__body"', chain);
+    return { said: at.map((m) => m[0].replace(/<[^>]*>/g, "")), held: at.map((m) => body >= 0 && m.index > body), above: at.every((m) => m.index < chain), chain };
+  };
+
+  it("the bar's link while the chain waits, and one of its own with the chain: never both in view", () => {
+    for (const brief of [releases, written]) expect(panel(brief, "cpi-")).toMatchObject({ said: ["Name the usual moves first", "Name the usual moves"], held: [false, true], above: true });
+  });
+
+  it("a day with no cards holds nothing back, and offers it once", () => {
+    for (const brief of [releases, written]) expect(panel(brief, "cpi-", { dayCards: [] })).toMatchObject({ said: ["Name the usual moves"], held: [false], above: true });
+  });
+
+  it("an event that is not offered has neither", () => {
+    const { said, chain } = panel(releases, "earnings-adi");
+    expect(chain).toBeGreaterThan(0);
+    expect(said).toEqual([]);
+  });
+});
+
 describe("the posted form, answered", () => {
   const cpi = open(releases, "cpi-");
   const id = cpi.e.id;

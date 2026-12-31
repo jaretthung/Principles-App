@@ -51,7 +51,7 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
   at?: string;
   /** What each step's instrument is called (lib/names.ts); without it, only what the step stores. */
   called?: Called;
-  /** The event's practice page, offered beside "Show the explanation" while the chain is held back; none, no link. */
+  /** The event's practice page: beside "Show the explanation" while the chain is held back, then above it; none, no link. */
   practise?: string;
   /** Code wrote the day's brief: its story is in view, so the bar names none that waits (components/WhyGate.tsx). */
   noCause?: boolean;
@@ -110,7 +110,9 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
             <Outcome e={e} r={r} sources={sources} />
           </section>
 
-          {e.chain && hold(
+          {e.chain && hold(<>
+            {/* Waits with the chain, whose bar has its own link meanwhile: one in view at a time, and the day's cards opened first take neither away. */}
+            {practise && <p className="event-practise"><Link href={practise} prefetch={false} data-testid="practise-line">Name the usual moves</Link></p>}
             <section aria-labelledby="event-chain" data-testid="event-chain">
               <h3 id="event-chain" tabIndex={-1}>The usual chain, in general</h3>
               {/* The size guard: once, at the top of the chain, as the pack gives it. */}
@@ -178,7 +180,7 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
               <p className="event-caveat" data-testid="event-caveat">{capFirst(e.chain.caveat ?? section.caveat)}.</p>
               {r.steps.some((s) => s.held_back !== true && swingsText(s.observed)) && <SwingNote />}
               {state === "pending" && <p className="quiet-line" data-testid="event-pending">{PENDING_TEXT}</p>}
-            </section>,
+            </section></>,
             !why,
           )}
 

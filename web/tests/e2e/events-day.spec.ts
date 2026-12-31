@@ -178,6 +178,44 @@ test("practice on: a release shows only how many principles it tested; Show open
   await expect(page.locator(gate("jobs")).getByTestId("event-tested")).toBeHidden();
 });
 
+test("an event can always be practised: beside Show while its chain waits, on a line of its own once it is open", async ({ page }) => {
+  const link = page.getByRole("link", { name: /^Name the usual moves/ }); // only the one in view: a hidden link has no role
+  const chain = page.getByTestId("event-chain");
+  /** The line in the open panel: one link, right above the chain, to this event's own page. */
+  const ownLine = async () => {
+    await expect(link).toHaveText(["Name the usual moves"]);
+    await expect(link).toHaveAttribute("href", `/days/${DAY}/practice/cpi-2026-02-25`);
+    // Both places in one look: the panel may still be moving to the chain.
+    const gap = await chain.evaluate((c) => c.getBoundingClientRect().top - c.parentElement!.querySelector("[data-testid=practise-line]")!.getBoundingClientRect().bottom);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(32);
+  };
+  await page.goto(`${URL}?event=cpi-2026-02-25`);
+  await expect(page.locator("dialog.detail:modal")).toHaveCount(1);
+  await expect(link).toHaveText(["Name the usual moves first"]);
+  await expect(chain).toBeHidden();
+  await page.getByTestId("detail-panel").getByTestId("why-show").click();
+  await expect(chain).toBeVisible();
+  await ownLine();
+
+  // Every card of the day shown, and not its story by its own button: the day is open, and the event still asks.
+  await page.evaluate((day) => {
+    const cards = JSON.parse(document.querySelector("[data-day]")!.getAttribute("data-day-cards")!) as string[];
+    localStorage.setItem("mca.revealed", JSON.stringify({ [day]: cards }));
+  }, DAY);
+  await page.reload();
+  await expect(page.locator("dialog.detail:modal")).toHaveCount(1);
+  await expect(chain).toBeVisible();
+  await ownLine();
+  await link.click();
+  await expect(page.getByRole("heading", { level: 2, name: "Name the usual moves" })).toBeVisible();
+
+  await practiceOff(page);
+  await page.goto(`${URL}?event=cpi-2026-02-25`);
+  await expect(chain).toBeVisible();
+  await ownLine();
+});
+
 test("the lines: the library's words, fired as the board says it, not fired with the analyst's reason", async ({ page }) => {
   await practiceOff(page);
   await page.goto(URL);
