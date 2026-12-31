@@ -4,9 +4,9 @@ import { useSearchParams } from "next/navigation";
 import { opensPanel, panelHistory } from "@/lib/panel-history";
 
 /**
- * Keeps lib/panel-history.ts told of the browser's own Back and Forward and of every URL the page shows, so Close knows
- * how far back the page without a panel is. Every page with links that open a panel (data-panel-link) holds one of
- * these; the taps on them are heard from earlier on (hearPanelLinks).
+ * Keeps lib/panel-history.ts told of every URL the page shows, so Close knows how far back the page without a panel is.
+ * Every page with links that open a panel (data-panel-link) holds one of these; the taps on them are heard from earlier on
+ * (hearPanelLinks), and the browser's own Back and Forward before the router hears them (components/PanelPassing.tsx).
  */
 export function PanelLinks() {
   const params = useSearchParams();
@@ -19,13 +19,8 @@ export function PanelLinks() {
   // the same phase as settle, so the page left is done with before the next one settles.
   useLayoutEffect(() => () => panelHistory.reset(), []);
   useEffect(() => {
-    const onPop = () => panelHistory.traversed();
-    window.addEventListener("popstate", onPop);
     window.addEventListener("pagehide", panelHistory.left);
-    return () => {
-      window.removeEventListener("popstate", onPop);
-      window.removeEventListener("pagehide", panelHistory.left);
-    };
+    return () => window.removeEventListener("pagehide", panelHistory.left);
   }, []);
   return null;
 }
