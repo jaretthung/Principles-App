@@ -1,11 +1,13 @@
 "use client";
 /**
  * "Quiz me": asks the server for the next question (no model call) and opens its conversation. While a quiz is open
- * it is a link to that quiz instead. With a day, that day is asked or the page says why not.
+ * it is a link to that quiz instead. With a day, that day is asked or the page says why not. Greyed until the page's
+ * code is there: a press before that would do nothing.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { useCodeHere } from "@/lib/arrival";
 import { postQuiz, QUIZ_WORDS, quizRefusalLine } from "@/lib/tutor/chat-view";
 
 export function QuizStart({
@@ -27,6 +29,7 @@ export function QuizStart({
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [, startNav] = useTransition();
+  const here = useCodeHere();
 
   // On the open quiz itself, there is nothing to start or go to.
   if (hidden) return null;
@@ -58,7 +61,7 @@ export function QuizStart({
 
   return (
     <div className="tutor-quiz-start-wrap">
-      <button type="button" className="button button--outline tutor-quiz-start" onClick={start} disabled={busy} aria-describedby={[hintId, note ? "tutor-quiz-start-note" : null].filter(Boolean).join(" ") || undefined}>
+      <button type="button" className="button button--outline tutor-quiz-start" onClick={start} disabled={busy || !here} aria-describedby={[hintId, note ? "tutor-quiz-start-note" : null].filter(Boolean).join(" ") || undefined}>
         {busy ? QUIZ_WORDS.starting : label}
       </button>
       {note && (

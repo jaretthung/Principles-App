@@ -133,17 +133,19 @@ test("words typed before the page's code: 0 requests when it arrives, Send comes
   await page.goto("/tutor", { waitUntil: "commit" });
   const starters = page.locator(".tutor-starter"), send = page.getByRole("button", { name: "Send" });
   await expect(starters).toHaveCount(3);
-  for (const s of await starters.all()) await expect(s).toBeDisabled();
+  const quizMe = page.getByRole("button", { name: "Quiz me" });
+  for (const s of [...await starters.all(), quizMe]) await expect(s).toBeDisabled();
   await composer(page).pressSequentially("Why did yields fall?");
   await expect(send).toBeDisabled();
   // A press on a greyed button is dropped, not kept for later.
   await starters.first().click({ force: true });
   await send.click({ force: true });
+  await quizMe.click({ force: true });
 
   go();
   await codeHolds(composer(page));
   await expect(send).toBeEnabled();
-  for (const s of await starters.all()) await expect(s).toBeEnabled();
+  for (const s of [...await starters.all(), quizMe]) await expect(s).toBeEnabled();
   await expect(composer(page)).toHaveValue("Why did yields fall?");
   expect(out, "sent by the arrival").toEqual([]);
 
@@ -176,7 +178,7 @@ test("a quiz answered before the page's code: 0 requests when it arrives, and on
   expect(out).toEqual([{ path: "/tutor/api/quiz/answer", body: { thread, answer: "Long bonds fell.", confidence: 70 } }]);
 });
 
-test("Back to words left in the box: they are there, Send is alive, 0 requests; spaces alone keep it greyed, and a press inside the site shows no greyed question", async ({ page }) => {
+test("Back to words left in the box: they are there, Send is alive, 0 requests; spaces alone keep it greyed, and a press inside the site shows no greyed button", async ({ page }) => {
   await signIn(page, "/tutor");
   const out = sent(page);
   const send = page.getByRole("button", { name: "Send" });
@@ -192,18 +194,18 @@ test("Back to words left in the box: they are there, Send is alive, 0 requests; 
   }
   expect(out, "sent by coming back").toEqual([]);
 
-  // Drawn in the browser, a suggested question is live from its first drawing: greyed is for a page without its code.
+  // Drawn in the browser, Quiz me and the suggested questions are live from their first drawing: greyed is for a page without its code.
   await page.goto("/days");
   const link = page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Tutor" });
   await codeHolds(link);
   await page.evaluate(() => {
     const seen: string[] = [];
     (window as unknown as { seen: string[] }).seen = seen;
-    const look = () => document.querySelectorAll<HTMLButtonElement>(".tutor-starter").forEach((b) => seen.push(b.disabled ? "greyed" : "live"));
+    const look = () => document.querySelectorAll<HTMLButtonElement>(".tutor-starter, .tutor-quiz-start").forEach((b) => seen.push(b.disabled ? "greyed" : "live"));
     new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["disabled"] });
   });
   await link.click();
-  await expect(page.locator(".tutor-starter")).toHaveCount(3);
+  await expect(page.locator(".tutor-starter, button.tutor-quiz-start")).toHaveCount(4);
   const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
   expect(seen.length).toBeGreaterThan(0);
   expect(new Set(seen)).toEqual(new Set(["live"]));
