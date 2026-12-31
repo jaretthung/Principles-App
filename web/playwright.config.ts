@@ -97,6 +97,9 @@ const OWN_SERVERS = [TUTOR_SPEC, BUNDLE_SPEC, BOARD_READS_SPEC, LINK_PENDING_SPE
 export default defineConfig({
   testDir: "tests/e2e",
   fullyParallel: true,
+  // By itself Playwright takes half the machine's cores: two in the jobs. The Chromium job is the long one and gets a
+  // third; the WebKit job is the more sensitive one and stays at two. A run's own --workers wins over this.
+  workers: process.env.CI && webkit.length === 0 ? 3 : undefined,
   reporter: [["list"]],
   use: { baseURL: `http://localhost:${FIXTURES}`, trace: "off" },
   projects: [
