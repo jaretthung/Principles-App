@@ -46,13 +46,17 @@ export function MarketStrip({ rows, links, title }: {
   title: string;
 }) {
   const note = stripNote(rows);
+  // The label's count, from the code that makes it: past days whose distance from the middle past day is this day's or
+  // more, ties counted (percentile_rank, side "abs", analyst/src/mca/stats/robust.py:76). Its history is longer than the
+  // year the dots are measured against and is printed in it, so its sentence takes the place of the words on the year.
+  const labelled = rows.some((r) => r.badge);
   return (
     <section className="mstrip" aria-labelledby="mstrip-title" data-testid="market-strip">
       <h2 id="mstrip-title" className="mstrip__title">{title}</h2>
       <p className="mstrip__legend" data-testid="strip-legend">
-        How unusual each change was against the past year: the centre line is a typical day, the faint lines one and
+        {labelled ? "The centre line" : "How unusual each change was against the past year: the centre line"} is a typical day, the faint lines one and
         two <Term id="usual-daily-swing">usual daily swings</Term>, a break past the end more than three. Blue dots rose, orange dots fell, by more than
-        one usual daily swing.
+        one usual daily swing.{labelled && " A grey label counts the past days at least as far from usual."}
       </p>
       <ol className="mstrip__rows" style={{ "--rows": Math.ceil(rows.length / 2) } as React.CSSProperties}>
         {rows.map((r) => (

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import packs from "../../fixtures/briefs.json" with { type: "json" };
 import { MINUS } from "@/lib/format";
-import { SHORT_NAMES, Z_DRAWN, marketStrip, stripRow } from "@/lib/market-strip";
+import { withoutPopovers } from "./text";
+import { SHORT_NAMES, Z_DRAWN, marketStrip, stripRow, type StripRow } from "@/lib/market-strip";
 import { MarketStrip } from "@/components/MarketStrip";
 
 const DAY = "2024-07-16";
@@ -159,6 +160,20 @@ describe("MarketStrip", () => {
     expect(html).toContain('<span class="visually-hidden">S&amp;P 500 (SPY): down 4.42%.');
     // The badge: the rate and its counts, the counts always.
     expect(html).toContain('data-testid="strip-rate">≈\u00a01 in 230 · </span><span data-testid="strip-counts">11 of 2,520 days</span>');
+  });
+  it("says what a grey label counts on a day that shows one, in place of the words on the past year; no other day speaks of a label", () => {
+    const legend = (rows: StripRow[]) =>
+      withoutPopovers(/data-testid="strip-legend">([\s\S]*?)<\/p>/.exec(renderToStaticMarkup(<MarketStrip title="Markets" rows={rows} />))![1]!)
+        .replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    const lines = "entre line is a typical day, the faint lines one and two usual daily swings, a break past the end more than three. " +
+      "Blue dots rose, orange dots fell, by more than one usual daily swing.";
+    const rows = marketStrip(pack, DAY)!;
+    const label = rows.findIndex((r) => r.badge);
+    expect(label).toBeGreaterThanOrEqual(0);
+    expect(legend(rows)).toBe(`The c${lines} A grey label counts the past days at least as far from usual.`);
+    expect(legend([rows[label]!])).toContain("A grey label counts");
+    // The same rows without their labels, and a row with nothing to show.
+    expect(legend(rows.map((r) => ({ ...r, badge: null })))).toBe(`How unusual each change was against the past year: the c${lines}`);
   });
   it("draws on the server, hidden from assistive tech, which has the sentence", () => {
     expect(html.match(/<svg class="mstrip__svg" aria-hidden="true"/g)).toHaveLength(12);
