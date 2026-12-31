@@ -168,12 +168,12 @@ export function DetailPanel({
           // Each is a panel link of its own (a new entry, so Back steps through them), and opens at its top.
           <nav className="detail__steps" data-of={of === "event" ? of : undefined} aria-label={of === "event" ? "Events" : "Cards"}>
             {prev && (
-              <Link className="detail__step" href={prev.href} scroll={false} rel="prev" data-panel-link="" data-testid="panel-prev" aria-label={`Previous ${of}: ${prev.name}`}>
+              <Link className="detail__step" href={prev.href} scroll={false} prefetch={false} rel="prev" data-panel-link="" data-testid="panel-prev" aria-label={`Previous ${of}: ${prev.name}`}>
                 {`Previous ${of}`}<LinkPending />
               </Link>
             )}
             {next && (
-              <Link className="detail__step" href={next.href} scroll={false} rel="next" data-panel-link="" data-testid="panel-next" aria-label={`Next ${of}: ${next.name}`}>
+              <Link className="detail__step" href={next.href} scroll={false} prefetch={false} rel="next" data-panel-link="" data-testid="panel-next" aria-label={`Next ${of}: ${next.name}`}>
                 {`Next ${of}`}<LinkPending />
               </Link>
             )}

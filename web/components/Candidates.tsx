@@ -39,7 +39,7 @@ export function Candidates({ card, date, at, pack, events, headingId }: {
             {e && (
               <>
                 {" "}
-                <Link className="across" href={eventHref(date, e, at)} scroll={false} data-panel-link="" data-testid="candidate-event"
+                <Link className="across" href={eventHref(date, e, at)} scroll={false} prefetch={false} data-panel-link="" data-testid="candidate-event"
                   aria-label={`About this event: ${typeof it.name === "string" && it.name.trim() ? it.name.trim() : e.name}`}>
                   About this event<LinkPending />
                 </Link>

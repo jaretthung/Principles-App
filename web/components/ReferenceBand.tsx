@@ -18,7 +18,7 @@ export function ReferenceBand({ sections, date, at = hrefFor({ kind: "day", date
       <ul className="ref-tiles">
         {sections.map((s) => (
           <li key={s.id} id={`ctx-${s.id}`} data-testid={`ctx-${s.id}`}>
-            <Link className="ref-tile" href={`${at}?ref=${s.id}`} scroll={false} data-panel-link="">
+            <Link className="ref-tile" href={`${at}?ref=${s.id}`} scroll={false} prefetch={false} data-panel-link="">
               <span className="ref-tile__title">{s.title}</span>
               <span className="ref-tile__hint">{s.hint}</span>
               <LinkPending />

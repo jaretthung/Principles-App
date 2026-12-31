@@ -60,4 +60,15 @@ describe("a press that waits on the server says so", () => {
     expect(panels.length).toBeGreaterThan(8);
     expect(panels.filter((l) => !l.marked).map((l) => `${l.file} ${l.to}`)).toEqual([]);
   });
+
+  it("a link that opens a panel on the day it stands on, or another day's card, fetches nothing before the press", () => {
+    // Next asks the server for every link in view before anyone presses it, and for a day's page that reads the whole
+    // day again, for its title: some 30 requests on one day. The press is no slower without (measured, unit R).
+    const onDay = links.filter((l) => l.text.includes("data-panel-link") || /kind: "card"/.test(l.text));
+    expect(onDay.length).toBeGreaterThan(10);
+    expect(onDay.filter((l) => !l.text.includes("prefetch={false}")).map((l) => `${l.file} ${l.to}`)).toEqual([
+      // Opens a principle on the Principles page: no day is read for it.
+      "components/Library.tsx {claimHref(claim.v.id)}",
+    ]);
+  });
 });

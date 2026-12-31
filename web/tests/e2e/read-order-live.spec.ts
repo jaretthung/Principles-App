@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { MOCK, accessToken, auth, clickReads, readDelay, reads, signIn, track, type Read } from "./live-reads";
+import { codeHolds } from "./settled";
 import { withCleanup } from "./steps";
 
 // Unit 8b: the day view (Today at / and a day at /days/<date>) starts its reads of the board's drivers, the day list
@@ -100,6 +101,41 @@ test.describe("the day view's reads (unit 8b)", () => {
       });
     });
   }
+
+  test("a card pressed on a page scrolled through: no panel was fetched ahead, and its own reads run beside the day's, in 4 trips", async ({ page }) => {
+    await signIn(page, "/morning");
+    const token = await accessToken(page);
+    const day = "/days/2024-12-03";
+    const ahead: string[] = [], menu: string[] = [];
+    page.on("request", (q) => {
+      const u = new URL(q.url());
+      if (u.pathname === day && /[?&](card|event|ref)=/.test(u.search)) ahead.push(u.search);
+      if (u.pathname === "/industries") menu.push(u.search);
+    });
+    await page.goto(day);
+    // Links are fetched ahead by the page's code, as they come into view: so not before it is there, and then all.
+    const panels = page.locator("a[data-panel-link]");
+    await codeHolds(panels.first());
+    for (const link of await panels.all()) await link.scrollIntoViewIfNeeded();
+    await track(page, token).quiet();
+    expect(menu.length, "the site's menu is fetched ahead, so links in view are").toBeGreaterThan(0);
+    expect(ahead, "asked for before any press").toEqual([]);
+
+    await readDelay(page, token, DELAY);
+    await withCleanup(async () => {
+      const r = await clickReads(page, token, 'a.tile__link[href$="?card=own-way-hd"]', "dialog.detail:modal");
+      const t = trips(r);
+      note("card", { reads: r.map(key), trips: t });
+      const ofDay = [MY_ACCESS, BRIEF("2024-12-03"), HASHES, INDUSTRY_BOARD, ...BESIDE("2024-12-03"), VERSIONS, LIBRARY_BOARD];
+      expect(r.map(key).filter((k) => ofDay.includes(k)).sort(), "the day's own reads").toEqual([...ofDay].sort());
+      // The stock's other days, the research on its past cases, and its later timing: once each.
+      const own = r.filter((x) => !ofDay.includes(key(x)));
+      expect(own.map((x) => x.path).sort(), "the card's own reads").toEqual(["brief_retimes", "briefs", "case_studies"]);
+      expect(t[2], "all three with the days either side").toEqual(expect.arrayContaining([...own.map(key), ...BESIDE("2024-12-03")]));
+      // Before unit R: my_access | brief | hashes, list, versions, other days | boards | past cases | later timing.
+      expect(t.length, `trips: ${JSON.stringify(t)}`).toBe(4);
+    }, () => readDelay(page, token, 0));
+  });
 
   test("the day before or the day after can't be read: the same error page for either, and the two library reads more", async ({ page }) => {
     await signIn(page, "/morning");

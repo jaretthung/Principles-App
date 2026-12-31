@@ -135,7 +135,7 @@ test("a tile whose card is slow to come is marked, on its name; pressing another
   await page.goto("/days/2024-10-11");
   const tiles = page.locator("article.tile a.tile__link");
   await codeHolds(tiles.nth(1));
-  await readDelay(page, token, 300); // a card's reads, about 2 s
+  await readDelay(page, token, 450); // a card's reads, four trips, about 2 s
   await withCleanup(async () => {
     /** The tiles whose names carry the mark's line now. */
     const marked = () => tiles.evaluateAll((all) => all.flatMap((a, i) => (getComputedStyle(a).textDecorationThickness === "3px" ? [i] : [])));

@@ -166,7 +166,7 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
                         {card && (
                           <>
                             {" "}
-                            <Link className="across" href={cardHref(date!, card, at)} scroll={false} data-panel-link="" data-testid="step-card"
+                            <Link className="across" href={cardHref(date!, card, at)} scroll={false} prefetch={false} data-panel-link="" data-testid="step-card"
                               aria-label={name ? (said ? `Card for ${s.instrument}, ${name}` : `Card for ${name}, ${s.instrument}`) : undefined}>
                               Card for {said ? s.instrument : name ?? s.instrument}<LinkPending />
                             </Link>
