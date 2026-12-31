@@ -264,7 +264,8 @@ describe("the conversation as first printed", () => {
 
   it("a new conversation: the invitation, three starter questions as buttons, a labelled composer and Send", () => {
     const out = html();
-    expect(out.match(/class="tutor-starter"/g)).toHaveLength(3);
+    // Greyed in the server's page: before its code arrives a press on them would do nothing.
+    expect(out.match(/class="tutor-starter" disabled=""/g)).toHaveLength(3);
     expect(out).toContain('<label for="tutor-text" class="tutor-composer__label">Ask about the markets or a day</label>');
     expect(out).toContain('<textarea id="tutor-text"');
     expect(out).toContain('maxLength="8000"');
