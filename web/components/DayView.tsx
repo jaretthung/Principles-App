@@ -234,7 +234,12 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
             brief={written.brief}
             canCall={canCall}
             dayCards={ids}
-            jump={hasCards ? { to: "cards-title", text: chance.verdict === "quiet" ? "Go to this day’s rarest moves" : "Go to the flagged events" } : undefined}
+            jump={hasCards ? {
+              to: "cards-title",
+              // Which of the flagged events a reader has read, nobody knows, so that link stays.
+              ...(chance.verdict === "quiet" ? { text: "Go to this day’s rarest moves", givesWay: true } : { text: "Go to the flagged events" }),
+              earlier: nav_.older ? { href: hrefFor({ kind: "day", date: nav_.older }), text: `Earlier day: ${longDate(nav_.older)}` } : undefined,
+            } : undefined}
           />
         )}
         {written.state === "withheld" && <BriefWithheld />}

@@ -1650,7 +1650,12 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 }
 
 /* ---------- Reading order (audit) ---------- */
-.brief__jump { font-size: var(--step--1); }
+.brief__jump { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--step--1); }
+/* Once every card of the day is open (every tile says so, as for the practice line): on to the day before, and no
+   longer back to cards just read. */
+.brief__earlier { display: none; }
+html[data-hide-why] [data-day]:not(:has(.tile:not([data-revealed]))) .brief__earlier { display: block; }
+html[data-hide-why] [data-day]:not(:has(.tile:not([data-revealed]))) .brief__jump-first { display: none; }
 #cards-title:focus { outline: none; }
 #cards-title:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 .benchmark-earlier details > * + * { margin-top: var(--space-1); }

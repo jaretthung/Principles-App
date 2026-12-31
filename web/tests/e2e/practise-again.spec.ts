@@ -154,3 +154,35 @@ test("the last card of the day says so and leads to what drove it; nothing says 
   await panel(page).getByTestId("detail-close").click();
   await expect(page.locator(`article.tile[data-card-id="${ID}"] a.tile__link`)).toBeFocused();
 });
+
+// Beside the day's story: the way on once every card of the day is open. The fixture days, newest first: 2024-12-03,
+// 10-11, 07-16, 05-07 and 2023-12-19, the oldest.
+const DAYS = [
+  { day: "2024-05-07", kind: "a quiet day", cards: "Go to this day’s rarest moves", stays: false, earlier: "Earlier day: Tuesday, December 19, 2023" },
+  { day: "2024-10-11", kind: "a day with flagged events", cards: "Go to the flagged events", stays: true, earlier: "Earlier day: Tuesday, July 16, 2024" },
+  { day: "2023-12-19", kind: "the oldest day", cards: "Go to the flagged events", stays: true, earlier: null },
+] as const;
+for (const d of DAYS) {
+  test(`${d.kind}: the story leads on to the day before once every card is open, and not until then`, async ({ page }) => {
+    await page.goto(`/days/${d.day}`);
+    const jump = page.getByTestId("brief-jump"), links = jump.getByRole("link");
+    await expect(links).toHaveText([d.cards]);
+    const ids = await cardsOf(page);
+    expect(ids.length).toBeGreaterThan(1);
+    const read = (open: string[]) => page.evaluate(([day, o]) => localStorage.setItem("mca.revealed", JSON.stringify({ [day as string]: o })), [d.day, open] as const);
+    await read(ids.slice(1)); // one is still to open
+    await page.reload();
+    await expect(page.locator(`article.tile[data-card-id="${ids[1]}"]`)).toHaveAttribute("data-revealed", "");
+    await expect(links).toHaveText([d.cards]);
+    await read(ids);
+    await page.reload();
+    await expect(page.locator(`article.tile[data-card-id="${ids[0]}"]`)).toHaveAttribute("data-revealed", "");
+    await expect(links).toHaveText(d.earlier === null ? [d.cards] : d.stays ? [d.cards, d.earlier] : [d.earlier]);
+    // It says where it leads, never how the reader did.
+    await expect(jump).not.toContainText(/done|finished|every card|\d+ of \d+/i);
+    expect((await new AxeBuilder({ page }).withTags(A11Y_TAGS).analyze()).violations.map((v) => v.id)).toEqual([]);
+    if (d.earlier === null) return;
+    await links.last().click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(d.earlier.replace("Earlier day: ", ""));
+  });
+}
