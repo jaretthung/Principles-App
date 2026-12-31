@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DAY_KEY, HIDE_WHY_SCRIPT, cardsLeft, dayOpenOn, reveal, revealedOn } from "@/lib/hide-why";
+import { DAY_KEY, HIDE_WHY_SCRIPT, cardsLeft, dayOpenOn, hideAgain, reveal, revealedOn } from "@/lib/hide-why";
 
 // The head script is sent as text and runs before anything else on the page, so it must stand on its own:
 // these run it against a bare stand-in for the document, as the browser would, before the page's code.
@@ -271,5 +271,34 @@ describe("a browser that keeps nothing (storage blocked, or full)", () => {
       store["mca.revealed"] = "{}";
       expect(revealedOn(D)).toEqual(new Set());
     }
+  });
+});
+
+describe("a card to be practised again", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const D = "2023-12-19";
+  it("leaves the opened list, and the gates the head script opened for it close; nothing else does", () => {
+    const store: Record<string, string> = { "mca.revealed": JSON.stringify({ "2023-12-18": ["a"], [D]: ["a", "b", "release:CPI"] }) };
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; } });
+    const gate = (whyDate: string, whyKey: string) => ({ dataset: { whyDate, whyKey }, shown: true, removeAttribute() { this.shown = false; } });
+    const gates = [gate(D, "a"), gate(D, "b"), gate(D, DAY_KEY), gate(D, "release:CPI"), gate("2023-12-18", "a")];
+    const fired = vi.fn();
+    vi.stubGlobal("document", { querySelectorAll: () => gates });
+    vi.stubGlobal("window", { dispatchEvent: fired });
+    expect(dayOpenOn(D, ["a", "b"])).toBe(true);
+    hideAgain(D, "a");
+    expect(JSON.parse(store["mca.revealed"]!)).toEqual({ "2023-12-18": ["a"], [D]: ["b", "release:CPI"] });
+    expect(dayOpenOn(D, ["a", "b"])).toBe(false);
+    expect(gates.map((g) => g.shown)).toEqual([false, true, false, true, true]);
+    expect(fired).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a story the reader showed open", () => {
+    const store: Record<string, string> = { "mca.revealed": JSON.stringify({ [D]: [DAY_KEY, "a"] }) };
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; } });
+    vi.stubGlobal("document", { querySelectorAll: () => [] });
+    vi.stubGlobal("window", { dispatchEvent: () => true });
+    hideAgain(D, "a");
+    expect(dayOpenOn(D, ["a"])).toBe(true);
   });
 });

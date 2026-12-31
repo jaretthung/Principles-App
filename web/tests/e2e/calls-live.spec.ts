@@ -189,6 +189,15 @@ test("a call recorded with words in the box above it: they stand beside the caus
   await expect(echo).not.toContainText("Momentum"); // the call's reason is about what comes next
   expect(sent.some((s) => s.startsWith("POST") && s.includes("Momentum"))).toBe(true);
   expect(sent.filter((s) => s.includes(WORD))).toEqual([]);
+  // Practised again, the card asks afresh, and what was recorded is still said and not sent again.
+  const posts = () => sent.filter((s) => s.startsWith("POST")).length, before = posts();
+  const again = panel.getByRole("button", { name: "Practise this card again" });
+  await expect(again).toHaveAccessibleDescription("Hides this explanation again and clears what you wrote. Calls you recorded stay.");
+  await again.click();
+  await expect(panel.getByTestId("card-why")).toBeHidden();
+  await expect(panel.getByRole("textbox", { name: "Why do you think it moved?" })).toHaveValue("");
+  await expect(call.getByRole("status")).toContainText("Recorded: ACN up over 5 trading days.");
+  expect(posts()).toBe(before);
 });
 
 test("typing begun before the page's code runs goes on into the same field after it runs", async ({ page }) => {

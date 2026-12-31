@@ -197,6 +197,12 @@ call from now"; it opens by itself only to show an answer (a refusal).
   wrote". They are never judged, scored, sent or saved: the box has no name and
   stands outside the form, and the words live in the page's memory, by day and
   card, until a reload.
+- **"Practise this card again"** (`components/PractiseAgain.tsx`) ends "Why it
+  moved" in practice mode. It takes the card off this browser's opened list, so
+  its explanation, tile and bar go back to hidden, empties the box above, and
+  leaves the reader at the card's top. A day's story that was open only because
+  every card was closes too; one the reader showed by its own button stays, and
+  the line under the button says so first. Recorded calls are not touched.
 
 - **What a call can be about** follows the card's check
   (`callTargetOf`, from analyst/schema/principles_and_views.md, "For the

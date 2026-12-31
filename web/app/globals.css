@@ -2138,6 +2138,12 @@ html[data-hide-why] .detail-card:not([data-revealed]) > .why-ask { display: grid
    needs under the row with Close, only while the box has the focus (above: room on the sheet moves the card). */
 dialog.detail:has(.why-ask textarea:focus) { scroll-padding-top: calc(var(--head-room) + 1rem); }
 .detail__body .why-ask textarea { scroll-margin-top: 0; }
+/* The way back to before the card was opened: only in practice mode, and only once the page's code can answer it. Its
+   place is kept until then, so nothing moves. */
+.why-again { display: none; }
+html[data-hide-why] .why-again { display: block; }
+html[data-hide-why]:not([data-live]) .why-again { visibility: hidden; }
+.card__why > .why-again { margin-top: var(--space-5); }
 .why-wrote { border-left: 2px solid var(--rule-strong); padding-left: var(--space-3); margin-bottom: var(--space-4); }
 .why-wrote > * + * { margin-top: var(--space-1); }
 .why-wrote h4 { font-size: var(--step-0); font-weight: 650; margin: 0; }

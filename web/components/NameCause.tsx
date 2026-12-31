@@ -15,6 +15,11 @@ function keep(key: string, words: string) {
   kept.set(key, words);
   for (const tell of readers) tell();
 }
+/** The card is to be practised again: its box comes back empty. */
+export function forget(date: string, cardId: string) {
+  kept.delete(keyOf(date, cardId));
+  for (const tell of readers) tell();
+}
 const subscribe = (tell: () => void) => {
   readers.add(tell);
   return () => { readers.delete(tell); };
@@ -30,6 +35,7 @@ export function NameCause({ id, date, cardId }: { id: string; date: string; card
     // The page never sets the box while the reader has words in it: what was typed before this code ran wins.
     if (at.value) keep(key, at.value);
     else at.value = kept.get(key) ?? "";
+    return subscribe(() => { if (!kept.has(key)) at.value = ""; });
   }, [key]);
   return (
     <div id={id} className="field why-ask" data-testid="why-ask">
@@ -47,6 +53,10 @@ export const compareLine = (found: boolean, besides: boolean) =>
   `${found ? "Compare it with the cause below."
     : `No cause was found to compare it with.${besides ? " Set it beside what else happened that day." : ""}`} The page does not judge it.`;
 
+/** What the reader typed for this card, on this page; nothing where they typed only spaces. */
+export const useWords = (date: string, cardId: string) =>
+  useSyncExternalStore(subscribe, () => kept.get(keyOf(date, cardId)) ?? "", () => "").trim();
+
 /** Under "Why it moved": the reader's words as typed, then how to use them. Nothing where nothing was typed. */
 export function WhatYouWrote({ date, cardId, found, besides }: {
   date: string; cardId: string;
@@ -55,7 +65,7 @@ export function WhatYouWrote({ date, cardId, found, besides }: {
   /** Below, the card lists what else happened that day. */
   besides: boolean;
 }) {
-  const words = useSyncExternalStore(subscribe, () => kept.get(keyOf(date, cardId)) ?? "", () => "").trim();
+  const words = useWords(date, cardId);
   if (!words) return null;
   return (
     <div className="why-wrote" data-testid="what-you-wrote">

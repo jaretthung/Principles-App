@@ -6,6 +6,7 @@ import type { Card } from "@/lib/types";
 import { noCause, type Rendered } from "@/lib/written";
 import { CardDetail } from "@/components/CardView";
 import { compareLine } from "@/components/NameCause";
+import { againLine } from "@/components/PractiseAgain";
 import type { YourCallProps } from "@/components/YourCall";
 
 /* "Why do you think it moved?": asked where the model looked for a cause, and nowhere else. What the reader types, and
@@ -90,5 +91,16 @@ describe("how to use the reader's words", () => {
     expect(compareLine(true, false)).toBe(compareLine(true, true));
     expect(compareLine(false, true)).toBe("No cause was found to compare it with. Set it beside what else happened that day. The page does not judge it.");
     expect(compareLine(false, false)).toBe("No cause was found to compare it with. The page does not judge it.");
+  });
+});
+
+describe("the way back", () => {
+  it("ends Why it moved, and says before the press what it does and what it leaves", () => {
+    const line = (html: string) => /Practise this card again<\/button><p[^>]*>([^<]*)<\/p><\/div><\/section>/.exec(html)?.[1];
+    expect(line(draw("2024-10-11", "size-acn"))).toBe("Hides this explanation again. Calls you recorded stay.");
+    expect(line(draw("2024-10-11", "size-acn", { readerOnly: true }))).toBe("Hides this explanation again.");
+    expect(line(draw("2024-12-03", "volume-ktos", null))).toBe("Hides the rest of this card again.");
+    expect(againLine({ noCause: false, words: true, records: true, story: true }))
+      .toBe("Hides this explanation again and clears what you wrote. Calls you recorded stay. The day’s story stays open, and it may name the cause.");
   });
 });
