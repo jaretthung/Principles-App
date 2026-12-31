@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { remembered } from "@/lib/page-memory";
 import { REASON_LIMIT } from "@/lib/step-picks";
 
 /**
  * "Why do you think it moved?": asked on a card before its cause is shown (practice mode), and the reader's own words set
  * beside the cause once it is. Never judged, and never sent or saved: the words live in this page's memory by day and
- * card, so they outlast closing the card and stepping to the next, and go with a reload. The box has no name and stands
- * outside the call's form, so no request can carry them.
+ * card, so they outlast closing the card and stepping to the next, and go with a reload or a sign-out
+ * (lib/page-memory.ts). The box has no name and stands outside the call's form, so no request can carry them.
  */
 const kept = new Map<string, string>();
 const readers = new Set<() => void>();
@@ -20,6 +21,10 @@ export function forget(date: string, cardId: string) {
   kept.delete(keyOf(date, cardId));
   for (const tell of readers) tell();
 }
+remembered(() => {
+  kept.clear();
+  for (const tell of readers) tell();
+});
 const subscribe = (tell: () => void) => {
   readers.add(tell);
   return () => { readers.delete(tell); };

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { configOrError } from "@/lib/config";
 import { currentReader, mayRead } from "@/lib/auth";
+import { SignOutButton } from "@/components/SignOutButton";
 import { signOutAction } from "../sign-in/actions";
 
 /** The layout shows a configuration error in place of the page; the title says so too. */
@@ -54,9 +55,9 @@ export default async function NotInvitedPage() {
         </>
       )}
       <form action={signOutAction}>
-        <button type="submit" className={unknown ? "button button--quiet" : "button button--primary"} data-testid="not-invited-sign-out">
+        <SignOutButton className={unknown ? "button button--quiet" : "button button--primary"} data-testid="not-invited-sign-out">
           {unknown ? "Sign out" : "Sign out and use another account"}
-        </button>
+        </SignOutButton>
       </form>
     </div>
   );

@@ -1,3 +1,4 @@
+import { SignOutButton } from "@/components/SignOutButton";
 import type { Reader } from "@/lib/auth";
 
 /**
@@ -29,7 +30,7 @@ export function AccountLine({ user, signOut, place = "header" }: {
       {user.access === "reader" && !user.guest && (
         <span className="account__role" data-testid="reader-badge">Invited reader</span>
       )}
-      <button type="submit" className="button button--quiet">Sign out</button>
+      <SignOutButton className="button button--quiet">Sign out</SignOutButton>
     </form>
   );
 }
