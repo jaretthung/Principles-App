@@ -54,7 +54,8 @@ export type CallValues = Partial<Record<"instrument" | "direction" | "benchmark"
 export type CallState =
   | { status: "idle" }
   | { status: "invalid"; errors: CallErrors; values?: CallValues }
-  | { status: "refused"; message: string; detail?: string; values?: CallValues }
+  /** `unknown`: the database gave no answer, so the call may be stored all the same (the message says so). */
+  | { status: "refused"; message: string; detail?: string; unknown?: true; values?: CallValues }
   | { status: "saved"; id: number | null; row: CallRow };
 
 export const IDLE: CallState = { status: "idle" };
@@ -207,14 +208,17 @@ export function refusalText(e: DbError): { message: string; detail?: string } {
 /** The insert client's shape: just enough of supabase-js for one insert. */
 export interface InsertClient {
   from(table: "market_views"): {
-    insert(row: CallRow): { select(cols: string): { single(): PromiseLike<{ data: { id: number } | null; error: DbError | null }> } };
+    insert(row: CallRow): { select(cols: string): { single(): PromiseLike<{ data: { id: number } | null; error: DbError | null; status?: number }> } };
   };
 }
 
 /** Inserts the call with only the granted columns; the database decides. */
 export async function saveCall(db: InsertClient, row: CallRow): Promise<CallState> {
   const clean = Object.fromEntries(FORM_FIELDS.map((k) => [k, row[k]])) as unknown as CallRow;
-  const { data, error } = await db.from("market_views").insert(clean).select("id").single();
+  const { data, error, status = 0 } = await db.from("market_views").insert(clean).select("id").single();
+  // The database's own refusals have a code, and a 4xx is a plain no from what stands before it. Anything else is the way
+  // there that broke (status 0, or a gateway's 5xx): the insert may have arrived.
+  if (error && !error.code && !(status >= 400 && status < 500)) return { status: "refused", unknown: true, message: "The database gave no answer, so it isn’t known whether this call was recorded." };
   if (error) return { status: "refused", ...refusalText(error) };
   return { status: "saved", id: data?.id ?? null, row: clean };
 }
