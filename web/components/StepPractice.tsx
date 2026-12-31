@@ -124,7 +124,8 @@ function Practice({ date, event, markets, here, flat, moved = true, held = null,
   );
 }
 
-function Answer({ shown, other, head, note, here, onAgain }: {
+/** Screen B, drawn from the reply alone. */
+export function Answer({ shown, other, head, note, here, onAgain }: {
   shown: Shown; other: OtherReleaseDays | null; head: React.RefObject<HTMLHeadingElement | null>; note?: React.ReactNode; here: string; onAgain: () => void;
 }) {
   return (
@@ -138,6 +139,15 @@ function Answer({ shown, other, head, note, here, onAgain }: {
           <p className="field__hint">Compare it with the usual moves below. The page does not judge it.</p>
         </div>
       )}
+      {shown.steps.length === 0 && (
+        <div data-testid="practise-steps">
+          {/* What the reader wrote stands above under its own heading, and this is not it. */}
+          <h3 className="visually-hidden">The usual moves</h3>
+          <p>{shown.rule}</p>
+          {shown.turned && <p>{shown.turned}</p>}
+          {shown.basis && <p>{shown.basis}</p>}
+        </div>
+      )}
       <ul className="practise__markets">
         {shown.markets.map((m) => (
           <li key={m.instrument} data-testid="practise-shown">
@@ -147,28 +157,31 @@ function Answer({ shown, other, head, note, here, onAgain }: {
               <div><dt>Usually</dt><dd>{m.usually}</dd></div>
               <div>
                 <dt>That day</dt>
-                <dd><span className="num">{m.day}</span>{m.swings && <span className="practise__swings num">{m.swings}</span>}</dd>
+                <dd className="num">{m.day}</dd>
               </div>
             </dl>
-            {m.notes.map((n) => <p key={n}>{n}</p>)}
+            {m.how && <p className="practise__how">{m.how}</p>}
+            {m.why && <p>{m.why}</p>}
           </li>
         ))}
       </ul>
-      {shown.markets.some((m) => m.swings) && note}
-      {shown.groups.length > 0 && (
-        <section data-testid="practise-groups">
-          <h3>{shown.groupsHead}</h3>
-          <dl className="event-facts">
-            {shown.groups.map((g) => <div key={g.words}><dt>{g.words}</dt><dd>{g.markets.join(", ")}</dd></div>)}
-          </dl>
+      {shown.sized && note}
+      {(shown.held || shown.notAsked.length > 0) && (
+        <div data-testid="practise-not-asked">
+          {shown.held && <p className="quiet-line">{shown.held}</p>}
+          {shown.notAsked.length > 0 && <p>Not asked here:</p>}
+          {shown.notAsked.length > 0 && <ul className="event-steps">{shown.notAsked.map((s, i) => <li key={i}>{s}</li>)}</ul>}
+        </div>
+      )}
+      {shown.steps.length > 0 && (
+        <section data-testid="practise-steps">
+          <h3>The usual moves, in general</h3>
+          <p>{shown.rule}</p>
+          <ul className="event-steps">{shown.steps.map((s, i) => <li key={i}>{s}</li>)}</ul>
+          {shown.turned && <p>{shown.turned}</p>}
+          {shown.basis && <p>{shown.basis}</p>}
         </section>
       )}
-      <section data-testid="practise-steps">
-        <h3>The usual moves, in general</h3>
-        <p>{shown.rule}</p>
-        <ul className="event-steps">{shown.steps.map((s, i) => <li key={i}>{s}</li>)}</ul>
-        {shown.turned && <p>{shown.turned}</p>}
-      </section>
       <p className="event-caveat">{shown.caveat}</p>
       {shown.shared && <p className="notice">{shown.shared}</p>}
       <div data-testid="practise-afresh">

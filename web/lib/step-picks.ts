@@ -22,7 +22,7 @@ export const pickField = (instrument: string) => `pick:${instrument}`;
 /** A market the page asks about: nothing here says which way it usually goes. */
 export interface AskedMarket { instrument: string; label: string; kind: "price" | "yield" }
 
-/** One market after the reader's answer: three facts beside each other, then what lies between the first two. */
+/** One market after the reader's answer: three facts beside each other, how it went that day, and why it usually does. */
 export interface ShownMarket {
   instrument: string;
   label: string;
@@ -30,22 +30,29 @@ export interface ShownMarket {
   usually: string;
   /** The day's move ("−17.37%"), or why there is none to show. */
   day: string;
-  swings: string | null;
-  notes: string[];
+  /** How the market went against the usual, and by how much: of the market, never of the reader's answer. */
+  how: string | null;
+  /** The stored step that says why, word for word; null where the page cannot know which case this result is. */
+  why: string | null;
 }
 
 export interface Shown {
   markets: ShownMarket[];
   /** The reader's own words, sent back to them; empty when they wrote none. */
   reason: string;
-  /** The day's own side of it: which markets went the usual way and which did not, under what they are read against. */
-  groupsHead: string;
-  groups: { words: string; markets: string[] }[];
-  /** The usual steps in general, as stored, and what they are written for. */
+  /** The case the stored steps are written for, with the steps that name no market. */
   rule: string;
-  steps: string[];
-  /** Said when this result is not the case the steps are written for. */
+  /** Said when this result is not that case. */
   turned: string | null;
+  /** What the result is read against; null when nothing. */
+  basis: string | null;
+  /** A row says a size in usual daily swings, so the page says what one is. */
+  sized: boolean;
+  /** The markets not asked because their price is held back, by name, and every step about a market that has no row. */
+  held: string | null;
+  notAsked: string[];
+  /** All the steps in one list, where the page cannot know which case this result is; else empty. */
+  steps: string[];
   caveat: string;
   pending: string | null;
   shared: string | null;

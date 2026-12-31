@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
+import { largeTextAsSet } from "./card-bar";
 
 // "Name the usual moves" (app/days/[date]/practice/[event]) on the build session's day of releases (port 3109), whose
 // written brief carries a consensus that turns CPI's steps. What each screen holds is the unit tests' (step-practice);
@@ -60,6 +61,34 @@ test("Back to an answer finds it where the reader left it, and takes them nowher
   await expect(answer).toBeVisible();
   await expect.poll(drawn, "the answer's place").toBe(left);
   await expect(answer.getByRole("heading", { name: "Your answer beside the day" })).not.toBeFocused();
+});
+
+// The layout is each engine's own. It sets its own two windows, so it runs once in each.
+test("the answer's three facts stand side by side on a phone, and turn under one another where larger text needs it: nothing cut, nothing past the edge", async ({ page }, { project }) => {
+  test.skip(!["mobile-320", "webkit-320"].includes(project.name), "sets its own windows");
+  await page.goto(CPI);
+  for (const [i, p] of PICKS.entries()) await page.getByTestId("practise-market").nth(i).getByLabel(p, { exact: true }).check();
+  await page.getByRole("button", { name: "Show how it went" }).click();
+  await expect(page.getByTestId("practise-shown")).toHaveCount(PICKS.length);
+  // How many columns each market has, and by how much the widest words of any fact, and the page, are too wide.
+  const read = () => page.evaluate(() => new Promise<{ w: number; columns: number[]; cut: number; past: number }>((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const rows = [...document.querySelectorAll('[data-testid="practise-shown"] dl')].map((d) => [...d.children] as HTMLElement[]);
+    done({
+      w: innerWidth,
+      columns: [...new Set(rows.map((r) => new Set(r.map((f) => Math.round(f.getBoundingClientRect().left))).size))],
+      cut: Math.max(...rows.flat().map((f) => f.scrollWidth - f.clientWidth)),
+      past: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    });
+  }))));
+  for (const w of [320, 390]) {
+    await page.setViewportSize({ width: w, height: 720 });
+    await expect.poll(read, `ordinary text at ${w}`).toEqual({ w, columns: [3], cut: 0, past: 0 });
+  }
+  await largeTextAsSet(page);
+  for (const [w, columns] of [[320, 1], [390, 2]] as const) {
+    await page.setViewportSize({ width: w, height: 720 });
+    await expect.poll(read, `text twice as large at ${w}`).toEqual({ w, columns: [columns], cut: 0, past: 0 });
+  }
 });
 
 test("a form sent again after a refusal keeps the whole reason, and is answered", async ({ page }) => {

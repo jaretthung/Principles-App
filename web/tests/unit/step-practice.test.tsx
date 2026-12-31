@@ -8,13 +8,13 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EventDetail, Outcome } from "../../components/EventDetail";
-import { StepPractice, lasting } from "../../components/StepPractice";
+import { Answer, StepPractice, lasting } from "../../components/StepPractice";
 import { readingsOf, writtenOf } from "../../lib/day-events";
 import { explainersOf, heldToday } from "../../lib/events";
 import { calledOn } from "../../lib/names";
 import { MAX_FORM_BYTES, STOPPED, refusePractice } from "../../lib/practice-guard";
 import { PICKS, REASON_LIMIT, pickField, type PracticeState, type StepPick } from "../../lib/step-picks";
-import { DIFFER, IN_LINE, NOT_OFFERED, NO_DIRECTION, SAME, TURNED, askedMarkets, heldMarkets, notOffered, readCall, shownOf } from "../../lib/step-practice";
+import { IN_LINE, LEAD, NOT_OFFERED, TURNED, TURNED_LIST, askedMarkets, heldMarkets, notOffered, readCall, shownOf } from "../../lib/step-practice";
 import type { Brief, DataPack } from "../../lib/types";
 
 const getBrief = vi.hoisted(() => vi.fn());
@@ -109,25 +109,39 @@ describe("the reply", () => {
     expect(s.markets.map((m) => [m.instrument, m.you, m.usually])).toEqual([
       ["DGS2", "Up", "Up"], ["TLT", "Up", "Down"], ["UUP", "Up", "Up"], ["GLD", "Up", "Down"], ["QQQ", "Up", "Down"], ["SPY", "Up", "Down"],
     ]);
-    expect(s.markets.map((m) => m.notes)).toEqual([[SAME], [DIFFER], [SAME], [DIFFER], [DIFFER], [DIFFER]]);
     expect(s.reason).toBe("Hotter prices, higher rates.");
     expect(s.turned).toBeNull();
-    // The words-only first step stands among the general steps, never among the markets.
-    expect(s.steps).toEqual(r.steps.map((x) => x.text));
-    expect(s.steps).toHaveLength(7);
+    // Each stored step under its own market, word for word; the one that names no market with the case they are written for.
+    expect(s.markets.map((m) => m.why)).toEqual(r.steps.slice(1).map((x) => x.text));
+    expect(s.rule).toBe("If prices rose faster than expected (a hotter reading) (usually, not always): Inflation looks stickier than thought.");
+    expect([s.steps, s.notAsked, s.held]).toEqual([[], [], null]);
+    expect(s.basis).toBe("This result is read against the stand-in.");
   });
 
-  it("says which markets went the usual way that day and which did not, from code's own verdicts", () => {
-    for (const brief of [releases, written]) {
-      const { show, asked, r } = open(brief, "cpi-");
-      const groups = show(all(asked, "up")).groups;
-      const at = (words: string) => groups.find((g) => g.words.startsWith(words))?.markets.length ?? 0;
-      const count = (v: string) => r.steps.filter((x) => x.instrument && x.verdict === v).length;
-      expect([at("Went the usual way"), at("Went the other way"), at("Moved by under 0.5")]).toEqual([count("fits"), count("against"), count("flat")]);
-      expect(groups.flatMap((g) => g.markets)).toHaveLength(asked.length);
-      // It is the markets' account, not the reader's: the same whatever was answered.
-      expect(show(all(asked, "down")).groups).toEqual(groups);
+  it("says on each row how the market went against the usual, and by how much, from code's own verdict", () => {
+    const hows = (o: ReturnType<typeof open>, v: StepPick) => o.show(all(o.asked, v)).markets.map((m) => m.how);
+    const pack = open(releases, "cpi-"), code = open(written, "cpi-");
+    expect(hows(pack, "up")).toEqual([
+      "Went the usual way: 2.6 times its usual daily swing.", "Went the usual way: 1.6 times its usual daily swing.", "Went the other way: 1.1 times its usual daily swing.",
+      "Moved by under 0.5 times its usual daily swing (0.2 times).", "Went the usual way: 1.5 times its usual daily swing.", "Went the usual way: 1.3 times its usual daily swing.",
+    ]);
+    const begins = { fits: "Went the usual way: ", against: "Went the other way: ", flat: "Moved by under 0.5 times" };
+    for (const o of [pack, code]) {
+      const verdicts = o.r.steps.filter((x) => x.instrument).map((x) => x.verdict as keyof typeof begins);
+      for (const [i, how] of hows(o, "up").entries()) expect(how!.startsWith(begins[verdicts[i]!]), how!).toBe(true);
+      // It is the market's account, not the reader's: the same whatever was answered.
+      expect(hows(o, "down")).toEqual(hows(o, "up"));
     }
+  });
+
+  it("a size that prints as the limit it is under is not printed beside it", () => {
+    const at = (swings: number) => {
+      const o = open(changed((steps) => { const s = steps.find((x) => x.instrument === "GLD")!; s.observed!.swings = swings; s.verdict = "flat"; }), "cpi-");
+      return o.show(all(o.asked, "up")).markets.find((m) => m.instrument === "GLD")!.how;
+    };
+    expect(at(0.49)).toBe("Moved by under 0.5 times its usual daily swing.");
+    expect(at(-0.44)).toBe("Moved by under 0.5 times its usual daily swing (0.4 times).");
+    expect(at(0.01)).toBe("Moved by under 0.5 times its usual daily swing (under 0.1 times).");
   });
 
   it("an accepted consensus that turns the steps: the page reads what the event panel prints", () => {
@@ -136,7 +150,11 @@ describe("the reply", () => {
     const usual = (o: typeof pack) => o.show(all(o.asked, "up")).markets.map((m) => m.usually);
     expect(usual(pack)).toEqual(["Up", "Down", "Up", "Down", "Down", "Down"]);
     expect(usual(code)).toEqual(["Down", "Up", "Down", "Up", "Up", "Up"]);
-    expect(code.show(all(code.asked, "up")).turned).toBe(TURNED);
+    const turned = code.show(all(code.asked, "up"));
+    expect(turned.turned).toBe(TURNED);
+    // No step stands bare beside a usual direction it contradicts.
+    expect(turned.markets.map((m) => m.why)).toEqual(code.r.steps.slice(1).map((x) => LEAD.opposite + x.text));
+    expect(turned.basis).toBe("This result is read against the consensus.");
     const panel = renderToStaticMarkup(<EventDetail e={code.e} section={code.section} reading={code.r} />);
     expect([...panel.matchAll(/reading points (\w+)\./g)].map((m) => m[1])).toEqual(usual(code).map((w) => w.toLowerCase()));
   });
@@ -144,10 +162,9 @@ describe("the reply", () => {
   it("a market with no usual direction: that is the answer, and its move is given without being called usual or not", () => {
     const { show, asked } = open(releases, "jolts");
     const spy = (v: StepPick) => show(all(asked, v)).markets.find((m) => m.instrument === "SPY")!;
-    expect(spy("no fixed direction")).toMatchObject({ you: "Could go either way", usually: "No fixed direction", notes: [SAME, NO_DIRECTION] });
-    expect(spy("up").notes).toEqual([DIFFER, NO_DIRECTION]);
+    expect(spy("no fixed direction")).toMatchObject({ you: "Could go either way", usually: "No fixed direction" });
+    expect(spy("up").how).toMatch(/^Moved (under )?\d+\.\d times its usual daily swing\.$/);
     expect(spy("up").day).toMatch(/%$/);
-    expect(show(all(asked, "up")).groups.find((g) => g.words === "Has no usual direction")?.markets).toHaveLength(1);
   });
 
   it("a result in line: little change is usual on every market with a direction", () => {
@@ -157,9 +174,41 @@ describe("the reply", () => {
     const { show, asked, no } = open(b, "cpi-");
     expect(no).toBeNull();
     const s = show(all(asked, "little change"));
-    expect(s.markets.every((m) => m.notes[0] === SAME)).toBe(true);
     expect(s.turned).toBe(IN_LINE);
-    expect(s.groups).toEqual([{ words: "Not judged: in line: no move expected either way", markets: asked.map((m) => m.label) }]);
+    // Code's own reason, and the size with it: on such a result every row with a direction is of this kind.
+    for (const m of s.markets) {
+      expect(m.how).toMatch(/^Not judged: in line: no move expected either way\. Moved (under )?\d+\.\d times its usual daily swing\.$/);
+      expect(m.why!.startsWith(LEAD.neither)).toBe(true);
+    }
+  });
+
+  it("a step with a direction and no sign: the page cannot know the case, so no step stands on a row and all in one list", () => {
+    for (const [brief, words] of [[releases, null], [written, TURNED_LIST]] as const) {
+      const b = structuredClone(brief);
+      delete explainersOf(b.data_pack)!.items.find((x) => x.id.startsWith("cpi-"))!.chain!.steps.find((s) => s.instrument === "TLT")!.sign;
+      const { show, asked, r } = open(b, "cpi-");
+      const s = show(all(asked, "up"));
+      expect(s.markets.every((m) => m.why === null && m.how !== null)).toBe(true);
+      expect(s.steps).toEqual(r.steps.map((x) => x.text));
+      expect(s.turned).toBe(words);
+    }
+  });
+
+  it("a market not asked keeps its step under the rows, and why it was not asked where the page knows it", () => {
+    for (const [brief, lead] of [[releases, ""], [written, LEAD.opposite]] as const) {
+      const b = structuredClone(brief);
+      const steps = explainersOf(b.data_pack)!.items.find((x) => x.id.startsWith("cpi-"))!.chain!.steps;
+      Object.assign(steps.find((s) => s.instrument === "GLD")!, { held_back: true, observed: null, verdict: "not_judged" });
+      const { show, asked } = open(b, "cpi-");
+      const s = show(all(asked, "up"));
+      expect(s.held).toMatch(/GLD.*held back until confirmed/);
+      expect(s.notAsked).toEqual([`${lead}Gold usually falls as yields rise`]);
+      expect(s.markets.every((m) => m.why !== null)).toBe(true);
+    }
+    // One with no stored direction, and one named a second time.
+    const o = open(changed((steps) => { steps.find((s) => s.instrument === "GLD")!.expected = null; steps.push({ ...steps.find((s) => s.instrument === "SPY")!, text: "Said of it again" }); }), "cpi-");
+    const s = o.show(all(o.asked, "up"));
+    expect([s.held, s.notAsked]).toEqual([null, ["Gold usually falls as yields rise", "Said of it again"]]);
   });
 
   it("an event out after the close: no move yet, and no account of the day", () => {
@@ -171,16 +220,27 @@ describe("the reply", () => {
     expect(no).toBeNull();
     const s = show(all(asked, "up"));
     expect(s.pending).toContain("next trading day");
-    expect(s.groups).toEqual([]);
-    expect(s.markets.every((m) => m.day === "No move yet" && m.swings === null)).toBe(true);
+    expect(s.markets.every((m) => m.day === "No move yet" && m.how === null && m.why !== null)).toBe(true);
+    expect(s.sized).toBe(false);
   });
 
-  it("never says right or wrong, and counts nothing", () => {
+  it("a market without a stored move says so, and nothing of how it went", () => {
+    const { show, asked } = open(changed((steps) => { Object.assign(steps.find((s) => s.instrument === "TLT")!, { observed: null, verdict: "not_judged", verdict_reason: "no move" }); }), "cpi-");
+    const s = show(all(asked, "up"));
+    expect(s.markets[1]).toMatchObject({ day: "No move stored", how: null, why: "Long Treasury bond prices fall" });
+    expect(s.sized).toBe(true);
+  });
+
+  it("never says right or wrong, counts nothing, and says the same whatever was picked", () => {
     for (const id of ["cpi-", "jolts", "jobless-claims"]) {
       const { show, asked } = open(releases, id);
+      const drawn = PICKS.map(([v, said]) => ({ said, html: renderToStaticMarkup(<Answer shown={show(all(asked, v))} other={null} head={{ current: null }} here="/here" onAgain={() => {}} />) }));
+      // The reader's own word is the one thing that differs: no class, mark or sentence says how the pick did.
+      const without = drawn.map(({ said, html }) => html.replaceAll(`<dt>You</dt><dd>${said}</dd>`, ""));
+      expect(new Set(without).size).toBe(1);
       for (const [v] of PICKS) {
-        const { markets, groups, groupsHead } = show(all(asked, v));
-        const words = [...markets.flatMap((m) => m.notes), ...groups.map((g) => g.words), groupsHead].join(" ");
+        const { markets, rule, turned, basis } = show(all(asked, v));
+        const words = [...markets.map((m) => m.how), rule, turned, basis].join(" ");
         expect(words).not.toMatch(/\b(right|wrong|correct|well done|good|score|out of|of \d|chain|broke|calls?)\b/i);
       }
     }
