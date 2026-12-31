@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { forReader } from "@/components/ForReader";
 import { PAGE_NAMES, glossaryEntries } from "@/lib/glossary";
 
 export const metadata: Metadata = { title: "Terms" };
@@ -7,7 +8,7 @@ export const metadata: Metadata = { title: "Terms" };
  * Every term the pages use, each in its one wording: the same sentences a term's popover shows. Words only, so it
  * reads nothing and needs no sign-in.
  */
-export default function GlossaryPage() {
+function GlossaryPage() {
   const entries = glossaryEntries();
   return (
     <div className="glossary">
@@ -36,3 +37,5 @@ export default function GlossaryPage() {
     </div>
   );
 }
+
+export default forReader(GlossaryPage);

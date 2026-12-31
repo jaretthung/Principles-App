@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { forReader } from "@/components/ForReader";
 import { getBrief, newestBriefDate } from "@/lib/briefs";
 import { configOrError } from "@/lib/config";
 import { longDate } from "@/lib/format";
@@ -27,7 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * nav marks Today; its panels open at "/?card=…". With no brief yet, the list
  * of days says so.
  */
-export default async function Home({ searchParams }: { searchParams: Promise<DaySearch> }) {
+async function Home({ searchParams }: { searchParams: Promise<DaySearch> }) {
   const brief = await newest();
   if (!brief) redirect("/days");
   return (
@@ -38,3 +39,5 @@ export default async function Home({ searchParams }: { searchParams: Promise<Day
     </>
   );
 }
+
+export default forReader(Home);

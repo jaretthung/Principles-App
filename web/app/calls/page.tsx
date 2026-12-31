@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { forReader } from "@/components/ForReader";
 import { configOrError } from "@/lib/config";
 import { listCalls } from "@/lib/calls-read";
 import { currentReader, isInvitedReader } from "@/lib/auth";
@@ -13,7 +14,7 @@ export function generateMetadata(): Metadata {
 }
 
 /** Every call the reader has recorded, newest first. Read only: a call is never edited or deleted. */
-export default async function CallsPage() {
+async function CallsPage() {
   // An invited reader records no calls, so there is nothing of theirs to list.
   const invited = isInvitedReader(await currentReader());
   const calls = invited ? [] : await listCalls();
@@ -69,6 +70,8 @@ export default async function CallsPage() {
     </div>
   );
 }
+
+export default forReader(CallsPage);
 
 /**
  * The record so far, by horizon. The count always shows; a hit rate and the

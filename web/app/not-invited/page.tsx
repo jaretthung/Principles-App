@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { forReader } from "@/components/ForReader";
 import { configOrError } from "@/lib/config";
 import { currentReader, mayRead } from "@/lib/auth";
 import { SignOutButton } from "@/components/SignOutButton";
@@ -19,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * shows no market data: only what happened and the way out, which is to sign
  * out and use the invited account.
  */
-export default async function NotInvitedPage() {
+async function NotInvitedPage() {
   const reader = await currentReader();
   if (!reader) redirect("/sign-in");
   if (mayRead(reader)) redirect("/days");
@@ -62,3 +63,5 @@ export default async function NotInvitedPage() {
     </div>
   );
 }
+
+export default forReader(NotInvitedPage);

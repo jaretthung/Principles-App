@@ -1,3 +1,4 @@
+import { forReader } from "@/components/ForReader";
 import { hrefFor } from "@/lib/entities";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -23,10 +24,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `${longDate(date)}, ${VERDICT[brief.data_pack.chance.verdict].label.toLowerCase()}` };
 }
 
-export default async function DayPage({ params, searchParams }: Props) {
+async function DayPage({ params, searchParams }: Props) {
   const { date } = await params;
   if (!ISO_DATE.test(date)) notFound();
   const brief = await getBrief(date);
   if (!brief) notFound();
   return <DayView brief={brief} sp={await searchParams} at={hrefFor({ kind: "day", date })} />;
 }
+
+export default forReader(DayPage);

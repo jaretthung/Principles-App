@@ -200,7 +200,12 @@ call from now"; it opens by itself only to show an answer (a refusal).
   card, until a reload or a sign-out. Signing out does not reload the page, so
   whatever the page remembers of its reader is emptied by the Sign out button
   and again by the sign-in page (`lib/page-memory.ts`); anything new that
-  remembers what a reader typed or picked hands its emptying in there.
+  remembers what a reader typed or picked hands its emptying in there. Every page
+  also says whom it is drawn for (`export default forReader(Page)`,
+  `components/ForReader.tsx`): in a second tab, left open while the reader
+  changed or signed out in another, the next page drawn is loaded anew, so the
+  header names the right reader and Back finds none of the last one's pages.
+  Until it draws a new page, such a tab still shows what it showed.
 - **"Practise this card again"** (`components/PractiseAgain.tsx`) ends "Why it
   moved" in practice mode. It takes the card off this browser's opened list, so
   its explanation, tile and bar go back to hidden, empties the box above, and

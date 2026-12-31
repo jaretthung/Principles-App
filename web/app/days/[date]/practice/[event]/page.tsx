@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { forReader } from "@/components/ForReader";
 import { Completeness } from "@/components/Completeness";
 import { Outcome } from "@/components/EventDetail";
 import { LinkPending } from "@/components/LinkPending";
@@ -37,7 +38,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
  * and names the markets, and everything else (each usual direction, each move, the steps' own words) comes only in the
  * reply to the form (actions.ts). News quotes are left out too, since a quote may say what the market did.
  */
-export default async function PracticePage(props: Props) {
+async function PracticePage(props: Props) {
   const at = await read(props);
   if (!at) notFound();
   const { brief, section, e, date } = at;
@@ -65,3 +66,5 @@ export default async function PracticePage(props: Props) {
     </article>
   );
 }
+
+export default forReader(PracticePage);

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { accountLine } from "./account";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
@@ -125,10 +125,16 @@ test("the owner signs in with the emailed code, reads live briefs, and signs out
   await expect(page).toHaveURL(/\/sign-in$/);
 });
 
-for (const [way, leave] of [
-  ["signs out", (page: Page) => page.getByRole("button", { name: "Sign out" }).click()],
-  // Its cookies gone, the next link leads to the sign-in page by itself.
-  ["is signed out by a session that ends", async (page: Page) => { await page.context().clearCookies(); await page.getByRole("banner").locator('a[href="/days"]').click(); }],
+/** Marks the page as it stands. The mark goes with a load, and with nothing else. */
+const markPage = (page: Page) => page.evaluate(() => { (window as unknown as { samePage?: boolean }).samePage = true; });
+const isMarked = (page: Page) => page.evaluate(() => (window as unknown as { samePage?: boolean }).samePage === true);
+const loadedAnew = (page: Page) => page.waitForFunction(() => (window as unknown as { samePage?: boolean }).samePage !== true && document.readyState === "complete", undefined, { timeout: 10_000 });
+
+for (const [way, leave, kept] of [
+  ["signs out", (page: Page) => page.getByRole("button", { name: "Sign out" }).click(), true],
+  // Its cookies gone, the next link leads to the sign-in page by itself, which is loaded anew: the pages drawn for the
+  // reader must not stand behind it (the test of a session that ended in another tab, below).
+  ["is signed out by a session that ends", async (page: Page) => { await page.context().clearCookies(); await page.getByRole("banner").locator('a[href="/days"]').click(); await loadedAnew(page); }, false],
 ] as const) test(`what a reader typed on a card is gone for the next one on the same tab, once the first ${way}`, async ({ page }, { project }) => {
   test.skip(project.name !== "live-desktop", "nothing here depends on the width or the colours");
   // The stand-in's second reader with a code of their own (tests/e2e/mock-supabase.mjs).
@@ -149,7 +155,7 @@ for (const [way, leave] of [
   await signIn(page);
   await expect(accountLine(page)).toContainText(OWNER);
   // Only a page never loaded again on the way can fail this: a load empties the page's memory by itself.
-  await page.evaluate(() => { (window as unknown as { samePage?: boolean }).samePage = true; });
+  await markPage(page);
   await openCard();
   await words.fill("My own guess");
   // Another page and back: the words are kept, for the one who typed them.
@@ -165,11 +171,95 @@ for (const [way, leave] of [
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(accountLine(page)).toContainText(NEXT_READER);
   await openCard();
-  expect(await page.evaluate(() => (window as unknown as { samePage?: boolean }).samePage)).toBe(true);
+  expect(await isMarked(page)).toBe(kept);
   await expect(words).toHaveValue("");
   await page.getByTestId("detail-panel").getByTestId("why-show").click();
   await expect(page.getByTestId("card-why")).toBeVisible();
   await expect(page.getByTestId("what-you-wrote")).toHaveCount(0);
+});
+
+const NEXT_READER = "a.rather.long.name.for.an.address.in.a.header@example.com";
+/** In a tab of its own, the reader signs out. */
+async function signOutElsewhere(context: BrowserContext) {
+  const other = await context.newPage();
+  await other.goto("/days");
+  await other.getByRole("button", { name: "Sign out" }).click();
+  await expect(other.getByRole("status")).toHaveText("You’re signed out.");
+  return other;
+}
+/** In a tab of its own, the reader signs out and another one signs in. */
+async function anotherReader(context: BrowserContext) {
+  const other = await signOutElsewhere(context);
+  await askForCode(other, NEXT_READER);
+  await other.getByLabel("Six-digit code").fill(CODE);
+  await other.getByRole("button", { name: "Sign in" }).click();
+  await expect(accountLine(other)).toContainText(NEXT_READER);
+}
+const go = (page: Page, href: string) => page.getByRole("banner").locator(`a[href="${href}"]`).first().click();
+const calls = (page: Page) => page.getByTestId("call-row");
+async function ownersCalls(page: Page) {
+  await expect(page.getByRole("heading", { level: 1, name: "Your calls" })).toBeVisible();
+  await expect(calls(page).first()).toBeVisible(); // the stand-in's owner has some
+}
+
+test("a second tab left open: once a page is drawn there for the next reader, nothing of the first one's is left", async ({ page, context }, { project }) => {
+  test.skip(project.name !== "live-desktop", "nothing here depends on the width or the colours");
+  const words = page.getByRole("textbox", { name: "Why do you think it moved?" });
+  const openCard = async () => {
+    await page.locator('[data-testid="day-row"] a[href="/days/2024-10-11"]').first().click();
+    await page.locator('article.tile[data-card-id="size-acn"] a.tile__link').click();
+    await expect(page.locator("dialog.detail:modal")).toHaveCount(1);
+  };
+  await signIn(page);
+  await expect(accountLine(page)).toContainText(OWNER);
+  await markPage(page);
+  await openCard();
+  await words.fill("My own guess");
+  await page.goBack();
+  await expect(page.locator("dialog.detail")).toHaveCount(0);
+  await go(page, "/calls");
+  await ownersCalls(page);
+
+  await anotherReader(context);
+  await go(page, "/days");
+  await loadedAnew(page);
+  await expect(accountLine(page)).toContainText(NEXT_READER);
+  await expect(page.getByTestId("day-row").first()).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: "Your calls" })).toBeVisible();
+  await expect(calls(page)).toHaveCount(0);
+  await page.goForward();
+  await openCard();
+  await expect(words).toHaveValue("");
+});
+
+test("a second tab that showed only Your calls: the owner's are not behind the next reader's first page", async ({ page, context }, { project }) => {
+  test.skip(project.name !== "live-desktop", "nothing here depends on the width or the colours");
+  await signIn(page, "/calls");
+  await ownersCalls(page);
+  await markPage(page);
+  await anotherReader(context);
+  await go(page, "/industries");
+  await loadedAnew(page);
+  await expect(accountLine(page)).toContainText(NEXT_READER);
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: "Your calls" })).toBeVisible();
+  await expect(calls(page)).toHaveCount(0);
+});
+
+test("a second tab after a sign-out in the first: its sign-in page names nobody, and Back asks to sign in", async ({ page, context }, { project }) => {
+  test.skip(project.name !== "live-desktop", "nothing here depends on the width or the colours");
+  await signIn(page, "/calls");
+  await ownersCalls(page);
+  await markPage(page);
+  await signOutElsewhere(context);
+  await go(page, "/industries");
+  await loadedAnew(page);
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+  await expect(accountLine(page)).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/sign-in\?next=%2Fcalls$/);
+  await expect(calls(page)).toHaveCount(0);
 });
 
 test("an address with no account reads exactly like one with an account", async ({ page }) => {

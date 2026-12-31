@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cache } from "react";
 import { notFound } from "next/navigation";
+import { forReader } from "@/components/ForReader";
 import { configOrError } from "@/lib/config";
 import { etToday } from "@/lib/et";
 import { longDate } from "@/lib/format";
@@ -23,7 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: e ? `Morning briefing, ${longDate(e.date)}` : "No briefing for that day" };
 }
 
-export default async function MorningOn({ params }: Props) {
+async function MorningOn({ params }: Props) {
   const { date } = await params;
   const e = await edition(date);
   if (!e) notFound();
@@ -31,3 +32,5 @@ export default async function MorningOn({ params }: Props) {
   const [older, newer, events] = await Promise.all([olderDate(e.date), newerDate(e.date), eventDay(e.agenda.day)]);
   return <MorningView e={e} older={older} newer={newer} eventDay={events} canCall={await mayRecordCalls()} today={etToday(Date.now())} newest={false} />;
 }
+
+export default forReader(MorningOn);

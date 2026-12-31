@@ -1,3 +1,4 @@
+import { forReader } from "@/components/ForReader";
 import { hrefFor } from "@/lib/entities";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -42,7 +43,7 @@ function byMonth(rows: BriefSummary[]): [string, BriefSummary[]][] {
 const briefHeard = (d: BriefSummary) =>
   d.status !== "validated" || !d.byCode ? STATUS_TEXT[d.status] : d.byCode === "in_place" ? WRITTEN_BY_CODE : WRITTEN_CHECKED;
 
-export default async function DaysPage({ searchParams }: { searchParams: Promise<{ verdict?: string }> }) {
+async function DaysPage({ searchParams }: { searchParams: Promise<{ verdict?: string }> }) {
   const { verdict: raw } = await searchParams;
   const verdict = isVerdict(raw) ? raw : undefined;
   const rows = await listBriefs(verdict);
@@ -137,3 +138,5 @@ export default async function DaysPage({ searchParams }: { searchParams: Promise
     </div>
   );
 }
+
+export default forReader(DaysPage);

@@ -96,7 +96,11 @@ async function anchoredBeforeCode(page: Page) {
 }
 
 test("a sheet's address with a place in it, scrolled on before the page's code runs, stays where the reader scrolled it", async ({ page }) => {
-  const { release, anchored } = await anchoredBeforeCode(page);
+  const { release } = await anchoredBeforeCode(page);
+  // Safari's engine can still be settling the address's place when the sheet first stands at it, and takes a wheel sent
+  // then back again. Two drawn frames later it is done; the place is read then.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const anchored = await scrollTop(page);
   // A real wheel, as a reader scrolls: WebKit can undo a scroll made by script here, taking the sheet back to the
   // address's place before the page's code runs (seen on CI). If the wheel moves nothing, this fails here.
   const box = (await sheet(page).boundingBox())!;

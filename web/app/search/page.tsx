@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { forReader } from "@/components/ForReader";
 import { requireReader } from "@/lib/auth";
 import { listBriefs } from "@/lib/briefs";
 import { readIndustries, readLibrary } from "@/lib/boards-read";
@@ -20,7 +21,7 @@ export const metadata: Metadata = { title: "Search" };
  * that can't be read says so in place of its results. ?stock= beside the query, a ticker, keeps the cards to that one's
  * (a card's "See every day"); a new search from the field drops it.
  */
-export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; stock?: string | string[] }> }) {
+async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; stock?: string | string[] }> }) {
   await requireReader();
   const { q: asked, stock } = await searchParams;
   const q = cleanQuery(asked);
@@ -74,3 +75,5 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     </div>
   );
 }
+
+export default forReader(SearchPage);

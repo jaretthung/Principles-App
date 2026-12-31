@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { forReader } from "@/components/ForReader";
 import { configOrError } from "@/lib/config";
 import { listBriefs } from "@/lib/briefs";
 import { boardCards } from "@/lib/board-cards";
@@ -618,7 +619,7 @@ function SectionNav({ board }: { board: IndustryBoard }) {
 }
 
 /** Returns, measured co-movement and signal ratios for every sector, industry and commodity fund. */
-export default async function IndustriesPage({ searchParams }: Props) {
+async function IndustriesPage({ searchParams }: Props) {
   const asked = readQuery(await searchParams);
   // The board's cards are read once its date is known, beside the day list, and before anything is drawn: the links
   // are in the page's first HTML, so no row grows after it shows.
@@ -670,3 +671,5 @@ export default async function IndustriesPage({ searchParams }: Props) {
     </div>
   );
 }
+
+export default forReader(IndustriesPage);

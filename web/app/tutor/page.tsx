@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { forReader } from "@/components/ForReader";
 import { QuizPanel } from "@/components/QuizPanel";
 import { QuizStart } from "@/components/QuizStart";
 import { ConfirmAction } from "@/components/TutorActions";
@@ -54,7 +55,7 @@ function ThreadList({ threads, current }: { threads: ThreadItem[]; current: stri
 }
 
 /** The tutor: questions about the app's data, and quizzes on what you think is going on. The owner's alone. */
-export default async function TutorPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function TutorPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const reader = await requireReader();
   const state = tutorPageState(process.env, {
     fixtures: reader.kind === "fixtures",
@@ -140,6 +141,8 @@ export default async function TutorPage({ searchParams }: { searchParams: Promis
     </div>
   );
 }
+
+export default forReader(TutorPage);
 
 /** Whether the app has a brief for this date; a failed read counts as no, so the page still renders. */
 async function storedOrNot(date: string): Promise<boolean> {

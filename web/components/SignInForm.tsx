@@ -10,7 +10,7 @@
  * offers the emailed code from the phone's autofill (one-time-code).
  */
 import { useActionState, useEffect, useRef } from "react";
-import { emptyPageMemory } from "@/lib/page-memory";
+import { NOBODY, drawnFor, emptyPageMemory } from "@/lib/page-memory";
 import { INITIAL, MSG, isFieldError, type SignInState } from "@/lib/sign-in";
 import { GOOGLE_FAILED } from "@/lib/auth-shared";
 import { GUEST_INITIAL, isGuestFieldError, type GuestState } from "@/lib/guest";
@@ -37,8 +37,8 @@ export function SignInForm({
   const [state, formAction, pending] = useActionState(action, INITIAL);
   const field = useRef<HTMLInputElement>(null);
 
-  // Whoever signs in next starts with nothing the page remembers of the last reader.
-  useEffect(emptyPageMemory, []);
+  // Whoever signs in next starts with nothing the page remembers of the last reader, nor their pages behind Back.
+  useEffect(() => { emptyPageMemory(); drawnFor(NOBODY); }, []);
 
   // After a step changes or an error appears, put the cursor where the reader types next.
   useEffect(() => {
