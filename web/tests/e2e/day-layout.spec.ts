@@ -552,14 +552,16 @@ test("on a phone the tiles are compact rows one under another, nothing runs past
 test("the count against chance, the story and the markets are never behind a click", async ({ page }) => {
   for (const b of packs.briefs) {
     await page.goto(`/days/${b.date}`);
-    const { flags } = b.data_pack.chance;
+    const { flags, tests } = b.data_pack.chance;
     await expect(page.getByTestId("head-chance")).toBeVisible();
-    await expect(page.getByTestId("head-chance")).toContainText(`${flags} flag`);
+    await expect(page.getByTestId("head-chance")).toContainText(`${flags} flags in ${tests} tests for anything unusual, about 5 expected by chance`);
     await expect(page.getByTestId("brief")).toBeVisible();
     // Every fixture day carries display.glance, so Markets today stands in for the older key numbers.
     await expect(page.getByTestId("market-strip")).toBeVisible();
     await expect(page.getByTestId("key-numbers")).toHaveCount(0);
     await expect(page.locator("#chance-title")).toBeVisible();
+    await expect(page.getByTestId("flag-meaning")).toContainText("marks a reading");
+    await expect(page.getByTestId("flag-meaning")).toBeVisible();
     await expect(page.getByTestId("verdict-meaning")).toBeVisible();
     await expect(page.getByTestId("test-grid")).toBeHidden();
   }
@@ -590,7 +592,7 @@ test("the section nav links only sections the day has, stays in reach, and opens
   const nav = page.getByRole("navigation", { name: "Sections of this day" });
   const pack = packOf("2023-12-19");
   const hasEvents = (pack.events_today ?? []).length + (pack.reactions ?? []).length > 0;
-  const expected = ["Story", "Flags", "Market", ...((pack.sector_table ?? []).length ? ["Sectors"] : []), ...(hasEvents ? ["Events"] : [])];
+  const expected = ["Story", "Flags", "Market", ...((pack.sector_table ?? []).length ? ["Sectors"] : []), ...(hasEvents ? ["Events and reactions"] : [])];
   await expect(nav.getByRole("link")).toHaveText(expected);
 
   await nav.getByRole("link", { name: "Flags" }).click();

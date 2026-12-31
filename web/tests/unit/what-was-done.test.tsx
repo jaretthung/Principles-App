@@ -65,7 +65,7 @@ describe("a day whose events could not be explained", () => {
     const html = renderToStaticMarkup(await DayView({ brief: { ...storedDay("2024-05-07"), date: pack.date, data_pack: pack, written: undefined }, sp: {}, at: `/days/${pack.date}` }));
     return { html, text: textOf(html) };
   };
-  const SAID = "This day’s scheduled events could not be explained. They are listed under Events .";
+  const SAID = "This day’s scheduled events could not be explained. They are listed under Events and reactions .";
 
   it("says so where their line would be, with the link to them, and never the stored error", async () => {
     expect(real.events_today.length).toBeGreaterThan(0);

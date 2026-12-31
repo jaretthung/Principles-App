@@ -64,6 +64,8 @@ async function PrinciplesPage({ searchParams }: Props) {
     <div className="library wide">
       <PanelLinks />
       <h1>Principles</h1>
+      {/* What the page is about, before any rate. Not in library__lede: practice mode holds that line back, never this. */}
+      <p className="library__what" data-testid="principle-meaning">A principle is an idea to test: when one thing happens, another tends to go with it or follow it.</p>
       <p className="lede library__lede">Each principle’s <Term id="hit-rate">hit rate</Term>, beside the <Term id="base-rate">base rate</Term> for the same days.</p>
       {board ? (
         latest && latest > row!.date && (

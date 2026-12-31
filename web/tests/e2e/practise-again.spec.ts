@@ -159,8 +159,8 @@ test("the last card of the day says so and leads to what drove it; nothing says 
 // 10-11, 07-16, 05-07 and 2023-12-19, the oldest.
 const DAYS = [
   { day: "2024-05-07", kind: "a quiet day", cards: "Go to this day’s rarest moves", stays: false, earlier: "Earlier day: Tuesday, December 19, 2023" },
-  { day: "2024-10-11", kind: "a day with flagged events", cards: "Go to the flagged events", stays: true, earlier: "Earlier day: Tuesday, July 16, 2024" },
-  { day: "2023-12-19", kind: "the oldest day", cards: "Go to the flagged events", stays: true, earlier: null },
+  { day: "2024-10-11", kind: "a day with flags", cards: "Go to the day’s flags", stays: true, earlier: "Earlier day: Tuesday, July 16, 2024" },
+  { day: "2023-12-19", kind: "the oldest day", cards: "Go to the day’s flags", stays: true, earlier: null },
 ] as const;
 for (const d of DAYS) {
   test(`${d.kind}: the story leads on to the day before once every card is open, and not until then`, async ({ page }) => {

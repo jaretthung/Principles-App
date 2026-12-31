@@ -37,7 +37,7 @@ test("the cards come before the reference figures, and the brief can jump straig
 
   // By keyboard: the link moves focus to the cards heading; the next Tab is the practice-mode term (its line explains
   // the switch), then the switch, then the notices line under the heading, then the first card.
-  const jump = page.getByTestId("brief-jump").getByRole("link", { name: "Go to the flagged events" });
+  const jump = page.getByTestId("brief-jump").getByRole("link", { name: "Go to the day’s flags" });
   await jump.focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#cards-title")).toBeFocused();

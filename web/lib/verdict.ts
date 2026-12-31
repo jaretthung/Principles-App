@@ -10,12 +10,12 @@ export const VERDICT: Record<Verdict, { label: string; meaning: string; cardsTit
   busy: {
     label: "Busy",
     meaning: "More flags than chance would produce, but not many more. Read the cards as leads.",
-    cardsTitle: "Flagged events, rarest first",
+    cardsTitle: "The day’s flags, rarest first",
   },
   unusual: {
     label: "Unusual",
     meaning: "Far more flags than chance produces.",
-    cardsTitle: "Flagged events, rarest first",
+    cardsTitle: "The day’s flags, rarest first",
   },
 };
 
@@ -36,3 +36,6 @@ export function aboutExpected(expected: number): string {
   if (expected < 0.5) return "fewer than 1";
   return `about ${Math.round(expected).toLocaleString("en-US")}`;
 }
+
+/** The fold that holds every test: its own line, and the words that send a reader to it. */
+export const seeAllTests = (tests: number) => `See all ${tests.toLocaleString("en-US")} tests, and the count by check`;
