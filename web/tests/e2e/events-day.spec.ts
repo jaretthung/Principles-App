@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { A11Y_TAGS } from "./a11y";
-import { settled } from "./settled";
+import { codeHolds, settled } from "./settled";
 import { SIDES_RELEASE } from "../../lib/library";
 import eventsLib from "../../fixtures/events-day-library-synthetic.json" with { type: "json" };
 import { stored } from "../stored";
@@ -130,6 +130,29 @@ test("an event's own address, Next twice, Close: the day, once, its line open at
   await page.goto(`${URL}?event=${all[0]!.id}`);
   await shows(page, all[0]!, 1, all.length);
   await expect(panel(page).getByTestId("panel-prev")).toHaveCount(0);
+});
+
+test("the markets with a usual direction from more than one release: each release of one opens its panel, and closed, the page has not moved", async ({ page }) => {
+  await practiceOff(page);
+  await page.goto(URL);
+  await openReleases(page);
+  const markets = page.getByTestId("shared-markets");
+  await markets.locator("summary").click();
+  const links = markets.locator("[data-market]").last().locator("a");
+  await codeHolds(links.first()); // before it, a link is a plain one and loads its page afresh
+  await links.first().evaluate((a) => a.scrollIntoView({ block: "center" }));
+  await settled(page);
+  const at = () => page.evaluate(() => Math.round(scrollY));
+  const was = await at();
+  for (const i of [0, 1, 2]) {
+    await links.nth(i).press("Enter");
+    await expect(panel(page).locator("#panel-title")).toBeFocused();
+    await expect(panel(page).getByTestId("event-detail")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog.detail")).toHaveCount(0);
+    await expect(links.nth(i)).toBeFocused();
+    expect(await at()).toBe(was);
+  }
 });
 
 test("each release: the consensus lead first, then its series against the proxy, on one shared scale", async ({ page }) => {

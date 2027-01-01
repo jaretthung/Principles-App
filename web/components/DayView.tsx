@@ -254,7 +254,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
 
       {/* What was released today and how it came out: the news a reader has before a call, so never held back. One
           closed line of names, the band inside it; on a day with none, the band's one quiet line saying so. */}
-      {explainers && <ReleasesLine section={explainers} date={date} at={at} readings={readings} surprises={surprises} links={links} held={held.tickers} called={called} />}
+      {explainers && <ReleasesLine section={explainers} date={date} at={at} readings={readings} surprises={surprises} links={links} held={held.tickers} called={called} dayCards={ids} />}
       {/* Their explanations failed that night, the events themselves did not: said, or the day would read as one without any. */}
       {pack.event_explainers?.error && (pack.events_today ?? []).length > 0 && (
         <p className="quiet-line events-none" data-testid="events-unexplained">

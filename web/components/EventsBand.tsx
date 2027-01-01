@@ -15,6 +15,8 @@ import {
 import { LINKS_ERROR_TEXT, LINKS_OLDER_TEXT, SIDES_RELEASE, testedCount, type PrincipleLine, type ReleaseLinksView } from "@/lib/release-links";
 import { SwingNote } from "./SwingNote";
 import { PrinciplesGate } from "./WhyGate";
+import { SharedMarkets } from "./SharedMarkets";
+import { sharedMarkets } from "@/lib/shared-markets";
 import { Term } from "@/components/Term";
 import { RowsTable } from "./RowsTable";
 
@@ -31,7 +33,7 @@ const whenIn = (e: EventExplainer, date: string) => whenBeside(e.when?.trim() ||
  * surprises on one scale shared by every release row (lib/surprises.ts). Every other row is its name, its time and
  * one line; the rest is in the event's panel.
  */
-export function EventsBand({ section, date, at, readings, surprises, links = { state: "none" }, held, called = storedName }: {
+export function EventsBand({ section, date, at, readings, surprises, links = { state: "none" }, held, called = storedName, dayCards }: {
   section: EventExplainers; date: string;
   /** The path the day is shown at (see eventHref). */
   at?: string;
@@ -45,6 +47,8 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
   held?: ReadonlySet<string>;
   /** What each instrument is called (lib/names.ts); without it, only what the row stores. */
   called?: Called;
+  /** The day's card ids: what gives the chains away waits with the day's story (components/SharedMarkets.tsx). */
+  dayCards?: readonly string[];
 }) {
   const items = section.items;
   // One quiet line where the band would be, so an absent band is never read as missing data.
@@ -114,6 +118,7 @@ export function EventsBand({ section, date, at, readings, surprises, links = { s
           {num(section.more_earnings!, 0)} more company {section.more_earnings === 1 ? "result" : "results"} on this day, not listed.
         </p>
       )}
+      <SharedMarkets markets={sharedMarkets(section, (e) => readings?.get(e.id) ?? readEvent(e, section), held ?? new Set(), called)} date={date} at={at} dayCards={dayCards} />
       {moves && (rows.length > 0 || heldMoves) && (
         <details className="events-moves" data-testid="day-moves">
           <summary>{capFirst(moves.label)}</summary>
