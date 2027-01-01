@@ -54,7 +54,7 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
   called?: Called;
   /** The event's practice page: beside "Show the explanation" while the chain is held back, then above it; none, no link. */
   practise?: string;
-  /** Code wrote the day's brief: its story is in view, so the bar names none that waits (components/WhyGate.tsx). */
+  /** No story of the day waits (nothing written, held back, or written by code), so the bar names none (components/WhyGate.tsx). */
   noCause?: boolean;
   /** The other days its release stood on: last, after this day has been worked through, so nothing above it moves. */
   other?: OtherReleaseDays | null;

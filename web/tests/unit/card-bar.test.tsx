@@ -13,7 +13,7 @@ vi.mock("next/navigation", async (orig) => ({
 const DAY = "2024-10-11";
 const pack = { ...(fixtures.briefs.find((b) => b.date === DAY)!.data_pack as unknown as DataPack), date: DAY };
 const card = pack.cards.find((c) => c.id === "size-acn")! as Card;
-const LEAD = "Decide what you think happens next, then show the explanation.";
+const LEAD = "Decide what you think happens next, then show the rest.";
 const CALL = { date: DAY, cardId: "size-acn", benchmarks: [], enabled: false };
 const draw = (call?: YourCallProps) =>
   renderToStaticMarkup(<CardDetail card={card} rank={1} status="stats_only" date={DAY} pack={pack} call={call} />);
@@ -27,7 +27,7 @@ describe("the sentence that asks the reader to decide, and the pinned bar", () =
     const html = draw({ ...CALL, target: { instruments: ["ACN"] } });
     expect(order(html)).toEqual(["card-history", "your-call", "why-lead", "why-bar", "card-why"]);
     expect(html).toContain(`data-testid="why-lead">${LEAD}</p>`);
-    expect(bar(html)).toBe("|Show the explanation|");
+    expect(bar(html)).toBe("|Show the rest|");
   });
 
   it("a card with nothing to make a call on says so, and the sentence follows it", () => {
@@ -43,6 +43,6 @@ describe("the sentence that asks the reader to decide, and the pinned bar", () =
   it("a reader who can record a call has both ways forward in the bar, and no sentence", () => {
     const html = draw({ ...CALL, enabled: true, target: { instruments: ["ACN"] } });
     expect(html).not.toContain("why-lead");
-    expect(bar(html)).toBe("|Record your call to see why|Show the explanation|");
+    expect(bar(html)).toBe("|Record your call to see more|Show the rest|");
   });
 });

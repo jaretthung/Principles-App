@@ -134,6 +134,8 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
     : STATUS_TEXT[brief.status];
 
   const shown = written.state === "shown";
+  // No story and no cause for practice mode to hold back: nothing written, held back, or written by code.
+  const nothing = !shown || noCause(written.brief) !== null;
   const hasCards = pack.cards.length > 0;
   // The day's cards, for practice mode's day gate: the story opens once every one of them is open.
   const ids = pack.cards.map(cardId);
@@ -271,7 +273,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
               Flags that moved together share a card, and the rarest {num(pack.cards.length, 0)} are shown.
             </p>
           )}
-          {hasCards && <PracticeLine canCall={canCall} noCause={shown && noCause(written.brief) !== null} />}
+          {hasCards && <PracticeLine canCall={canCall} noCause={nothing} />}
         </div>
         {/* The notices change what the cards mean, so they come before them, under their heading: heading, caveat,
             cards. One closed line naming each kind; below the heading, it never pushes the cards off the first screen. */}
@@ -346,7 +348,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
           of="event" prev={eventStep(eventAt - 1)} next={eventStep(eventAt + 1)}>
           <EventDetail e={openEvent} section={explainers} reading={readings.get(openEvent.id)}
             sources={shown ? written.brief.sources : []} date={date} dayCards={ids} canCall={canCall} cards={pack.cards} at={at} called={called}
-            noCause={shown && noCause(written.brief) !== null}
+            noCause={nothing}
             other={await releaseRead}
             practise={notOffered(openEvent, readings.get(openEvent.id)!, pack) ? undefined : practiseHref(date, openEvent)} />
         </DetailPanel>

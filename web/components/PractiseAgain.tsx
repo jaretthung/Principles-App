@@ -21,7 +21,7 @@ export const againLine = ({ noCause, words, records, story }: { noCause: boolean
  */
 export function PractiseAgain({ date, cardId, noCause, records }: {
   date: string; cardId: string;
-  /** Code wrote the brief, so the card holds back no cause. */
+  /** Nothing written, held back, or written by code: the card holds back no cause. */
   noCause: boolean;
   /** This reader can record calls. */
   records: boolean;

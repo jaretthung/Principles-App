@@ -288,6 +288,10 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
   const whyId = `${id}-why`;
   const callId = `${id}-call`;
   const askId = `${id}-ask`;
+  // No explanation on the card to promise: none written yet, one held back, or a brief written by code. A written brief
+  // that found no cause is not among them: that is an answer, and practice mode holds it back.
+  const nothing = !written || !!written.none;
+  const elsewhere = <p className="card__answer-link"><WhyLink to={whyId}>See what else happened that day</WhyLink></p>;
   // The reader is asked for a cause first where the answer has something to set it beside: a cause the model looked for,
   // or, where code wrote the brief, what else is listed for the day. Not where nothing is written yet.
   const besides = (cands?.items.length ?? 0) > 0;
@@ -365,8 +369,9 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
             <CauseLineView line={line} />
             {line.kind === "by_code"
               // No why down there: the link names what is, or there is none.
-              ? !!cands?.items.length && <p className="card__answer-link"><WhyLink to={whyId}>See what else happened that day</WhyLink></p>
-              : line.kind !== "none" && <p className="card__answer-link"><WhyLink to={whyId} /></p>}
+              ? !!cands?.items.length && elsewhere
+              // A candidate is no cause either: "Read why it moved" under one would make it one.
+              : line.kind === "candidate" ? elsewhere : line.kind !== "none" && <p className="card__answer-link"><WhyLink to={whyId} /></p>}
           </div>
         )}
         {/* After the cause, which stays on a small phone's first screen: when the move came is what to hold the cause against. */}
@@ -406,10 +411,10 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
       )}
 
       {asks && <NameCause key={`${date} ${askId}`} id={askId} date={date} cardId={cardId(card)} />}
-      {call && <div id={callId} className="card__call"><YourCall {...call} asked={asks} noCause={!!written?.none} /></div>}
+      {call && <div id={callId} className="card__call"><YourCall {...call} asked={asks} noCause={nothing} /></div>}
 
       {/* The answer. In practice mode its bar sits right under the call. */}
-      <WhyGate date={date} revealKey={cardId(card)} bar={asks ? "ask" : canRecord && !call?.over ? "record" : "decide"} askId={askId} over={call?.over} noCause={!!written?.none} focusId={whyId} callId={callId}>
+      <WhyGate date={date} revealKey={cardId(card)} bar={asks ? "ask" : canRecord && !call?.over ? "record" : "decide"} askId={askId} over={call?.over} noCause={nothing} focusId={whyId} callId={callId}>
         <section className="card__why" aria-labelledby={whyId} data-testid="card-why">
           <h3 id={whyId} className="card__why-head" tabIndex={-1}>Why it moved</h3>
           {asks && <WhatYouWrote date={date} cardId={cardId(card)} found={written.none ? "none given" : written.card.basis !== "unexplained"} besides={besides} />}
@@ -450,7 +455,7 @@ export function CardDetail({ card, rank, status, written, withheld = false, date
 
         {!splitFirst && split}
         {/* The end of the card: past everything that opened with the explanation. */}
-        <PractiseAgain date={date} cardId={cardId(card)} noCause={!written || !!written.none} records={canRecord} />
+        <PractiseAgain date={date} cardId={cardId(card)} noCause={nothing} records={canRecord} />
       </WhyGate>
       {after && <LastCard date={date} cards={after.cards} at={at} to={after.to} />}
     </article>

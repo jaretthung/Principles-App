@@ -42,7 +42,7 @@ export interface YourCallProps {
   over?: boolean;
   /** The card first asks why it moved (components/NameCause.tsx), so the form says what recording does, not what to ask oneself. */
   asked?: boolean;
-  /** Code wrote the brief: what recording shows is the rest of the card, not an explanation. */
+  /** Nothing written, held back, or written by code: what recording shows is the rest of the card, not an explanation. */
   noCause?: boolean;
   /** Funds to suggest as a benchmark. */
   benchmarks: string[];

@@ -37,7 +37,7 @@ export function PracticeSwitch() {
  */
 export function PracticeLine({ canCall, noCause = false }: {
   canCall: boolean;
-  /** The day's brief was written by code: it stores no cause, so the line promises none. */
+  /** The day has no cause to hold back (nothing written, held back, or written by code), so the line promises none. */
   noCause?: boolean;
 }) {
   return (
