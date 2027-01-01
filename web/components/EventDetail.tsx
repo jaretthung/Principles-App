@@ -9,9 +9,10 @@ import { mediumDate } from "@/lib/format";
 import { nameWithTicker, type Called } from "@/lib/names";
 import {
   CONSENSUS_TODAY_TEXT, DIRECTION_WORDS, GUIDANCE_NOTE, PENDING_TEXT, PROXY_TODAY_TEXT, REFUSED_TEXT, TONE_TODAY_TEXT, USUALLY_SMALL_TEXT, basisTag, capFirst, dollars,
-  moveText, previousText, readEvent, readingAfter, rowState, sharedText, stepVerdictText, storedName, WORDS_HELD_TEXT, swingsText, usuallyText, withUnits,
+  moveText, previousText, readEvent, readingAfter, rowState, sharedText, stepVerdictText, storedName, WORDS_HELD_TEXT, swingsText, usuallyText, verdictText, withUnits,
   type EventReading,
 } from "@/lib/events";
+import { PANEL_CASE, caseFor, saidStep } from "@/lib/step-practice";
 import { STAND_IN_NOTE } from "@/lib/surprises";
 import { sourcesCited, type Quoted, type Segment, type WrittenSource } from "@/lib/written";
 import { Segments } from "./Segments";
@@ -25,6 +26,7 @@ import { RowsTable } from "./RowsTable";
 /** A citation to source `n`, as the renderer writes one, so Segments links it the same way. */
 const cite = (n: number): Segment => ({ text: `[${n}]`, format: "source", value: n, path: "source" });
 const JUDGED = ["fits", "against", "flat"];
+const NO_WAY_VERDICT = verdictText("not_judged", "no fixed direction");
 
 /**
  * One event in the panel: what the news said (brief-draft/5, when the written
@@ -64,6 +66,8 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
   const shared = sharedText(e, section.items);
   const r = reading ?? readEvent(e, section);
   const tag = basisTag(r, e);
+  // Which result the steps are written for, beside this one: null where the page cannot know, and nothing changes there.
+  const which = caseFor(r);
   const gated = !!date && dayCards.length > 0;
   const why = !!r.words && r.words.why_it_mattered.map((x) => x.text).join("").trim() !== "";
   // The first part held back carries the bar; the rest wait quietly with it.
@@ -119,6 +123,7 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
               {/* The size guard: once, at the top of the chain, as the pack gives it. */}
               {r.guard?.text?.trim() && <p className="event-guard" data-testid="event-guard">{r.guard.text.trim()}</p>}
               <p data-testid="event-rule">If {e.chain.if} ({e.chain.note ?? "usually, not always"}):</p>
+              {which && <p data-testid="event-case">{PANEL_CASE[which]}</p>}
               {r.basis === "proxy" && (
                 <p className="event-caveat" data-testid="event-proxy-note">
                   {PROXY_TODAY_TEXT}
@@ -137,42 +142,58 @@ export function EventDetail({ e, section, reading, sources = [], date, dayCards 
                   const named = s.instrument ? nameWithTicker(s.instrument, name) : null;
                   // The link says the ticker where its sentence has said the name, and the name where it has not.
                   const said = !!s.observed || s.held_back === true || state !== "pending";
+                  const verdict = stepVerdictText(s, r.guard, r.flatSwings);
+                  // "Not judged: no fixed direction" says it already.
+                  const usual = s.held_back !== true && verdict === NO_WAY_VERDICT ? null : usuallyText(s.expected);
+                  const turned = which === "opposite" || which === "neither";
+                  const move = s.instrument && (
+                    <>
+                      {/* A price held back is not "no move": it moved, and is not shown until confirmed. Keyed on the
+                          flag only, never on the step's reason. */}
+                      {s.held_back === true ? (
+                        <>
+                          The price of {name ? `${name} (${s.instrument})` : s.instrument} is held back until confirmed, so this step is{" "}
+                          <strong className="event-step__verdict">not judged</strong>.
+                        </>
+                      ) : (
+                        <>
+                          {s.observed ? (
+                            <>
+                              {named} moved <span className="num">{moveText(s.observed)}</span>
+                              {swingsText(s.observed) && <>, <span className="num">{swingsText(s.observed)}</span></>}: {" "}
+                            </>
+                          ) : state === "pending" ? <>No move yet: </> : <>No move for {named}: </>}
+                          <strong className="event-step__verdict">{verdict}</strong>
+                          {/* What the verdict is read against, with every judged verdict. */}
+                          {tag && JUDGED.includes(s.verdict ?? "") && <span className="event-step__basis" data-testid="event-step-basis"> ({tag})</span>}.
+                        </>
+                      )}
+                      {card && (
+                        <>
+                          {" "}
+                          <Link className="across" href={cardHref(date!, card, at)} scroll={false} prefetch={false} data-panel-link="" data-testid="step-card"
+                            aria-label={name ? (said ? `Card for ${s.instrument}, ${name}` : `Card for ${name}, ${s.instrument}`) : undefined}>
+                            Card for {said ? s.instrument : name ?? s.instrument}<LinkPending />
+                          </Link>
+                        </>
+                      )}
+                    </>
+                  );
                   return (
                   <li key={i} data-testid="event-step" data-verdict={s.instrument ? (s.held_back === true ? "not_judged" : s.verdict) : undefined}>
-                    <span className="event-step__text">{s.text}</span>
-                    {s.instrument && (
-                      <span className="event-step__today">
-                        {usuallyText(s.expected) && <>{usuallyText(s.expected)} </>}
-                        {/* A price held back is not "no move": it moved, and is not shown until confirmed. Keyed on the
-                            flag only, never on the step's reason. */}
-                        {s.held_back === true ? (
-                          <>
-                            The price of {name ? `${name} (${s.instrument})` : s.instrument} is held back until confirmed, so this step is{" "}
-                            <strong className="event-step__verdict">not judged</strong>.
-                          </>
-                        ) : (
-                          <>
-                            {s.observed ? (
-                              <>
-                                {named} moved <span className="num">{moveText(s.observed)}</span>
-                                {swingsText(s.observed) && <>, <span className="num">{swingsText(s.observed)}</span></>}: {" "}
-                              </>
-                            ) : state === "pending" ? <>No move yet: </> : <>No move for {named}: </>}
-                            <strong className="event-step__verdict">{stepVerdictText(s, r.guard, r.flatSwings)}</strong>
-                            {/* What the verdict is read against, with every judged verdict. */}
-                            {tag && JUDGED.includes(s.verdict ?? "") && <span className="event-step__basis" data-testid="event-step-basis"> ({tag})</span>}.
-                          </>
-                        )}
-                        {card && (
-                          <>
-                            {" "}
-                            <Link className="across" href={cardHref(date!, card, at)} scroll={false} prefetch={false} data-panel-link="" data-testid="step-card"
-                              aria-label={name ? (said ? `Card for ${s.instrument}, ${name}` : `Card for ${name}, ${s.instrument}`) : undefined}>
-                              Card for {said ? s.instrument : name ?? s.instrument}<LinkPending />
-                            </Link>
-                          </>
-                        )}
-                      </span>
+                    {turned && move ? (
+                      // Written for another result: this result's direction and move first, the stored sentence behind them.
+                      <>
+                        {usual && <span className="event-step__text">{usual} </span>}
+                        <span className="event-step__today">{move} </span>
+                        <span className="event-step__today">{saidStep(r.steps, i, which)}</span>
+                      </>
+                    ) : (
+                      // The steps are a chain of reasons: each stands first, then its direction and its move.
+                      <>
+                        <span className="event-step__text">{saidStep(r.steps, i, which)}</span>
+                        {move && <span className="event-step__today">{usual && <>{usual} </>}{move}</span>}
+                      </>
                     )}
                   </li>
                   );

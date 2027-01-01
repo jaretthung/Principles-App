@@ -133,12 +133,15 @@ export function swingsText(m: ExplainerMove | null | undefined, of?: string): st
   return timesText(m.swings, of);
 }
 
-/** Which way today's reading points this step, as a sentence; null with no reading. */
+/**
+ * The usual direction for this result, as a sentence; null with no reading. It is the rule's direction, so it names no
+ * market: "TLT usually rises on this result" would read as a record of TLT, which nobody measured.
+ */
 export function usuallyText(expected: string | null | undefined): string | null {
   if (!expected) return null;
   if (expected === "no fixed direction") return "This step has no fixed direction.";
-  if (expected === "little change") return "This day’s reading points to little change.";
-  return `This day’s reading points ${expected}.`;
+  if (expected === "little change") return "Usual on a result like this: little change.";
+  return `Usual direction on a result like this: ${expected}.`;
 }
 
 /** A step's verdict in words; the caveat goes with every chain that shows one. */

@@ -92,22 +92,36 @@ export const TURNED = "This result came in the other way, so the usual direction
 export const IN_LINE = "This result was neither that nor its opposite, so little change is usual.";
 /** Before each step then, so that none can be read alone as what was usual that day; true of a step without a direction too. */
 export const LEAD = { written: "", opposite: "On the opposite result: ", neither: "In the case above: " } as const;
+/** The same on the event's panel, where each step gives this result's own direction: under the rule, once. */
+export const PANEL_CASE = {
+  written: "This result came in that way.",
+  opposite: "This result came in the other way, so each step that has a usual direction gives this result’s first.",
+  neither: IN_LINE,
+} as const;
 /** Under the list of steps, where they stand in one. */
 export const TURNED_LIST = "This result came in the other way, so the usual directions above are the reverse of these.";
 
+export type StepCase = keyof typeof LEAD;
 /**
  * Which case this result is, of the one the steps are written for: read from each step's stored sign beside the usual
  * direction code gave it. Null when a step with a direction has no sign, or two of them disagree: the page cannot know.
  */
-function caseOf(steps: ChainStep[]): keyof typeof LEAD | null {
+function caseOf(steps: ChainStep[]): StepCase | null {
   const cases = new Set(steps.filter((s) => s.instrument && isPick(s.expected) && s.expected !== NO_WAY).map((s) =>
     s.expected === "little change" ? "neither" : !s.sign ? null : (s.sign > 0) === (s.expected === "up") ? "written" : "opposite"));
   return cases.size === 1 ? [...cases][0]! : null;
 }
 
+/** The case of an event's result: one answer for its practice page and for its panel. */
+export const caseFor = (r: EventReading): StepCase | null => caseOf(askedSteps(r));
+
 /** A step as stored. One that begins with a small letter goes on from the step before it, so it takes that one in front. */
 const stepText = (steps: ChainStep[], i: number): string =>
   i > 0 && /^\p{Ll}/u.test(steps[i]!.text) ? `${stepText(steps, i - 1)} ${steps[i]!.text}` : steps[i]!.text;
+
+/** A step as it is printed: behind its lead where it is written for another result, and as stored where it is not. */
+export const saidStep = (steps: ChainStep[], i: number, which: StepCase | null): string =>
+  which && LEAD[which] ? LEAD[which] + stepText(steps, i) : steps[i]!.text;
 
 const sentence = (t: string) => (/[.!?]$/.test(t) ? t : `${t}.`);
 
@@ -132,7 +146,7 @@ export function shownOf(e: EventExplainer, r: EventReading, section: EventExplai
   const asked = askedSteps(r);
   const chain = e.chain!;
   const pending = rowState(e) === "pending";
-  const which = caseOf(asked);
+  const which = caseFor(r);
   const step = (s: ChainStep) => (which ? LEAD[which] : "") + stepText(r.steps, r.steps.indexOf(s));
   const markets = asked.map((s): ShownMarket => {
     const moved = pending ? null : s.observed ?? null;
