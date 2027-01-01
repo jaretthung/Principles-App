@@ -168,6 +168,8 @@ test("the industries page reads its day's card ids and tickers once, light; when
 
 // One stock's days (lib/briefs.ts briefCardsOf): each card's id, ticker and check, never a pack.
 const STOCK_CARDS = /^date,c0:data_pack->cards->0->>id,.*k7:data_pack->cards->7->>check$/;
+// The cards about pairs with one name on either side (briefPairsOf): each card's id and subject.
+const PAIR_CARDS = /^date,c0:data_pack->cards->0->>id,.*c7:data_pack->cards->7->>id,s0:data_pack->cards->0->>subject,.*s7:data_pack->cards->7->>subject$/;
 
 test("one stock's days: one light read for the open card, one for a name searched, and a read that fails or never answers is said", async ({ page }) => {
   await signIn(page, "/days");
@@ -177,7 +179,8 @@ test("one stock's days: one light read for the open card, one for a name searche
     const n = (await morningReads(page, token)).briefs_selects.length;
     const res = await page.request.get(path);
     expect(res.ok(), path).toBe(true);
-    return { html: await res.text(), n: (await morningReads(page, token)).briefs_selects.slice(n).filter((s) => STOCK_CARDS.test(s)).length };
+    const html = await res.text(), asked = (await morningReads(page, token)).briefs_selects.slice(n);
+    return { html, n: asked.filter((s) => STOCK_CARDS.test(s)).length, pairs: asked.filter((s) => PAIR_CARDS.test(s)).length };
   };
   // Eight tiles; a pair's card; one stock's card, its answer hidden or not: the server is not told.
   for (const day of ["2024-07-16", "2024-12-03"]) expect((await stockReads(`/days/${day}`)).n, day).toBe(0);
@@ -186,8 +189,14 @@ test("one stock's days: one light read for the open card, one for a name searche
   expect(card.n).toBe(1);
   expect(card.html).toContain('href="/days/2024-12-03?card=streak-jnj-200d"');
   const found = await stockReads("/search?q=jnj");
-  expect(found.n).toBe(1);
+  expect([found.n, found.pairs]).toEqual([1, 0]);
   expect(found.html).toContain('href="/days/2024-07-16?card=volume-jnj"');
+  // A name that stands in a watched pair: one more read, and the pair's card is found by either side.
+  for (const name of ["spy", "tlt"]) {
+    const pair = await stockReads(`/search?q=${name}`);
+    expect([pair.n, pair.pairs], name).toEqual([1, 1]);
+    expect(pair.html, name).toContain('href="/days/2024-07-16?card=broken-pair-spy-tlt"');
+  }
 
   for (const name of ["cards-fail", "cards-hang"]) {
     expect((await page.request.post(`${MOCK}/mock/brief-scenario?name=${name}`, { headers: { authorization: `Bearer ${token}` } })).status(), name).toBe(204);

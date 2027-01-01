@@ -5,7 +5,7 @@ import { requireReader } from "@/lib/auth";
 import { listBriefDates } from "@/lib/briefs";
 import { readIndustries, readLibrary } from "@/lib/boards-read";
 import {
-  CARDS_LEAD, KIND_HEAD, KIND_ORDER, MORE_TEXT, UNREAD_TEXT, announce, cleanQuery, dayItems, find, fundItems, principleItems, termItems,
+  CARDS_LEAD, KIND_HEAD, KIND_ORDER, MORE_TEXT, UNREAD_TEXT, allRead, announce, cleanQuery, dayItems, find, fundItems, principleItems, termItems,
   type Found, type ResultKind,
 } from "@/lib/search";
 import { findCards } from "@/lib/stock-cards";
@@ -49,7 +49,7 @@ async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string
   return (
     <div className="search__results" data-testid="search-results">
       <SearchLanded q={q} said={said} />
-      {!any && <p data-testid="search-none">No results for “{q}”{KIND_ORDER.some((k) => found[k].state === "unread") ? " in what could be searched" : ""}.</p>}
+      {!any && <p data-testid="search-none">No results for “{q}”{allRead(found) ? "" : " in what could be searched"}.</p>}
       {KIND_ORDER.map((k) => {
         const f = found[k];
         if (f.state === "unread") return <p key={k} className="quiet-line" data-testid={`search-unread-${k}`}>{UNREAD_TEXT[k]}</p>;
