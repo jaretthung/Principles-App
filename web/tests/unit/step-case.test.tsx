@@ -24,6 +24,7 @@ const text = (html: string) => withoutPopovers(html).replace(/<[^>]+>/g, "").rep
 /** CPI as stored (hotter), its steps turned to another result as the analyst's code would store them. */
 function cpi(result: "written" | "opposite" | "neither" | "unread", change: (e: EventExplainer) => void = () => {}): EventExplainer {
   const e = structuredClone(SECTION.items.find((x) => x.id.startsWith("cpi-"))!);
+  e.direction!.word = { written: "above", opposite: "below", neither: "inline", unread: null }[result];
   for (const s of e.chain!.steps) {
     if (!s.instrument || result === "written") continue;
     if (result === "neither") Object.assign(s, { expected: "little change", verdict: "not_judged", verdict_reason: "in line: no move expected either way" });

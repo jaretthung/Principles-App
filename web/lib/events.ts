@@ -292,6 +292,26 @@ export function joinSteps(pack: ChainStep[], code: CodeStep[] | null | undefined
   });
 }
 
+/** The stored word for how a result came in (analyst/src/mca/explainers.py:384; for a brief, brief/consensus.py:729, :741). */
+const READ_AS = new Map<unknown, 1 | -1 | 0>([["above", 1], ["hawkish", 1], ["below", -1], ["dovish", -1], ["inline", 0]]);
+
+/**
+ * Each step's usual direction for this result: the one place that knows it, in the words the pack uses
+ * (explainers.py:310-318). A step of sign 0 has none by rule, whatever the result. For a word known here the others
+ * follow from their signs; for another word (mixed, a company's beat) or none, and with no sign, what is stored stands.
+ * Stored directions alone are not enough. For a brief, code stores none where a result is in line or the sign is 0, and
+ * keeps the stand-in's for a step whose price is held back (consensus.py:669-677); the pack stores none for such a held
+ * step (explainers.py:301). Only the direction is set: the move, the verdict and its reason stay as they are.
+ */
+export function directed(steps: ChainStep[], word: string | null | undefined): ChainStep[] {
+  const read = READ_AS.get(word);
+  return steps.map((s) => {
+    if (!s.instrument || typeof s.sign !== "number") return s;
+    if (s.sign === 0) return { ...s, expected: "no fixed direction" };
+    return read === undefined ? s : { ...s, expected: read === 0 ? "little change" : s.sign * read > 0 ? "up" : "down" };
+  });
+}
+
 const JUDGED = ["fits", "against", "flat"];
 
 /** A fired guard: every judged step reads not judged, with the guard's words. Enforced here as well as by code. */
@@ -391,6 +411,9 @@ export function readEvent(
       if (typeof code.flat_swings === "number") flatSwings = code.flat_swings;
     }
   }
+
+  // Whatever it is read against, and before prices are held back: a held step has a usual direction too.
+  steps = directed(steps, direction?.word);
 
   // Prices held back today (see heldToday). A pack written after the analyst flagged held prices marks the held
   // step itself, and its guard was decided without that price: those stand. A pack written before marks nothing,

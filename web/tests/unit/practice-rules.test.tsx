@@ -58,6 +58,7 @@ function eventOf(rule: Rule, result: 1 | -1 | 0) {
   const pack = structuredClone(day);
   const section = explainersOf(pack)!;
   const e = section.items.find((x) => x.event_key === "CPI")!;
+  e.direction = { ...e.direction!, word: result > 0 ? "above" : result < 0 ? "below" : "inline" };
   e.chain = { ...e.chain!, if: rule.when, steps: rule.steps.map((s, i): ChainStep => {
     if (!s.instrument) return { text: s.text, instrument: null };
     const sign = s.sign!, up = sign * result > 0;
