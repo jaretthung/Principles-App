@@ -171,6 +171,7 @@ describe("the reply", () => {
     const b = changed((steps) => {
       for (const s of steps) if (s.instrument) Object.assign(s, { expected: "little change", verdict: "not_judged", verdict_reason: "in line: no move expected either way" });
     });
+    explainersOf(b.data_pack)!.items.find((x) => x.id.startsWith("cpi-"))!.direction!.word = "inline";
     const { show, asked, no } = open(b, "cpi-");
     expect(no).toBeNull();
     const s = show(all(asked, "little change"));
@@ -205,8 +206,8 @@ describe("the reply", () => {
       expect(s.notAsked).toEqual([`${lead}Gold usually falls as yields rise`]);
       expect(s.markets.every((m) => m.why !== null)).toBe(true);
     }
-    // One with no stored direction, and one named a second time.
-    const o = open(changed((steps) => { steps.find((s) => s.instrument === "GLD")!.expected = null; steps.push({ ...steps.find((s) => s.instrument === "SPY")!, text: "Said of it again" }); }), "cpi-");
+    // One with no stored direction and no sign to give it one, and one named a second time.
+    const o = open(changed((steps) => { Object.assign(steps.find((s) => s.instrument === "GLD")!, { expected: null, sign: undefined }); steps.push({ ...steps.find((s) => s.instrument === "SPY")!, text: "Said of it again" }); }), "cpi-");
     const s = o.show(all(o.asked, "up"));
     expect([s.held, s.notAsked]).toEqual([null, ["Gold usually falls as yields rise", "Said of it again"]]);
   });
