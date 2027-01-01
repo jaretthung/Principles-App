@@ -175,7 +175,8 @@ describe("terms", () => {
 
   it("the hint says terms are searched by name, and which cards are found", () => {
     expect(HINT).toMatch(/terms by name/);
-    expect(HINT).toMatch(/Cards about a pair or the whole market aren’t searched/);
+    expect(HINT).toMatch(/Cards about the whole market aren’t searched\.$/);
+    expect(HINT).not.toMatch(/pair/);
     expect(KIND_ORDER).toEqual(["day", "card", "principle", "fund", "term"]);
   });
 });

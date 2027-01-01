@@ -226,8 +226,12 @@ call from now"; it opens by itself only to show an answer (a refusal).
   card, the newest first, five at most, each with what flagged it. A title, a
   cause, a size or a direction is never shown there, so each of those cards
   still asks its question. Search finds the same cards by company, fund or
-  ticker, those of a ticker typed exactly first; cards about a pair or the
-  whole market are not found. `&stock=` beside the query keeps the cards to one
+  ticker, those of a ticker typed exactly first; cards about the whole market
+  are not found. A card about a pair is found by either of its names: a second
+  read, sent only for a name of a watched pair (`lib/pairs.ts`, held by a test
+  against the pipeline's list), for each card's id and subject. It is given up
+  on after two seconds, and then the name's own cards stand and a line says the
+  pairs could not be read. `&stock=` beside the query keeps the cards to one
   ticker: "See every day" on a card, shown where there are more than five. Both
   ask the database only for the days whose cards hold a ticker from
   `data/instruments.json`, and read each card's id, ticker and check. The card

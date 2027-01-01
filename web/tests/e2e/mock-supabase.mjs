@@ -482,13 +482,22 @@ createServer(async (req, res) => {
       const keeps = { eq: (d) => d === day, neq: (d) => d !== day, gt: (d) => d > day, lt: (d) => d < day }[op];
       rows = rows.filter((b) => keeps(b.date));
     }
-    // The days whose cards hold one ticker (lib/briefs.ts briefCardsOf): JSON containment, one object with a ticker.
+    // The days whose cards hold one ticker, or the fear gauge's subject (lib/briefs.ts briefCardsOf): JSON containment.
     const holds = url.searchParams.get("data_pack->cards");
     if (holds) {
-      const asked = /^cs\.(\[\{"ticker":"[A-Z0-9.-]+"\}\])$/.exec(holds);
+      const asked = /^cs\.(\[\{"(?:ticker|subject)":"[A-Z0-9.-]+"\}\])$/.exec(holds);
       if (!asked) return send(res, 400, { code: "22P02", message: "invalid input syntax for type json", details: null, hint: null });
-      const [{ ticker }] = JSON.parse(asked[1]);
-      rows = rows.filter((b) => (b.data_pack.cards ?? []).some((c) => c.ticker === ticker));
+      const [[key, value]] = Object.entries(JSON.parse(asked[1])[0]);
+      rows = rows.filter((b) => (b.data_pack.cards ?? []).some((c) => c[key] === value));
+    }
+    // The days whose cards are about a pair with one name on either side (briefPairsOf): the one "or" of two JSON tests
+    // the page sends. Anything else is refused, as the database would refuse what it cannot read.
+    const or = url.searchParams.get("or");
+    if (or) {
+      const side = (k) => String.raw`data_pack->cards\.cs\."\[\{\\"lead\\":\{\\"detail\\":\{\\"${k}\\":\\"([A-Z0-9.-]+)\\"\}\}\}\]"`;
+      const asked = new RegExp(`^\\(${side("a")},${side("b")}\\)$`).exec(or);
+      if (!asked || asked[1] !== asked[2]) return send(res, 400, { code: "PGRST100", message: `failed to parse logic tree (${or})`, details: null, hint: null });
+      rows = rows.filter((b) => (b.data_pack.cards ?? []).some((c) => [c.lead?.detail?.a, c.lead?.detail?.b].includes(asked[1])));
     }
     // The days whose events hold one key (briefReleasesOf), the same way.
     const again = url.searchParams.get("data_pack->event_explainers->items");
@@ -510,8 +519,8 @@ createServer(async (req, res) => {
       // The morning briefing's light read of a day's event ids: one explainer's id by its index, aliased (eN).
       const EVENT_ID = /^(e\d+):data_pack->event_explainers->items->(\d+)->>id$/;
       // The industries page's light read of a day's cards: one card's id or ticker by its index (cN, tN);
-      // the days of one stock, its check too (kN).
-      const CARD_REF = /^([ctk]\d+):data_pack->cards->(\d+)->>(id|ticker|check)$/;
+      // the days of one stock, its check too (kN); the cards about pairs, its subject (sN).
+      const CARD_REF = /^([ctks]\d+):data_pack->cards->(\d+)->>(id|ticker|check|subject)$/;
       // The days one release stood on: an explainer's id, key, status and outcome by its index (iN, kN, sN, oN).
       const RELEASE = /^([ikso]\d+):data_pack->event_explainers->items->(\d+)->(?:>(id|event_key|status)|(outcome))$/;
       const unknown = cols.find((c) => !BRIEF_COLUMNS.includes(c) && !EVENT_ID.test(c) && !CARD_REF.test(c) && !RELEASE.test(c));

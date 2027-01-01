@@ -42,12 +42,14 @@ export const UNREAD_TEXT: Record<ResultKind, string> = {
   term: "Terms can’t be searched right now.",
 };
 export const HINT =
-  "Search days by date, cards by stock or fund, principles by what they say, funds by name or ticker, and terms by name. Cards about a pair or the whole market aren’t searched.";
+  "Search days by date, cards by stock or fund, principles by what they say, funds by name or ticker, and terms by name. Cards about the whole market aren’t searched.";
 /** Under the Cards heading: what a card in the list says, and no more. */
-export const CARDS_LEAD = "Days a stock or fund had a card, and what flagged it.";
+export const CARDS_LEAD = "Days a stock or fund had a card, alone or in a pair, and what flagged it.";
 /** At most this many stocks and funds are looked up for one query; where more match, only a ticker typed exactly is. */
 export const MAX_NAMES = 5;
 export const MORE_NAMES = `More than ${MAX_NAMES} stocks or funds match by name; add a word to see their cards.`;
+/** Under a name's own cards where the read of those about pairs failed or came too late. */
+export const PAIRS_UNREAD = "Cards about pairs could not be read.";
 export const noCardText = (names: readonly string[]) => `No card on the days stored: ${names.join(", ")}.`;
 
 /** One thing a reader can find: its stored title, one quiet stored line beside it, where it goes, and what is searched. */
@@ -90,7 +92,10 @@ function titleLeads(item: Item, query: string): boolean {
 }
 
 /** What a kind's search found: the results shown, whether more matched, and what else there is to say of the search. */
-export type Found = { state: "ok"; shown: Item[]; more: boolean; notes?: string[] } | { state: "unread" };
+export type Found = { state: "ok"; shown: Item[]; more: boolean; notes?: string[]; partly?: true } | { state: "unread" };
+
+/** Whether every kind was read, and whole: only then is "no results" said of everything. */
+export const allRead = (found: Record<ResultKind, Found>): boolean => KIND_ORDER.every((k) => { const f = found[k]; return f.state === "ok" && !f.partly; });
 
 /** Search one kind's items, in their stored order, title-leading matches first; at most PER_KIND. */
 export function find(items: readonly Item[], query: string): Extract<Found, { state: "ok" }> {
@@ -162,7 +167,7 @@ export function announce(query: string, found: Record<ResultKind, Found>): strin
   const shown = ok.reduce((n, f) => n + f.shown.length, 0);
   const unread = KIND_ORDER.filter((k) => found[k].state === "unread");
   const head = shown === 0
-    ? `No results for “${query}”${unread.length ? " in what could be searched" : ""}.`
+    ? `No results for “${query}”${allRead(found) ? "" : " in what could be searched"}.`
     : `${shown} result${shown === 1 ? "" : "s"} for “${query}”.`;
   const more = [
     KIND_ORDER.some((k) => k !== "card" && read(k).some((f) => f.more)) ? " More match; add a word to narrow." : "",

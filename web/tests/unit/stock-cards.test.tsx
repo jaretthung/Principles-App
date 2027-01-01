@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import fixtures from "@/fixtures/briefs.json";
-import { CARD_REF_SLOTS, STOCK_CARDS_SELECT, stockCardsFromRows, type StockCard } from "@/lib/card-refs";
+import { readFileSync } from "node:fs";
+import {
+  CARD_REF_SLOTS, FEAR_GAUGE, FEAR_GAUGE_CARDS_SELECT, PAIR_CARDS_SELECT, STOCK_CARDS_SELECT, pairCardsFromRows, stockCardsFromRows, type PairCard, type StockCard,
+} from "@/lib/card-refs";
 import { CHECK_LABELS } from "@/lib/describe";
 import { mediumDate } from "@/lib/format";
+import { isListed } from "@/lib/names";
+import { WATCHED_PAIRS } from "@/lib/pairs";
 import { MAX_NAMES, MORE_NAMES, PER_KIND, announce, type Found } from "@/lib/search";
 import type { Brief } from "@/lib/types";
 
@@ -16,12 +21,14 @@ vi.mock("next/navigation", async (orig) => ({
   useSearchParams: () => new URLSearchParams(), usePathname: () => "/", useRouter: () => ({ refresh() {}, push() {}, replace() {} }),
 }));
 type Read = (ticker: string, days: number, except?: string) => Promise<StockCard[]>;
-const store = vi.hoisted(() => ({ read: null as unknown, asked: [] as string[] }));
+type PairRead = (ticker: string, days: number) => Promise<PairCard[]>;
+const store = vi.hoisted(() => ({ read: null as unknown, asked: [] as string[], pairs: null as unknown, askedPairs: [] as string[] }));
 vi.mock("@/lib/briefs", async (orig) => {
   const own = await orig<typeof import("@/lib/briefs")>();
-  return { ...own, briefCardsOf: (...a: Parameters<Read>) => { store.asked.push(a[0]); return ((store.read as Read | null) ?? own.briefCardsOf)(...a); } };
+  return { ...own, briefCardsOf: (...a: Parameters<Read>) => { store.asked.push(a[0]); return ((store.read as Read | null) ?? own.briefCardsOf)(...a); },
+    briefPairsOf: (...a: Parameters<PairRead>) => { store.askedPairs.push(a[0]); return ((store.pairs as PairRead | null) ?? own.briefPairsOf)(...a); } };
 });
-const { everyDayHref, findCards, otherDays, tickersFor, OTHER_DAYS_MS, OTHER_DAYS_SHOWN, SEARCH_CARDS_MS } = await import("@/lib/stock-cards");
+const { everyDayHref, findCards, otherDays, tickersFor, OTHER_DAYS_MS, OTHER_DAYS_SHOWN, SEARCH_CARDS_MS, SEARCH_PAIRS_MS } = await import("@/lib/stock-cards");
 const { DayView } = await import("@/components/DayView");
 const { default: SearchPage } = await import("@/app/search/page");
 
@@ -35,7 +42,7 @@ const never = () => new Promise<StockCard[]>(() => {});
 let warn: ReturnType<typeof vi.spyOn>, error: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   vi.stubEnv("MCA_DATA_SOURCE", "fixtures");
-  store.read = null; store.asked = [];
+  store.read = null; store.asked = []; store.pairs = null; store.askedPairs = [];
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   error = vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -89,8 +96,104 @@ describe("cards in search", () => {
     expect(fields).not.toContain(undefined);
   });
 
-  it("a card about a pair is found by neither side", async () => {
-    for (const q of ["spy", "tlt"]) expect(ok(await findCards(q)).shown, q).toEqual([]);
+  it("a card about a pair is found by either of its names, under both, with what flagged it and nothing else of it", async () => {
+    for (const q of ["spy", "tlt"]) {
+      expect(ok(await findCards(q)), q).toEqual({ state: "ok", more: false, notes: [], shown: [{
+        kind: "card", key: "2024-07-16 broken-pair-spy-tlt", title: "SPDR S&P 500 ETF (SPY) and iShares 20+ Year Treasury Bond (TLT), Jul 16, 2024",
+        context: "Broken relationship", href: "/days/2024-07-16?card=broken-pair-spy-tlt", text: "" }] });
+    }
+    const fields = PAIR_CARDS_SELECT.split(",").slice(1).map((f) => /^[cs](\d):data_pack->cards->\1->>(id|subject)$/.exec(f)?.[2]);
+    expect(fields).toHaveLength(2 * CARD_REF_SLOTS);
+    expect(fields).not.toContain(undefined);
+  });
+
+  it("the cards about pairs are asked for only for a name that stands in a watched pair", async () => {
+    for (const [q, pairs] of [["jnj", []], ["nike", []], ["vix", []], ["tlt", ["TLT"]], ["amd", ["AMD"]]] as const) {
+      store.asked = []; store.askedPairs = [];
+      await findCards(q);
+      expect(store.asked[0], q).toBe(q === "nike" ? "NKE" : q.toUpperCase());
+      expect(store.askedPairs, q).toEqual(pairs);
+    }
+  });
+
+  it("the watched pairs are all of the pipeline's, each of two names the search lists", () => {
+    const universe = readFileSync(new URL("../../../analyst/src/mca/universe.py", import.meta.url), "utf8");
+    const theirs = [.../^WATCHED_PAIRS = \[(.*?)^\]/ms.exec(universe)![1]!.matchAll(/\("([A-Z]+)", "([A-Z]+)"\)/g)].map((m) => `${m[1]}|${m[2]}`);
+    expect(theirs.length).toBeGreaterThanOrEqual(15);
+    const ours = WATCHED_PAIRS.map((p) => p.join("|"));
+    for (const p of theirs) expect(ours).toContain(p);
+    for (const t of WATCHED_PAIRS.flat()) expect(isListed(t), t).toBe(true);
+  });
+
+  const pair = (a: string, b: string, date: string): PairCard => ({ date, id: `broken-pair-${a}-${b}`.toLowerCase(), pair: [a, b] });
+
+  it("a name's own cards and those about its pairs stand together, newest first, twenty at most", async () => {
+    store.read = async (t: string) => [card(t, "2024-03-01"), card(t, "2024-01-02")];
+    store.pairs = async () => [pair("NVDA", "AMD", "2024-04-01"), pair("NVDA", "AMD", "2024-02-01")];
+    expect(ok(await findCards("amd")).shown.map((i) => i.key)).toEqual(
+      ["2024-04-01 broken-pair-nvda-amd", "2024-03-01 size-amd", "2024-02-01 broken-pair-nvda-amd", "2024-01-02 size-amd"]);
+    store.read = async (t: string) => dates(15).map((d) => card(t, d));
+    store.pairs = async () => dates(6).map((d) => pair("NVDA", "AMD", d.replace("2024", "2025")));
+    const cut = ok(await findCards("amd"));
+    expect([cut.shown.length, cut.more]).toEqual([PER_KIND, true]);
+    expect(cut.shown.slice(0, 6).every((i) => i.key.includes("broken-pair"))).toBe(true);
+    store.pairs = async () => dates(5).map((d) => pair("NVDA", "AMD", d.replace("2024", "2025")));
+    expect(ok(await findCards("amd"))).toMatchObject({ more: false });
+  });
+
+  it("a pair both of whose names match is listed once", async () => {
+    store.read = async () => [];
+    store.pairs = async (t: string) => (t === "HYG" || t === "LQD" ? [pair("HYG", "LQD", "2024-05-01")] : []);
+    const f = ok(await findCards("corporate bond"));
+    expect(store.askedPairs.sort()).toEqual(["HYG", "LQD"]);
+    expect(f.shown.map((i) => i.key)).toEqual(["2024-05-01 broken-pair-hyg-lqd"]);
+    expect(f.notes).toEqual([]);
+  });
+
+  it("“no card” is said only where both reads answered; a pair read that fails or is late leaves the name's own cards, and a note", async () => {
+    store.read = async () => [];
+    store.pairs = async () => [];
+    const none = "No card on the days stored: Advanced Micro Devices (AMD).", unread = "Cards about pairs could not be read.";
+    expect(ok(await findCards("amd")).notes).toEqual([none]);
+    store.pairs = async () => { throw new Error("statement timeout"); };
+    const empty = ok(await findCards("amd"));
+    expect([empty.shown, empty.notes]).toEqual([[], [unread]]);
+    const nothing: Found = { state: "ok", shown: [], more: false };
+    expect(announce("amd", { day: nothing, card: empty, principle: nothing, fund: nothing, term: nothing })).toBe(`No results for “amd” in what could be searched. ${unread}`);
+    store.read = async (t: string) => [card(t, "2024-03-01")];
+    expect(ok(await findCards("amd"))).toMatchObject({ shown: [{ key: "2024-03-01 size-amd" }], more: false, notes: [unread] });
+    expect(warn).toHaveBeenCalledTimes(2);
+    vi.useFakeTimers();
+    store.pairs = () => new Promise<PairCard[]>(() => {});
+    let got: Found | null = null;
+    const waiting = findCards("amd").then((f) => { got = f; });
+    await vi.advanceTimersByTimeAsync(SEARCH_PAIRS_MS - 1);
+    expect(got).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    await waiting;
+    expect(got).toMatchObject({ state: "ok", shown: [{ key: "2024-03-01 size-amd" }], notes: [unread] });
+    expect(SEARCH_PAIRS_MS).toBe(2000);
+    expect(SEARCH_PAIRS_MS).toBeLessThan(SEARCH_CARDS_MS);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a row gives a name only its pairs: on either side, by the whole name, and never another kind of card", () => {
+    const row = { date: "2024-07-16", c0: "broken-pair-spy-tlt", s0: "SPY|TLT", c1: "size-tlt", s1: "TLT", c2: "broken-pair-tlt-gld", s2: "TLT|GLD", c3: "broken-pair-x", s3: "TLT",
+      c4: "other-spy-tlt", s4: "SPY|TLT", c5: null, s5: "SPY|TLT", c6: "broken-pair-a-b-c", s6: "TLT|SPY|GLD", c7: "broken-pair-tlty-spy", s7: "TLTY|SPY" };
+    const ids = (t: string) => pairCardsFromRows([row, { ...row, date: null }], t).map((c) => c.id);
+    expect(ids("TLT")).toEqual(["broken-pair-spy-tlt", "broken-pair-tlt-gld"]);
+    expect(ids("SPY")).toEqual(["broken-pair-spy-tlt", "broken-pair-tlty-spy"]);
+    expect(ids("GLD")).toEqual(["broken-pair-tlt-gld"]);
+    expect(ids("QQQ")).toEqual([]);
+  });
+
+  it("the fear gauge's two kinds of card are both found, by their subject; no other name is looked for by it", async () => {
+    const row = { date: "2024-07-16", c0: "size-vix", t0: "VIX", s0: "VIX", k0: "size", c1: "fear-gauge-vix", t1: null, s1: "VIX", k1: "fear_gauge", c2: "broken-pair-spy-tlt", t2: null, s2: "SPY|TLT", k2: "broken_pair" };
+    expect(stockCardsFromRows([row], FEAR_GAUGE).map((c) => [c.id, c.ticker, c.check])).toEqual([["size-vix", "VIX", "size"], ["fear-gauge-vix", "VIX", "fear_gauge"]]);
+    expect(stockCardsFromRows([{ date: "2024-07-16", c0: "x", t0: null, s0: "JNJ", k0: "size" }], "JNJ")).toEqual([]);
+    expect(FEAR_GAUGE_CARDS_SELECT.startsWith(`${STOCK_CARDS_SELECT},s0:data_pack->cards->0->>subject`)).toBe(true);
+    store.read = async () => stockCardsFromRows([row], FEAR_GAUGE);
+    expect(ok(await findCards("vix")).shown.map((i) => i.context)).toEqual(["Size", "Fear gauge mismatch"]);
   });
 
   it("newest first across the names, twenty at most, and says so without telling the reader to add a word", async () => {
