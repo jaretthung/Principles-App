@@ -51,6 +51,7 @@ export function DetailPanel({
     // so the sheet stays where they scrolled it and a tap already under way lands where it began.
     const a = document.activeElement;
     const theirs = a instanceof HTMLElement && a !== d && d.contains(a) ? a : null;
+    const address = location.href;
     // Nor does the sheet arrive twice: closing and reopening it restarts its slide-in, so the new one goes on from
     // where the first had got to, and a sheet already in place stays in place. getAnimations() without subtree lists
     // the sheet's own only (its slide-in): not its contents' (a link's pending mark) and not its ::backdrop's.
@@ -118,7 +119,9 @@ export function DetailPanel({
         // Another panel took this one's place (Next card, or a link between a card and an event): the page behind it
         // stays as it is, its closed line closed.
         if (document.querySelector("dialog.detail[open]")) return;
-        const t = document.getElementById(on ?? returnTo!);
+        // The link that opened it, which can be screens away from the panel's own row or tile (the pinned menu's
+        // "Market"). Without one, that row or tile: after Next, of what was read last.
+        const t = (on ? null : panelHistory.openedBy(address)) ?? document.getElementById(on ?? returnTo!);
         // A link inside a closed line (the day's releases) opens it first: focus can't go to what isn't shown.
         const d = t?.closest("details");
         if (d && !d.open) d.open = true;

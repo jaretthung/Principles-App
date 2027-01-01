@@ -87,8 +87,11 @@ let rootOpen = false;
 let pending = false;
 /** Which panel the address on screen names. A link to a panel changes it; a past case chosen in one does not. */
 let shown = "";
-const named = () => { const q = new URL(location.href).searchParams; return PANEL_PARAMS.map((k) => q.get(k) ?? "").join("\n"); };
+const panelOf = (address: string) => { const q = new URL(address).searchParams; return PANEL_PARAMS.map((k) => q.get(k) ?? "").join("\n"); };
+const named = () => panelOf(location.href);
 let traversed = false;
+/** The link on the page, not in a panel over it, that the reader pressed last to open one. In memory only. */
+let pressed: HTMLAnchorElement | null = null;
 /** Close's step back, from the moment it is asked for until it is taken: what to do once there, if anything. */
 let step: { showDay?: () => void } | null = null;
 let stepEnds: ReturnType<typeof setTimeout> | undefined;
@@ -144,6 +147,16 @@ export const panelHistory = {
       history.replaceState({ ...(entry() ?? {}), [KEY]: current, [ROOT]: rootOpen }, "");
     }
   },
+  /**
+   * The link on the page that opened the panel this address names, for Close to go back to: remembered at its press,
+   * because Safari gives a tapped link no focus. Null where there is none to go to: another panel came after it (Next,
+   * an event from a card), the page was loaded at the panel's own address, or the link is gone or hidden. One in a
+   * closed fold counts: Close opens the fold.
+   */
+  openedBy(address: string): HTMLAnchorElement | null {
+    if (!pressed?.isConnected || panelOf(pressed.href) !== panelOf(address)) return null;
+    return pressed.getClientRects().length > 0 || pressed.closest("details:not([open])") ? pressed : null;
+  },
   /** How many entries Close goes back: 0 means close by replacing the URL instead. */
   depth(): number { return current; },
   /** Whether the entry Close goes back to has a panel of its own, so Close must also replace it with the day. */
@@ -184,7 +197,7 @@ export const panelHistory = {
    */
   left() { pending = false; endStep(); },
   /** The page that keeps the count is gone: the next one starts afresh (its first settle reads its entry's stamp). */
-  reset() { started = false; current = 0; rootOpen = false; pending = false; traversed = false; endStep(); },
+  reset() { started = false; current = 0; rootOpen = false; pending = false; traversed = false; pressed = null; endStep(); },
 };
 
 /**
@@ -197,6 +210,9 @@ export function hearPanelLinks() {
   // prevented. Here nothing has run yet, so there is nothing to check for.
   document.addEventListener("click", (e) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    if ((e.target as Element | null)?.closest?.("a[data-panel-link]")) panelHistory.opened();
+    const at = e.target as Element | null, link = at?.closest?.<HTMLAnchorElement>("a[data-panel-link]");
+    if (!link) return;
+    if (!at!.closest("dialog.detail")) pressed = link;
+    panelHistory.opened();
   }, true);
 }

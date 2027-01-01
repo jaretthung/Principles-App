@@ -91,3 +91,50 @@ it("hears a plain tap on such a link, before next/link does, and no other click"
   push(card("b")); h.settle(true);
   expect(h.depth()).toBe(0);
 });
+
+describe("the link Close goes back to", () => {
+  /** A press on a link of the page, or of a panel over it; drawn or not, and in a closed fold or not. */
+  const press = (href: string, { inPanel = false, drawn = true, folded = false } = {}) => {
+    const link = { href, isConnected: true, getClientRects: () => (drawn ? [{}] : []), closest: (s: string) => (folded && s === "details:not([open])" ? {} : null) };
+    heard.click![0]({ button: 0, target: { closest: (s: string) => (s === "a[data-panel-link]" ? link : s === "dialog.detail" && inPanel ? {} : null) } });
+    return link;
+  };
+  const day = async () => { const h = await load(DAY); h.settle(false); return h; };
+
+  it("is the one pressed on the page for this panel, its past case or not", async () => {
+    const h = await day();
+    expect(h.openedBy(card("a"))).toBeNull();
+    press(card("b"));
+    const a = press(card("a"));
+    expect(h.openedBy(card("a"))).toBe(a);
+    expect(h.openedBy(`${card("a")}&case=2022-05-04`)).toBe(a);
+  });
+
+  it("is none for another panel, so after Next or an event from a card Close goes where it went", async () => {
+    const h = await day();
+    const a = press(card("a"));
+    press(card("b"), { inPanel: true });
+    expect(h.openedBy(card("b"))).toBeNull();
+    expect(h.openedBy(`${DAY}?event=cpi-2026-02-25`)).toBeNull();
+    // Back from there to the first panel, it is that panel's link still.
+    expect(h.openedBy(card("a"))).toBe(a);
+  });
+
+  it("is none once the link is gone from the page or hidden; one in a closed fold counts", async () => {
+    const h = await day();
+    const a = press(card("a"));
+    a.isConnected = false;
+    expect(h.openedBy(card("a"))).toBeNull();
+    press(card("a"), { drawn: false });
+    expect(h.openedBy(card("a"))).toBeNull();
+    const folded = press(card("a"), { drawn: false, folded: true });
+    expect(h.openedBy(card("a"))).toBe(folded);
+  });
+
+  it("goes with the page", async () => {
+    const h = await day();
+    press(card("a"));
+    h.reset();
+    expect(h.openedBy(card("a"))).toBeNull();
+  });
+});

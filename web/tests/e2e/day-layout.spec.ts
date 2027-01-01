@@ -178,6 +178,23 @@ test("a tile opens its card in a panel with its own URL; Escape closes it and fo
   await expect(page).toHaveURL(/\/days\/2023-12-19$/);
   await expect(page.getByTestId("detail-panel")).toHaveCount(0);
   await expect(link).toBeFocused();
+
+  // The pinned menu's "Market" opens a section whose own tile is near the foot of the page. However it is left, the
+  // reader is at the link they pressed and the page where it was.
+  const market = page.getByRole("navigation", { name: "Sections of this day" }).getByRole("link", { name: "Market" });
+  const at = () => page.evaluate(() => Math.round(scrollY));
+  const was = await at();
+  expect(was).toBeGreaterThan(0);
+  const glance = page.locator("dialog.detail:modal");
+  for (const leave of [() => glance.getByTestId("detail-close").click(), () => page.keyboard.press("Escape"), () => page.goBack()]) {
+    await market.click();
+    await expect(glance.locator("#panel-title")).toBeFocused();
+    await leave();
+    await expect(page.getByTestId("detail-panel")).toHaveCount(0);
+    await expect(market).toBeFocused({ timeout: 2_000 });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(await at()).toBe(was);
+  }
   // Back after closing does not reopen it, or land on the day again: closing went back, not forward.
   await page.goBack();
   await expect(page).toHaveURL(/\/days$/);
