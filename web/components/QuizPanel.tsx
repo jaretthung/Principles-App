@@ -7,14 +7,15 @@
  * give the answer away.
  *
  * Every button here is guarded twice: a ref that drops a second click before React re-renders, and disabled while a
- * request is on its way. A grade request can take a while (one model request), so the page says it is grading.
+ * request is on its way. A grade request can take a while (one model request), so the page says it is grading. Each is
+ * greyed too until the page's code is there, when a press would do nothing; an early press is not kept and sent later.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { gradeLine, MANAGE_WORDS, postQuiz, QUIZ_WORDS, quizRefusalLine, type GradeShown, type QuizShown } from "@/lib/tutor/chat-view";
 import { GRADE_WORDS, MARK_NAMES, MARK_ORDER, scoreWord } from "@/lib/tutor/grade-words";
-import { useWordsAlreadyThere } from "@/lib/arrival";
+import { useCodeHere, useWordsAlreadyThere } from "@/lib/arrival";
 import { longDate } from "@/lib/format";
 
 /** The answer route's cap, in characters (answer.ts ANSWER_MAX_CHARS; a unit test keeps them equal). */
@@ -90,6 +91,7 @@ function Lesson({ grade }: { grade: GradeShown }) {
   const [kept, setKept] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const keptRef = useFocusWhen(kept);
+  const here = useCodeHere();
   if (!grade.lesson) return null;
 
   async function keep() {
@@ -112,7 +114,7 @@ function Lesson({ grade }: { grade: GradeShown }) {
         <p ref={keptRef} tabIndex={-1} className="tutor-note" data-testid="tutor-lesson-kept">{GRADE_WORDS.kept}</p>
       ) : (
         <div className="tutor-quiz__actions">
-          <button type="button" className="button button--outline" onClick={() => void keep()} disabled={busy}>
+          <button type="button" className="button button--outline" onClick={() => void keep()} disabled={busy || !here}>
             {GRADE_WORDS.keep}
           </button>
         </div>
@@ -138,6 +140,7 @@ function ViewChoice({ memory, status, archived }: { memory: string; status: Quiz
   const askRef = useRef<HTMLDivElement>(null);
   const openRef = useRef<HTMLButtonElement>(null);
   const id = useId();
+  const here = useCodeHere();
   useEffect(() => {
     if (!moved) return;
     if (state === "asking") askRef.current?.focus();
@@ -191,7 +194,7 @@ function ViewChoice({ memory, status, archived }: { memory: string; status: Quiz
       <p className="tutor-quiz__meta">{GRADE_WORDS.viewKept}</p>
       {!archived && (
         <div className="tutor-quiz__actions">
-          <button ref={openRef} type="button" className="button button--outline" onClick={() => (setMoved(true), setState("asking"))}>
+          <button ref={openRef} type="button" className="button button--outline" disabled={!here} onClick={() => (setMoved(true), setState("asking"))}>
             {GRADE_WORDS.retireView}
           </button>
         </div>
@@ -214,6 +217,7 @@ export function QuizPanel({ quiz, archived = false }: { quiz: QuizShown; archive
   const [noRetry, setNoRetry] = useState(false);
   const [refreshing, startRefresh] = useTransition();
   const { busy, run } = useOnce();
+  const here = useCodeHere();
 
   const dayLink = <Link href={`/days/${quiz.date}`}>{longDate(quiz.date)}</Link>;
   const about =
@@ -284,7 +288,7 @@ export function QuizPanel({ quiz, archived = false }: { quiz: QuizShown; archive
         <div className="tutor-quiz__form">
           <p className="tutor-note" data-testid="tutor-quiz-archived">{QUIZ_WORDS.archivedOpen}</p>
           <div className="tutor-quiz__actions">
-            <button type="button" className="button button--outline" disabled={disabled} onClick={skip}>
+            <button type="button" className="button button--outline" disabled={disabled || !here} onClick={skip}>
               {QUIZ_WORDS.skip}
             </button>
           </div>
@@ -331,7 +335,7 @@ export function QuizPanel({ quiz, archived = false }: { quiz: QuizShown; archive
             <button type="submit" className="button button--primary" disabled={disabled || !answer.trim()}>
               {QUIZ_WORDS.send}
             </button>
-            <button type="button" className="button button--outline" disabled={disabled} onClick={skip}>
+            <button type="button" className="button button--outline" disabled={disabled || !here} onClick={skip}>
               {QUIZ_WORDS.skip}
             </button>
           </div>
@@ -362,7 +366,7 @@ export function QuizPanel({ quiz, archived = false }: { quiz: QuizShown; archive
           </div>
           {!archived && !noRetry && (
             <div className="tutor-quiz__actions">
-              <button type="button" className="button button--primary" disabled={disabled} onClick={() => void act("/tutor/api/quiz/grade", { thread: quiz.thread }, true)}>
+              <button type="button" className="button button--primary" disabled={disabled || !here} onClick={() => void act("/tutor/api/quiz/grade", { thread: quiz.thread }, true)}>
                 {GRADE_WORDS.gradeIt}
               </button>
             </div>

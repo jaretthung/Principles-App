@@ -117,6 +117,34 @@ describe("QuizStart", () => {
   });
 });
 
+describe("before the page's code is there, a button that needs it is greyed: a press then would do nothing", () => {
+  const answer = { text: "Yields rose.", confidence: 70 };
+  const view: Partial<QuizShown> = { kind: "view", memory: MEMORY, memoryStatus: "active" };
+  /** The server's page, and the button that shows these words in it: one, and greyed. */
+  const greyed = (html: string, words: string) => {
+    const found = [...html.matchAll(/<button([^>]*)>([^<]*)<\/button>/g)].filter((m) => m[2] === words).map((m) => / disabled=""/.test(m[1]!));
+    expect(found, words).toEqual([true]);
+  };
+  it("Skip this quiz, in an open quiz and in an archived conversation's", () => {
+    greyed(panel(), "Skip this quiz");
+    greyed(renderToStaticMarkup(<QuizPanel quiz={base} archived />), "Skip this quiz");
+  });
+  it("Grade it, the press that asks for a grade", () => greyed(panel({ state: "answered", answer }), "Grade it"));
+  it("Keep this lesson", () => greyed(graded(), "Keep this lesson"));
+  it("Retire this view", () => greyed(graded(view), "Retire this view"));
+  it("Archive this conversation, and Retire on the memory page", async () => {
+    const { ConfirmAction } = await import("@/components/TutorActions");
+    for (const label of ["Archive this conversation", "Retire"]) {
+      greyed(renderToStaticMarkup(<ConfirmAction label={label} line="It can’t be undone." confirm="Do it" path="/tutor/api/x" body={{}} />), label);
+    }
+  });
+  it("the boxes of an open quiz stay open to typing: what is typed early is kept", () => {
+    const boxes = panel().match(/<(textarea|input)[^>]*>/g)!;
+    expect(boxes).toHaveLength(2);
+    expect(boxes.filter((b) => / disabled=""/.test(b))).toEqual([]);
+  });
+});
+
 describe("the one-way actions", () => {
   it("Undo is a button; Retire names the memory for a screen reader and asks nothing until pressed", async () => {
     const { UndoSave, ConfirmAction } = await import("@/components/TutorActions");
