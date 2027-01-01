@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { MOCK, accessToken, auth, clickReads, readDelay, reads, signIn, track, type Read } from "./live-reads";
+import { practiceOff } from "./practice";
 import { codeHolds } from "./settled";
 import { withCleanup } from "./steps";
 
@@ -103,6 +104,9 @@ test.describe("the day view's reads (unit 8b)", () => {
   }
 
   test("a card pressed on a page scrolled through: no panel was fetched ahead, and its own reads run beside the day's, in 4 trips", async ({ page }) => {
+    // Practice mode holds some of these links back, and held back they have no place on the page: so it is off here. No
+    // second look with it on: it is a style over the same page, so the links drawn then are some of these.
+    await practiceOff(page);
     await signIn(page, "/morning");
     const token = await accessToken(page);
     const day = "/days/2024-12-03";
@@ -116,7 +120,12 @@ test.describe("the day view's reads (unit 8b)", () => {
     // Links are fetched ahead by the page's code, as they come into view: so not before it is there, and then all.
     const panels = page.locator("a[data-panel-link]");
     await codeHolds(panels.first());
-    for (const link of await panels.all()) await link.scrollIntoViewIfNeeded();
+    // A link inside a closed fold can't come into view: every fold is opened first, and each link is seen on the screen.
+    await page.evaluate(() => { for (const fold of document.querySelectorAll("details")) fold.open = true; });
+    for (const link of await panels.all()) {
+      await link.scrollIntoViewIfNeeded();
+      await expect(link).toBeInViewport();
+    }
     await track(page, token).quiet();
     expect(menu.length, "the site's menu is fetched ahead, so links in view are").toBeGreaterThan(0);
     expect(ahead, "asked for before any press").toEqual([]);

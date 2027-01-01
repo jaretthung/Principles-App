@@ -2527,6 +2527,8 @@ html[data-hide-why] .why-gate--inline:not([data-open]):not([data-shown]) > .why-
 .link-button:hover { text-decoration-thickness: 2px; }
 .events-moves { margin-top: var(--space-3); }
 .events-moves table { margin-top: var(--space-2); }
+.shared-markets { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+.shared-markets > li + li { margin-top: var(--space-3); }
 
 .event-detail > * + * { margin-top: var(--space-4); }
 .event-detail h3 { font-size: var(--step-0); }
