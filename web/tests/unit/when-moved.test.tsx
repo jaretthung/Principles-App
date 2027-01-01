@@ -6,7 +6,7 @@ import { cardId } from "@/lib/describe";
 import type { CalendarEvent, Card, DataPack } from "@/lib/types";
 import type { CardTiming, Retime } from "@/lib/retime";
 import type { FactsPack } from "@/lib/card-facts";
-import { CLOCK_ONLY, FIVE_MINUTES, cameOut, clockOf, movedAt, movedSoFar } from "@/lib/when-moved";
+import { CLOCK_ONLY, FIVE_MINUTES, calendarParts, cameOut, clockOf, movedAt, movedSoFar, type NamedLine } from "@/lib/when-moved";
 import real from "@/fixtures/pack-2026-11-24.real.json";
 import { withoutPopovers } from "./text";
 
@@ -71,9 +71,15 @@ describe("when in the day the move came", () => {
 const session = { prior_date: BEFORE, prior_close: `${BEFORE}T16:00:00-05:00`, open: `${DAY}T09:30:00-05:00`, close: `${DAY}T16:00:00-05:00` };
 const release = (name: string, time: string | null, date = DAY): CalendarEvent => ({ event_key: name.toUpperCase().replace(/\W/g, "_"), name, date, time_et: time });
 const results = (ticker: string, time: string | null, date = DAY): CalendarEvent => ({ event_key: `EARNINGS:${ticker}`, name: `${ticker} earnings (Q4)`, date, time_et: time, unit: "EPS" });
-const out = (events: CalendarEvent[], s: Partial<typeof session> = {}, day = DAY) => cameOut({
+const lists = (events: CalendarEvent[], s: Partial<typeof session> = {}, day = DAY) => ({
   session: { ...session, ...s }, events_today: events.filter((e) => e.date === day), events_prior: events.filter((e) => e.date !== day),
-} as Pick<DataPack, "session" | "events_today" | "events_prior">)!;
+} as Pick<DataPack, "session" | "events_today" | "events_prior">);
+/** Its lines as the card prints them (the page's own printing is read under "on the open card"). */
+const line = (l: NamedLine | null) => l && `${l.before}${l.named.map((x) => x.name + x.after).join("; ")}${l.named.length ? "." : ""}`;
+const out = (...of: Parameters<typeof lists>) => {
+  const c = cameOut(lists(...of))!;
+  return { ...c, releases: line(c.releases), untimed: line(c.untimed) };
+};
 const NONE = "No scheduled release between the last close and this one in this day’s data.";
 const LIST = "Scheduled releases between the last close and this one: ";
 
@@ -123,10 +129,10 @@ describe("what came out between the last close and this one", () => {
     expect(cameOut({ session: { prior_date: BEFORE, close: session.close }, events_today: [], events_prior: [] })).toBeNull();
   });
   it("an empty calendar is nothing known, not nothing scheduled: one event anywhere, the coming days' included, makes it known", () => {
-    const lists = { session, events_today: [], events_prior: [] };
-    expect(cameOut(lists)).toBeNull();
-    expect(cameOut({ ...lists, events_next: [] })).toBeNull();
-    expect(cameOut({ ...lists, events_next: [release("Jobs", "8:30", "2024-12-06")] })).toEqual({ releases: NONE, untimed: null, results: null });
+    const none = { session, events_today: [], events_prior: [] };
+    expect(cameOut(none)).toBeNull();
+    expect(cameOut({ ...none, events_next: [] })).toBeNull();
+    expect(cameOut({ ...none, events_next: [release("Jobs", "8:30", "2024-12-06")] })).toEqual({ releases: { before: NONE, named: [] }, untimed: null, results: null });
   });
 });
 

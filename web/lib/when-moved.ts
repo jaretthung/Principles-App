@@ -121,8 +121,7 @@ function stretchOf(session: DataPack["session"]): Stretch | null {
 const hhmm = (e: CalendarEvent, results: boolean) =>
   whenText(e.time_et, results)?.startsWith("at ") ? e.time_et!.trim().padStart(5, "0") : null;
 
-function placeOf(e: CalendarEvent, results: boolean, s: Stretch): Place {
-  const d = text(e.date)?.slice(0, 10);
+function placeOf(e: CalendarEvent, d: string, results: boolean, s: Stretch): Place {
   if (!d || d < s.before || d > s.day) return "out";
   // A weekend or holiday between the two days lies wholly inside, whatever its time.
   if (d !== s.before && d !== s.day) return "in";
@@ -134,48 +133,89 @@ function placeOf(e: CalendarEvent, results: boolean, s: Stretch): Place {
   return (said === "after the close") === (d === s.before) ? "in" : "out";
 }
 
+/** An event of the day's calendar and where it falls. */
+interface Placed { e: CalendarEvent; results: boolean; place: Place; day: string; order: string; /** From the day's own list. */ own: boolean }
+
+/**
+ * The day's calendar, each event with its place, in clock order; null when the pack has no lists or no closes to place
+ * them by. A day whose calendar was missing arrives with its lists empty, the coming days' as well: nothing known, which
+ * is not nothing scheduled, so that is null too. The card's count and the parts of "Events and reactions" both read it.
+ * One of the day's own list with no date is that day's: the list says so.
+ */
+function placed(pack: Calendar): { stretch: Stretch; all: Placed[] } | null {
+  const s = stretchOf(pack.session);
+  if (!s || !Array.isArray(pack.events_today) || !Array.isArray(pack.events_prior)) return null;
+  if (![pack.events_prior, pack.events_today, pack.events_next].some((l) => Array.isArray(l) && l.length > 0)) return null;
+  const listed = [...pack.events_prior.map((e) => ({ e, own: false })), ...pack.events_today.map((e) => ({ e, own: true }))];
+  const all = listed.map(({ e, own }) => {
+    const results = isResults(text(e.event_key) ?? "", e), day = text(e.date)?.slice(0, 10) ?? (own ? s.day : "");
+    const at = hhmm(e, results) ?? (text(e.time_et)?.toLowerCase() === "bmo" ? "09:29" : "23:59");
+    return { e, results, place: placeOf(e, day, results, s), day, order: `${day}T${at}`, own };
+  });
+  return { stretch: s, all: all.sort((a, b) => a.order.localeCompare(b.order)) };
+}
+type Calendar = Pick<DataPack, "session" | "events_today" | "events_prior" | "events_next">;
+
+/** A sentence that names releases: what stands before them, and each with its own words after its name. */
+export interface NamedLine { before: string; named: { e: CalendarEvent; name: string; after: string }[] }
 export interface CameOut {
-  /** The releases with a known place between the closes, in one line; or that there was none. */
-  releases: string | null;
+  /** The releases with a known place between the closes; or, with none named, that there was none. */
+  releases: NamedLine | null;
   /** Those with no time given, which may lie outside. */
-  untimed: string | null;
+  untimed: NamedLine | null;
   /** Companies' results, counted: what stands before the link to all of them, and after it. */
   results: { before: string; after: string } | null;
 }
 
-/**
- * What came out between the last close and this one; null when the pack has no lists or no closes to place them by. A day
- * whose calendar was missing arrives with its lists empty, the coming days' as well: nothing known, which is not nothing
- * scheduled, so that says nothing either.
- */
-export function cameOut(pack: Pick<DataPack, "session" | "events_today" | "events_prior" | "events_next">): CameOut | null {
-  const s = stretchOf(pack.session);
-  if (!s || !Array.isArray(pack.events_today) || !Array.isArray(pack.events_prior)) return null;
-  if (![pack.events_prior, pack.events_today, pack.events_next].some((l) => Array.isArray(l) && l.length > 0)) return null;
-  const all = [...pack.events_prior, ...pack.events_today].map((e) => {
-    const results = isResults(text(e.event_key) ?? "", e);
-    return { e, results, place: placeOf(e, results, s), day: text(e.date)?.slice(0, 10) ?? "" };
-  });
-  const of = (results: boolean, place: Place) => all.filter((x) => x.results === results && x.place === place);
+/** What came out between the last close and this one, for a card: the releases by name, the companies' results as a count. */
+export function cameOut(pack: Calendar): CameOut | null {
+  const p = placed(pack);
+  if (!p) return null;
+  const of = (results: boolean, place: Place) => p.all.filter((x) => x.results === results && x.place === place);
   const nameOf = (e: CalendarEvent) => text(e.name) ?? text(e.event_key) ?? "A release";
-  const other = (day: string) => (day === s.day ? "" : ` (${monthDay(day)})`);
-  const order = (x: (typeof all)[number]) => `${x.day}T${hhmm(x.e, x.results) ?? (text(x.e.time_et)?.toLowerCase() === "bmo" ? "09:29" : "23:59")}`;
+  const other = (day: string) => (day === p.stretch.day ? "" : ` (${monthDay(day)})`);
 
-  const timed = of(false, "in").sort((a, b) => order(a).localeCompare(order(b))).map(({ e, day }) => {
+  const timed = of(false, "in").map(({ e, day }) => {
     const said = hhmm(e, false) ? `${clockOf(hhmm(e, false)!)} ET` : whenText(e.time_et);
-    return `${nameOf(e)}${said ? `, ${said}` : ""}${other(day)}`;
+    return { e, name: nameOf(e), after: `${said ? `, ${said}` : ""}${other(day)}` };
   });
-  const noTime = of(false, "untimed").map(({ e, day }) => `${nameOf(e)}${other(day)}`);
+  const noTime = of(false, "untimed").map(({ e, day }) => ({ e, name: nameOf(e), after: other(day) }));
   const n = of(true, "in").length, more = of(true, "untimed").length;
   const companies = (k: number) => (k === 1 ? "1 company’s results" : `${num(k, 0)} companies’ results`);
   const noTimeGiven = (k: number) => `from that day or the day before, ${k === 1 && n > 0 ? "has" : "have"} no time given`;
   return {
-    releases: timed.length ? `Scheduled releases between the last close and this one: ${timed.join("; ")}.`
-      : noTime.length ? null : "No scheduled release between the last close and this one in this day’s data.",
-    untimed: noTime.length ? `With no time given, so perhaps outside that stretch: ${noTime.join("; ")}.` : null,
+    releases: timed.length ? { before: "Scheduled releases between the last close and this one: ", named: timed }
+      : noTime.length ? null : { before: "No scheduled release between the last close and this one in this day’s data.", named: [] },
+    untimed: noTime.length ? { before: `${UNPLACED}: `, named: noTime } : null,
     results: n > 0 ? { before: `${companies(n)} also came out in this stretch: see `, after: more > 0 ? `. ${num(more, 0)} more, ${noTimeGiven(more)}.` : "." }
       : more > 0 ? { before: `${companies(more)}, ${noTimeGiven(more)}: see `, after: "." } : null,
   };
+}
+
+const UNPLACED = "With no time given, so perhaps outside that stretch";
+
+/** One part of the day's calendar, under the words that say where it falls. */
+export interface CalendarPart { heading: string; events: CalendarEvent[] }
+
+/**
+ * The day's calendar in its parts, the releases first in each; null where it cannot be placed (see placed), and
+ * the day's own list stands as it is. What an earlier day's list holds from before the last close is left out. Only an
+ * event of this day or later is ever called "after": one of the day's own list from before the stretch, which no pack
+ * should hold, has a part of its own, last, and is counted nowhere.
+ */
+export function calendarParts(pack: Calendar): CalendarPart[] | null {
+  const p = placed(pack);
+  if (!p) return null;
+  const part = (heading: string, has: (x: Placed) => boolean): CalendarPart => {
+    const found = p.all.filter(has);
+    return { heading, events: [...found.filter((x) => !x.results), ...found.filter((x) => x.results)].map((x) => x.e) };
+  };
+  return [
+    part("Between the last close and this one", (x) => x.place === "in"),
+    part("After this day’s close", (x) => x.place === "out" && x.day >= p.stretch.day),
+    part(UNPLACED, (x) => x.place === "untimed"),
+    part("Before the last close", (x) => x.own && x.place === "out" && x.day < p.stretch.day),
+  ].filter((x) => x.events.length > 0);
 }
 
 export const FIVE_MINUTES = "Prices are read every five minutes, so times within five minutes of each other cannot be put in order.";

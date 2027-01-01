@@ -23,6 +23,8 @@ const stored = (date: string) => fixtures.briefs.find((b) => b.date === date) as
 const cardOn = (date: string, id: string) => stored(date).data_pack.cards.find((c) => c.id === id)! as Card;
 const textOf = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
 const ASK = "Before reading why: where does it go from here?";
+/** The same question where nothing is written on why. */
+const ASK_UNWRITTEN = "Before you read on: where does it go from here?";
 
 describe("when a day is over for a call", () => {
   const session = stored(DAY).data_pack.session!, next = Date.parse("2024-10-14T16:00:00-04:00");
@@ -99,7 +101,8 @@ describe("the day page tells its cards whether the day is over", () => {
     for (const { date } of fixtures.briefs) {
       const text = await page(date, stored(date).data_pack.cards[0]!.id!);
       expect(text.includes("This day is over."), mediumDate(date)).toBe(date !== newest);
-      expect(text.includes(ASK), mediumDate(date)).toBe(date === newest);
+      expect(text.includes(ASK_UNWRITTEN), mediumDate(date)).toBe(date === newest);
+      expect(text).not.toContain(ASK);
       expect(text).toContain(`Decide ${date === newest ? "what you think happens next" : "why you think it moved"}, then show the rest.`);
     }
   });

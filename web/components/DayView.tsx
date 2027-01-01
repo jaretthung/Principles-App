@@ -180,7 +180,7 @@ export async function DayView({ brief, sp, at }: { brief: Brief; sp: DaySearch; 
   const studies = studiesRead ? await studiesRead : undefined;
   const retime = await retimeRead;
   // The board's tickers are read only for a panel whose names link to it: no board read on any other view.
-  const sections = referenceSections(pack, date, refParam && FUND_LINK_SECTIONS.has(refParam) ? await industryTickers() : new Set<string>());
+  const sections = referenceSections(pack, date, refParam && FUND_LINK_SECTIONS.has(refParam) ? await industryTickers() : new Set<string>(), at);
   const openRef = refParam ? sections.find((s) => s.id === refParam) : undefined;
 
   const nav = [

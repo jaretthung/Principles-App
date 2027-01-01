@@ -225,7 +225,7 @@ export function YourCall({ date, cardId, target, startsAt, over = false, asked =
           This day is over.{canRecord && <> A call recorded now starts at the next market close, so it is about{" "}
             {instruments.join(" or ")} from now, not from {mediumDate(date)}.</>}
         </p>
-      ) : (opens || !asked) && <p className="quiet-line" data-testid="call-ask">{opens ?? "Before reading why: where does it go from here?"}</p>}
+      ) : (opens || !asked) && <p className="quiet-line" data-testid="call-ask">{opens ?? `Before ${noCause ? "you read on" : "reading why"}: where does it go from here?`}</p>}
       <div className="call__practice"><PracticeSwitch /></div>
       {readerOnly ? (
         <p className="call__off" data-testid="call-reader">

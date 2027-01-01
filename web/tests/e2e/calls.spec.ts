@@ -51,7 +51,7 @@ test("a day that is over says so in the form and gives no figure for a call; the
   await expect(page.getByTestId("trigger-short").getByRole("listitem")).toHaveCount(3);
 
   await page.goto("/days/2024-12-03?card=own-way-hd");
-  await expect(call.getByTestId("call-ask")).toHaveText("Before reading why: where does it go from here?");
+  await expect(call.getByTestId("call-ask")).toHaveText("Before you read on: where does it go from here?");
   await expect(call.getByRole("group", { name: "HD from here" })).toBeVisible();
   await expect(call.getByTestId("call-base-line")).toHaveCount(4);
 });

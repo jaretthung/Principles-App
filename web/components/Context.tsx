@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import type { CalendarEvent, DataPack } from "@/lib/types";
 import { NewsCitation, ProvisionalMark, citationOf, newsGap, notCoveredText, provisionalText } from "./NewsCoverage";
 import {
-  asExtremeCell, asExtremeNote, bpOfFraction, commonHistory, corr, mediumDate, monthDay, num, pct, z,
+  asExtremeCell, asExtremeNote, bpOfFraction, commonHistory, corr, mediumDate, monthDay, num, pct, whenBeside, z,
 } from "@/lib/format";
 import { asMatched, CHECK_HELP, FEATURES, falseAlarmRate, labelParts } from "@/lib/context";
 import { CHECK_LABELS } from "@/lib/describe";
@@ -16,9 +16,11 @@ import { Glance } from "./Glance";
 import { RELEASE_NAMES } from "@/lib/principles";
 import { seeAllTests } from "@/lib/verdict";
 import { Term } from "@/components/Term";
-import { capFirst, heldToday, releasedText } from "@/lib/events";
+import { EventLink } from "@/components/EventLink";
+import { capFirst, explainersOf, heldToday, releasedText } from "@/lib/events";
 import { whenText } from "@/lib/past-cases";
-import { reactedWhen, reactionTables, sameCloseText, sharedWords, type ReactedEvent } from "@/lib/reactions";
+import { calendarParts } from "@/lib/when-moved";
+import { isResults, reactedWhen, reactionTables, sameCloseText, sharedWords, type ReactedEvent } from "@/lib/reactions";
 import { glanceRow, spansOf } from "@/lib/spans";
 
 /** What the sector columns need: at the usual text size all a 320px phone has; in larger text, whose letters can come out
@@ -34,15 +36,18 @@ const SECTORS_ROOM = "min(18.9rem, 36rem - 281.6px)";
 /** The sections whose fund names link to the industries board: only these need the board's tickers. */
 export const FUND_LINK_SECTIONS: ReadonlySet<string> = new Set(["glance", "sectors"]);
 
-/** `funds`: the tickers on the industries board, whose names link to their rows there (FUND_LINK_SECTIONS only). */
-export function referenceSections(pack: DataPack, date: string, funds: ReadonlySet<string> = new Set()): Section[] {
+/**
+ * `funds`: the tickers on the industries board, whose names link to their rows there (FUND_LINK_SECTIONS only).
+ * `at`: the path the day is shown at (see eventHref).
+ */
+export function referenceSections(pack: DataPack, date: string, funds: ReadonlySet<string> = new Set(), at?: string): Section[] {
   return [
     Glance({ rows: pack.glance, macro: pack.macro_glance, date, funds, rowOf: (id) => glanceRow(pack, id) }),
     Sectors({ pack, date, funds }),
     Drivers({ pack }),
     Movers({ pack }),
     MovedTogether({ pack }),
-    Events({ pack }),
+    Events({ pack, date, at }),
     SimilarConditions({ pack }),
     Edges({ pack }),
     NextSession({ pack }),
@@ -198,17 +203,18 @@ function MovedTogether({ pack }: { pack: DataPack }): Section {
 const safeUrl = (u?: string | null) => (u && /^https:\/\//.test(u) ? u : null);
 const eventName = (e: CalendarEvent) => e.name || e.event_key || "Scheduled event";
 /** "08:30 ET", or for a company's results "before the open" / "after the close": the pack's bmo and amc are codes. */
-const when = (e: CalendarEvent) => (whenText(e.time_et, e.unit === "EPS") ?? "time not given").replace(/^at /, "");
+const timeOf = (e: CalendarEvent) => whenText(e.time_et, e.unit === "EPS")?.replace(/^at /, "") ?? null;
 
-export function EventItem({ e, withDate }: { e: CalendarEvent; withDate?: boolean }) {
+/** `page`: the day whose page this is, so that an event of an earlier one says its own. `name`: in place of the plain name. */
+export function EventItem({ e, withDate, page, name }: { e: CalendarEvent; withDate?: boolean; page?: string; name?: ReactNode }) {
   const url = safeUrl(e.source_url);
   const released = releasedText(e);
   return (
     <li>
       <span className="event__when">
-        {withDate && e.date ? <>{mediumDate(e.date)}, {when(e)}</> : capFirst(when(e))}
+        {withDate && e.date ? <>{mediumDate(e.date)}, {timeOf(e) ?? "time not given"}</> : capFirst(whenBeside(timeOf(e), page ? e.date : null, page ?? ""))}
       </span>{" "}
-      <span className="event__name">{eventName(e)}</span>
+      <span className="event__name">{name ?? eventName(e)}</span>
       {released && <>: {e.unit === "EPS" ? null : "actual "}{released}</>}
       {url && <> (<a href={url} rel="noopener noreferrer">{e.source || "source"}</a>)</>}
     </li>
@@ -259,8 +265,26 @@ function reactedText(e: ReactedEvent): string {
   return `${name}: ${[e.date && monthDay(e.date), reactedWhen(e)].filter(Boolean).join(", ")}`;
 }
 
-function Events({ pack }: { pack: DataPack }): Section {
+/** "1 release", "3 results", "13 releases and results". */
+function countText(events: readonly CalendarEvent[]): string {
+  const results = events.filter((e) => isResults(e.event_key ?? "", e)).length;
+  const what = results === 0 ? (events.length === 1 ? "release" : "releases") : results === events.length ? (results === 1 ? "result" : "results") : "releases and results";
+  return `${num(events.length, 0)} ${what}`;
+}
+
+function Events({ pack, date, at }: { pack: DataPack; date: string; at?: string }): Section {
   const today = pack.events_today ?? [];
+  // Where each falls against the two closes; a pack without them has the day's own list only.
+  const parts = calendarParts(pack);
+  const shown = parts ? parts.flatMap((p) => p.events) : today;
+  const explained = explainersOf(pack)?.items ?? [];
+  const list = (events: readonly CalendarEvent[], labelledBy?: string) => (
+    <ul className="plain-list events" aria-labelledby={labelledBy}>
+      {events.map((e, i) => (
+        <EventItem key={i} e={e} page={date} name={<EventLink e={e} events={explained} date={date} at={at}>{eventName(e)}</EventLink>} />
+      ))}
+    </ul>
+  );
   const rx = pack.reactions ?? [];
   // A stock whose price is held back today shows no move here either (lib/events.ts heldToday).
   const held = heldToday(pack);
@@ -273,14 +297,15 @@ function Events({ pack }: { pack: DataPack }): Section {
     // The day is said where it is not the page's own.
     return `${reactionCaption(e.key, named)}${e.date && e.date !== pack.date.slice(0, 10) ? `, ${monthDay(e.date)}` : ""}`;
   }));
-  const hint = today.length || rx.length
-    ? `${num(today.length, 0)} ${today.length === 1 ? "release" : "releases"} on this day`
-    : "None in the data";
+  const hint = shown.length || rx.length ? countText(shown) : "None in the data";
   return section("events", "Events and reactions", hint, (
     <>
-      {today.length === 0 ? <Empty>No scheduled releases in the data for this day.</Empty> : (
-        <ul className="plain-list events">{today.map((e, i) => <EventItem key={i} e={e} />)}</ul>
-      )}
+      {shown.length === 0 ? <Empty>No scheduled releases in the data for this day.</Empty> : parts ? parts.map((p, i) => (
+        <Fragment key={p.heading}>
+          <h3 className="ctx__sub" id={`calendar-${i}`}>{p.heading}</h3>
+          {list(p.events, `calendar-${i}`)}
+        </Fragment>
+      )) : list(today)}
       {tables.map((t, i) => (
         <Fragment key={captions[i]}>
           {t.events.length > 1 && (
