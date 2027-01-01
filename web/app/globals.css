@@ -3425,7 +3425,7 @@ html[data-hide-why] .mteaser__opener { display: none; }
 }
 .tutor-confirm__line { margin: 0; }
 .tutor-confirm__actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
-.tutor-confirm__actions .button:disabled { opacity: 0.55; cursor: progress; }
+.tutor-confirm__open:disabled, .tutor-confirm__actions .button:disabled { opacity: 0.55; cursor: progress; }
 .tutor-confirm .tutor-note { margin: 0; }
 .tutor-archive { margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--rule); }
 .tutor-archive--held { margin-bottom: 0; }

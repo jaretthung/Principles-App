@@ -4,9 +4,12 @@
  * undoing it needs no second step. Retire (memory page) and Archive (a conversation) can't be undone, so each asks
  * first, in the page, with the consequence in words; focus moves to the question and back to the button on Keep it.
  * A reply of changed:false (done already, in another tab) is treated as done; the page then reads what is stored.
+ * Retire and Archive are in the server's page, so they are greyed until the page's code is there to hear a press. Undo
+ * only ever stands under an answer the code itself has just shown.
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useCodeHere } from "@/lib/arrival";
 import { MANAGE_WORDS, manageRefusalLine, postQuiz } from "@/lib/tutor/chat-view";
 
 export function UndoSave({ memory }: { memory: string }) {
@@ -68,6 +71,7 @@ export function ConfirmAction({
   const askRef = useRef<HTMLDivElement>(null);
   const openRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
+  const here = useCodeHere();
   const id = useId();
 
   useEffect(() => {
@@ -93,7 +97,7 @@ export function ConfirmAction({
 
   if (!asking) {
     return (
-      <button ref={openRef} type="button" className="button button--outline tutor-confirm__open" onClick={() => setAsking(true)} aria-label={name ? `${label}: ${name}` : undefined}>
+      <button ref={openRef} type="button" className="button button--outline tutor-confirm__open" disabled={!here} onClick={() => setAsking(true)} aria-label={name ? `${label}: ${name}` : undefined}>
         {label}
       </button>
     );
