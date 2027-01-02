@@ -6,7 +6,7 @@ import { STEP_MS, withCleanup, within } from "./steps";
 // Live mode on 3117, against the second stand-in (MOCK_BOARDS=1 on 3132), which logs every /rest/v1 request per
 // sign-in (GET /mock/reads) and can slow that sign-in's reads (POST /mock/read-delay). Unit 8a: a link waiting on the
 // server is underlined in the accent colour (components/LinkPending.tsx) after 120 ms, until the new page paints, and it
-// costs no read: the counts below are those measured on 12-10 before the mark existed, but for Today's, one more since
+// costs no read: the counts below are those measured on 12-10 before the mark existed, but for Latest day's, one more since
 // the day list it read became two reads of one date each (lib/briefs.ts neighbours).
 
 /**
@@ -54,7 +54,7 @@ const DAYS = '.site-nav a[href="/days"]';
 test("a slow click marks the clicked link after 120 ms, and drops the mark when the page paints", async ({ page }) => {
   await signIn(page, "/morning");
   const token = await accessToken(page);
-  await readDelay(page, token, 150); // Today's ten reads, five trips, about 0.75 s
+  await readDelay(page, token, 150); // Latest day's ten reads, five trips, about 0.75 s
   await withCleanup(async () => {
     await record(page, TODAY, '[data-testid="day-top"]');
     await page.locator(TODAY).click();
@@ -73,7 +73,7 @@ test("a slow click marks the clicked link after 120 ms, and drops the mark when 
     expect(await page.locator(TODAY).evaluate((a) => getComputedStyle(a).animationName)).toBe("none");
     await expect(page.locator(`${TODAY} .link-pending`)).not.toHaveAttribute("data-pending");
     // The mark is no text: the link's name is unchanged.
-    await expect(page.getByRole("link", { name: "Today", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("link", { name: "Latest day", exact: true })).toHaveCount(1);
   }, () => readDelay(page, token, 0));
 });
 

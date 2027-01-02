@@ -101,7 +101,7 @@ test("a guest reads the morning briefing: Morning leads the tab bar, no Your cal
   await enterAsGuest(page);
   await expect(page).toHaveURL(/\/days$/);
   const nav = page.getByRole("navigation", { name: "Pages" });
-  await expect(nav.getByRole("link")).toHaveText(["Morning", "Today", "Days", "Principles", "Industries"]);
+  await expect(nav.getByRole("link")).toHaveText(["Morning", "Latest day", "Days", "Principles", "Industries"]);
   await expect(page.getByRole("link", { name: "Your calls" })).toHaveCount(0);
   await nav.getByRole("link", { name: "Morning" }).click();
   await expect(page).toHaveURL(/\/morning$/);

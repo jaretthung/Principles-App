@@ -36,7 +36,7 @@ async function CallsPage() {
       ) : calls.length === 0 ? (
         <p className="quiet-line" data-testid="calls-empty">
           No calls yet. Open a flagged card on the newest day and record your call before reading why.{" "}
-          <Link href="/" data-testid="calls-empty-today">Start with today’s cards</Link>
+          <Link href="/" data-testid="calls-empty-today">Start with the latest day’s cards</Link>
         </p>
       ) : (
         <>

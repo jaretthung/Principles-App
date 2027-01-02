@@ -5,7 +5,7 @@ import { practiceOff } from "./practice";
 import { codeHolds } from "./settled";
 import { withCleanup } from "./steps";
 
-// Unit 8b: the day view (Today at / and a day at /days/<date>) starts its reads of the board's drivers, the day list
+// Unit 8b: the day view (Latest day at / and a day at /days/<date>) starts its reads of the board's drivers, the day list
 // and the library together once the brief is in, instead of one after another (components/DayView.tsx). The reads
 // themselves must not change: the same requests, the same number, under the same conditions; my_access still first.
 // Only the number of round trips drops. The lists below are those the page made before the change (recorded on
@@ -70,7 +70,7 @@ const VERSIONS = "GET library_versions?select=id,version,kind,theme,target_label
 type Case = { name: string; from: string; link: string; scenario?: "no-strip"; reads: string[]; tripsBefore: number; tripsAfter: number };
 const CASES: Case[] = [
   // Before: my_access | newest | brief | teaser, hashes | industry board | list | versions | library board: 8 trips.
-  { name: "Today", from: "/morning", link: TODAY, reads: [MY_ACCESS, NEWEST, BRIEF("2024-12-03"), TEASER, HASHES, INDUSTRY_BOARD, ...BESIDE("2024-12-03"), VERSIONS, LIBRARY_BOARD], tripsBefore: 8, tripsAfter: 5 },
+  { name: "Latest day", from: "/morning", link: TODAY, reads: [MY_ACCESS, NEWEST, BRIEF("2024-12-03"), TEASER, HASHES, INDUSTRY_BOARD, ...BESIDE("2024-12-03"), VERSIONS, LIBRARY_BOARD], tripsBefore: 8, tripsAfter: 5 },
   // Before: my_access | brief | hashes | industry board | list | versions | library board: 7 trips.
   { name: "a day with a release", from: "/days", link: dayLink("2024-12-03"), reads: [MY_ACCESS, BRIEF("2024-12-03"), HASHES, INDUSTRY_BOARD, ...BESIDE("2024-12-03"), VERSIONS, LIBRARY_BOARD], tripsBefore: 7, tripsAfter: 4 },
   // No release, so no library read: my_access | brief | hashes | industry board | list: 5 trips.

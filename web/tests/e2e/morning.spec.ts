@@ -302,7 +302,7 @@ test.describe("at 390px", () => {
       await page.goto(path);
       await fits(page, path);
     }
-    await expect(nav(page).getByRole("link")).toHaveText(["Morning", "Today", "Days", "Principles", "Industries"]);
+    await expect(nav(page).getByRole("link")).toHaveText(["Morning", "Latest day", "Days", "Principles", "Industries"]);
     await expect(page.getByTestId("calls-link")).toBeVisible();
     await noA11yViolations(page, "home 390");
   });

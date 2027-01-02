@@ -519,7 +519,7 @@ test("on a phone the pinned bar holds both ways forward, whole, in one row, and 
   }
 });
 
-test("with no calls yet, Your calls says how to make one and links to today's cards", async ({ page }) => {
+test("with no calls yet, Your calls says how to make one and links to the latest day's cards", async ({ page }) => {
   await signIn(page, "/days/2024-10-11?card=size-acn");
   // For this sign-in only, the stand-in answers no calls (tests/e2e/mock-supabase.mjs, /mock/calls-scenario).
   const r = await page.request.post(`${LIVE_MOCK}/mock/calls-scenario?name=empty`, auth(await accessToken(page)));
@@ -527,12 +527,12 @@ test("with no calls yet, Your calls says how to make one and links to today's ca
 
   await page.goto("/calls");
   const empty = page.getByTestId("calls-empty");
-  await expect(empty).toHaveText("No calls yet. Open a flagged card on the newest day and record your call before reading why. Start with today’s cards");
+  await expect(empty).toHaveText("No calls yet. Open a flagged card on the newest day and record your call before reading why. Start with the latest day’s cards");
   await expect(page.getByTestId("calls")).toHaveCount(0);
   await expect(page.getByTestId("call-row")).toHaveCount(0);
   await expectNoA11yViolations(page);
 
-  const link = empty.getByRole("link", { name: "Start with today’s cards", exact: true });
+  const link = empty.getByRole("link", { name: "Start with the latest day’s cards", exact: true });
   await expect(link).toHaveAttribute("href", "/");
   await link.click();
   await expect(page).toHaveURL(/^http:\/\/localhost:\d+\/$/);

@@ -54,7 +54,7 @@ test("industries, principles and the morning page in large text on a 320px phone
   }
 });
 
-// The menu at the foot of a phone. "Latest day" stands in for a longer word than the bar has today.
+// The menu at the foot of a phone. Its longest word, and "Today" in its place, as a shorter one.
 for (const word of ["Today", "Latest day"]) {
   test(`the bottom menu in large text, with "${word}" in it: no word over another, the last in reach`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
@@ -72,13 +72,14 @@ for (const word of ["Today", "Latest day"]) {
         list.scrollLeft = list.scrollWidth;
         return {
           words: words.length,
+          onOneLine: ls.every((l) => { const r = document.createRange(); r.selectNodeContents(l.firstChild!); return r.getClientRects().length === 1; }),
           overlapping: ls.filter((_, i) => i > 0 && words[i]!.left < words[i - 1]!.right).map((l) => l.textContent),
           roomAtTheFoot: parseFloat(getComputedStyle(document.body).paddingBottom) - list.closest("nav")!.getBoundingClientRect().height,
           lastWhole: word(ls.at(-1)!).left >= 0 && word(ls.at(-1)!).right <= innerWidth,
           thumb: ls.every((l) => l.getBoundingClientRect().width >= 44),
         };
       });
-      expect(bar, `${percent}%`).toEqual({ words: 5, overlapping: [], roomAtTheFoot: 0, lastWhole: true, thumb: true });
+      expect(bar, `${percent}%`).toEqual({ words: 5, onOneLine: true, overlapping: [], roomAtTheFoot: 0, lastWhole: true, thumb: true });
       await wordsHold(links.nth(1), word);
     }
   });
@@ -1089,7 +1090,7 @@ for (const percent of [150, 200]) {
     const down = (await row()).down;
     await links.first().focus();
     for (const key of ["Tab", "Shift+Tab"]) {
-      for (const word of key === "Tab" ? ["Today", "Days", "Principles", "Industries"] : ["Principles", "Days", "Today", "Morning"]) {
+      for (const word of key === "Tab" ? ["Latest day", "Days", "Principles", "Industries"] : ["Principles", "Days", "Latest day", "Morning"]) {
         await page.keyboard.press(key);
         // Safari's engine moves the focus first and scrolls the menu a moment later.
         await expect.poll(row, `${key} to ${word}`).toMatchObject({ focus: [word], down });

@@ -219,7 +219,7 @@ export async function listBriefDates(): Promise<string[]> {
 
 /**
  * The newest trading day with a brief, or null when there is none: where `/`
- * and the "Today" link go. Live, it reads one date and nothing else.
+ * and the "Latest day" link go. Live, it reads one date and nothing else.
  */
 export async function newestBriefDate(): Promise<string | null> {
   await requireReader();

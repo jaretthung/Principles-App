@@ -19,8 +19,9 @@ function bringIntoRow(link: Element) {
 /**
  * The site's pages, the one on screen marked for sight and for a screen
  * reader. A header row on wide screens; on a phone, CSS makes the same list a
- * tab bar at the foot of the screen. The morning briefing comes first; Today
- * is the newest day; any day reached by its date, the newest included, is
+ * tab bar at the foot of the screen. The morning briefing comes first; Latest
+ * day is the newest day stored, which on a weekend, on a holiday or before the
+ * close is not today; any day reached by its date, the newest included, is
  * under Days. On a phone the bar holds five tabs, so Your calls leaves it for
  * the header (<CallsLink>), and is in the bar on a wide screen only: one of the
  * two is shown at any width, never both. Terms is wide-only too; on a phone the
@@ -51,7 +52,7 @@ export function SiteNav({ showCalls, showTutor = false }: { showCalls: boolean; 
   }, [path]);
   const links = [
     { href: "/morning", text: "Morning", current: under(path, "/morning"), wide: false },
-    { href: "/", text: "Today", current: path === "/", wide: false },
+    { href: "/", text: "Latest day", current: path === "/", wide: false },
     { href: "/days", text: "Days", current: under(path, "/days"), wide: false },
     { href: "/principles", text: "Principles", current: under(path, "/principles"), wide: false },
     { href: "/industries", text: "Industries", current: under(path, "/industries"), wide: false },

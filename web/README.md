@@ -20,8 +20,8 @@ Open http://localhost:3000. The front door (`/`) is the newest day itself.
 
 ## The frame
 
-- **Site nav:** Today (`/`, the newest day), Days, Principles, Industries and,
-  for the owner, Your calls, with the page on screen marked. Today is marked
+- **Site nav:** Latest day (`/`, the newest day stored), Days, Principles, Industries and,
+  for the owner, Your calls, with the page on screen marked. Latest day is marked
   only at `/`; any day reached by its date, the newest included, is under Days.
   The nav and the layout read nothing, so no page waits on them: the newest
   date is read by `/` alone. At `/` the day's panels open at `/?card=…`,
@@ -858,7 +858,7 @@ npm run e2e
     with the withheld notice first, none of the prose, every card saying its
     explanation was held back, and no reason on the page
 
-  For the frame (`frame.spec.ts`): `/` is the newest day itself with Today
+  For the frame (`frame.spec.ts`): `/` is the newest day itself with Latest day
   marked, and the same day by its date is under Days; at `/` a card and a
   reference panel open and close on `/` and the earlier day is linked by date; each page marks itself in the nav; the header is one row on a
   desktop and the tab bar sits at the foot of a phone without covering the

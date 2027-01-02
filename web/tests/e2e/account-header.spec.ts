@@ -29,7 +29,7 @@ test("signed in with a long address, nothing in the header overlaps or runs past
   await expect(page).toHaveURL(/\/days$/);
   await expect(accountLine(page)).toContainText(LONG_ADDRESS);
   await page.evaluate(() => document.fonts.ready);
-  for (const width of [1152, 1151, 1280, 390, 320]) {
+  for (const width of [1152, 1151, 1280, 744, 390, 320]) {
     await page.setViewportSize({ width, height: 768 });
     const seen = await page.evaluate(() => {
       const parts = [...document.querySelectorAll<HTMLElement>(
@@ -52,5 +52,11 @@ test("signed in with a long address, nothing in the header overlaps or runs past
     expect(seen, `at ${width}px`).toEqual({ overlaps: [], pastTheEdge: [], squeezed: [], sideways: 0 });
     await expect(accountLine(page).getByRole("button", { name: "Sign out" })).toBeVisible();
     if (width >= 1152) expect(await page.locator("header").evaluate((e) => e.getBoundingClientRect().height), `one row at ${width}px`).toBeLessThan(60);
+    // A small tablet held upright: the pages beside the name, the account under them, each link wide enough for a finger.
+    if (width === 744) {
+      expect(await page.locator("header").evaluate((e) => e.getBoundingClientRect().height), "two rows at 744px").toBeLessThan(115);
+      const narrow = await page.locator(".site-nav__link").evaluateAll((ls) => ls.filter((l) => l.getBoundingClientRect().width < 44).map((l) => l.textContent));
+      expect(narrow, "under 44px wide at 744px").toEqual([]);
+    }
   }
 });
