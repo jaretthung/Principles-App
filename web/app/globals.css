@@ -372,10 +372,11 @@ a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 12
      account line) takes the next row. */
   .site-header__inner { column-gap: var(--space-3); }
 }
-/* Large text on a phone: a fifth of the bar no longer holds the longest word (4rem with its side room), so each word
-   takes the room it needs, on one line, and the bar scrolls sideways when they don't all fit. The page on screen is in
-   view from the first drawing where the browser can do that, and from the page's script everywhere (SiteNav.tsx). */
-@container (max-width: 19.99rem) {
+/* The smallest phones, and large text on any: a fifth of the bar no longer holds the longest word ("Latest day" with its
+   side room, a little over 4rem), so each word takes the room it needs, on one line, and the bar scrolls sideways when
+   they don't all fit. The page on screen is in view from the first drawing where the browser can do that, and from the
+   page's script everywhere (SiteNav.tsx). */
+@container (max-width: 21.5rem) {
   .site-nav__list { overflow-x: auto; scrollbar-width: none; }
   .site-nav__list > li { flex: 1 0 auto; }
   .site-nav__list > li:has([aria-current="page"]) { scroll-initial-target: nearest; }
@@ -383,9 +384,10 @@ a:has(> .link-pending[data-pending]) { animation: link-pending-line 0s linear 12
   .site-nav__link { display: flex; min-width: 44px; padding-inline: max(4px, 1rem - 16px); white-space: nowrap; }
   .site-nav__link:focus-visible { outline-offset: -3px; }
 }
-/* A tablet the pages' row nearly fills: tighter links, so the name, the pages and the magnifier stay one row at 768px. */
+/* A tablet the pages' row nearly fills: tighter links, so the name, the pages and the magnifier stay one row at 768px,
+   and signed in the account is the one row under it at 744px. No link is narrower than a finger needs. */
 @media (min-width: 40.0625rem) and (max-width: 52rem) {
-  .site-nav__link { padding-inline: var(--space-2); }
+  .site-nav__link { min-width: 44px; justify-content: center; padding-inline: 0.375rem; }
 }
 /* A phone, or a tablet the pages' row nearly fills: search is the magnifier, its word still the link's name. */
 @media (max-width: 52rem) {

@@ -20,12 +20,12 @@ export async function generateMetadata(): Promise<Metadata> {
   if ("error" in configOrError()) return { title: "Not set up" };
   const brief = await newest();
   if (!brief) return { title: "Trading days" };
-  return { title: `Today: ${longDate(brief.date)}, ${VERDICT[brief.data_pack.chance.verdict].label.toLowerCase()}` };
+  return { title: `Latest day: ${longDate(brief.date)}, ${VERDICT[brief.data_pack.chance.verdict].label.toLowerCase()}` };
 }
 
 /**
  * The front door is the newest day, shown here at "/" (no redirect), so the
- * nav marks Today; its panels open at "/?card=…". With no brief yet, the list
+ * nav marks Latest day; its panels open at "/?card=…". With no brief yet, the list
  * of days says so.
  */
 async function Home({ searchParams }: { searchParams: Promise<DaySearch> }) {

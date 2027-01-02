@@ -10,11 +10,11 @@ const NEWEST = "2024-12-03";
 const nav = (page: Page) => page.getByRole("navigation", { name: "Pages" });
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1000) <= 640;
 
-test("/ is the newest day itself, with Today marked; the same day by its date is under Days", async ({ page }) => {
+test("/ is the newest day itself, with Latest day marked; the same day by its date is under Days", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tuesday, December 3, 2024");
-  await expect(nav(page).locator("[aria-current=page]")).toHaveText("Today");
+  await expect(nav(page).locator("[aria-current=page]")).toHaveText("Latest day");
   // The Days tab is the way to the list here; the crumb shows only on a day reached by its date.
   await expect(page.getByRole("link", { name: "All trading days" })).toHaveCount(0);
   await page.goto(`/days/${NEWEST}`);
@@ -67,10 +67,10 @@ test("each page marks itself; an older day is under Days", async ({ page }) => {
   await page.goto("/calls");
   await expect(calls(page)).toHaveAttribute("aria-current", "page");
   await expect(page.locator("[aria-current=page]:visible")).toHaveCount(1);
-  const pages = ["Morning", "Today", "Days", "Principles", "Industries"];
+  const pages = ["Morning", "Latest day", "Days", "Principles", "Industries"];
   await expect(nav(page).getByRole("link")).toHaveText(isPhone(page) ? pages : [...pages, "Terms", "Your calls"]);
   await expect(nav(page).getByRole("link", { name: "Morning" })).toHaveAttribute("href", "/morning");
-  await expect(nav(page).getByRole("link", { name: "Today" })).toHaveAttribute("href", "/");
+  await expect(nav(page).getByRole("link", { name: "Latest day" })).toHaveAttribute("href", "/");
   // Never both: one Your calls link in the accessibility tree at any width.
   await expect(page.getByRole("link", { name: "Your calls" })).toHaveCount(1);
 

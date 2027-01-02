@@ -193,7 +193,7 @@ for (const [who, account] of [["the owner", "owner@example.com"], ["an invited r
       await page.setViewportSize({ width, height: 844 });
       await page.goto("/morning");
       const phone = width <= 640;
-      const pages = ["Morning", "Today", "Days", "Principles", "Industries"];
+      const pages = ["Morning", "Latest day", "Days", "Principles", "Industries"];
       const owner = account === "owner@example.com";
       // Terms, Your calls and Tutor are wide-only: on a phone the tab bar holds the five pages.
       await expect(nav.getByRole("link"), `${width}`).toHaveText(phone ? pages : owner ? [...pages, "Terms", "Your calls", "Tutor"] : [...pages, "Terms"]);

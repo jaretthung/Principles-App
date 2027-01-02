@@ -27,10 +27,6 @@ const REAL_TODAY = [/^lib\/(tutor|morning)/, /^components\/(Tutor|Morning)/, /^a
  * that is true of it.
  */
 const LATEST_ONLY = [
-  // The way to the latest day.
-  "components/SiteNav.tsx: Today",
-  "app/page.tsx: Today:",
-  "app/calls/page.tsx: Start with today’s cards",
   // The principles and industries pages, which show the latest board under its own date.
   "lib/industries.ts: : not shown tonight,",
   "lib/library.ts: Not computed tonight:",
